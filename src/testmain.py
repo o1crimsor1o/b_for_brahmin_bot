@@ -29,7 +29,7 @@ import win32gui
 
 from press import WindowsInputSimulator
 import pause_control        # F7 / Pause button: the bot sends and reads nothing while paused
-import gamewin               # Background Mode: sees / presses on the game WINDOW so you can keep using the PC
+import game_io               # screenshots and key / mouse events, paused-aware
 from difflib import SequenceMatcher
 from readtext import (readui, read_region_text, read_words_fast, read_block_text, read_world_activity,
                       read_text_lines, tesseract_path_init)
@@ -148,7 +148,7 @@ class _Inputs(WindowsInputSimulator):
         ii = self.INPUT_I()
         ii.mi = self.MOUSEINPUT(0, 0, data, flags, 0, ctypes.pointer(extra))
         x = self.INPUT(type=win32con.INPUT_MOUSE, ii=ii)
-        gamewin.send_input(x)
+        game_io.send_input(x)
 
     def scroll(self, clicks=-1):
         """Mouse wheel, in clicks (negative = down). One click = 120 units, just enough to trigger a wheel."""
@@ -803,8 +803,6 @@ SELF_DESTRUCT_WAIT = 120         # after NOOOO!: how long to wait for the player
 
 def find_game_window():
     """The game's window handle, or 0."""
-    if gamewin.enabled():          # the window picked in the Control Panel, else Fallout76 / Project76
-        return gamewin.find_window()
     for title in GAME_WINDOW_TITLES:
         try:
             hwnd = win32gui.FindWindow(None, title)
@@ -817,11 +815,6 @@ def find_game_window():
 
 def game_is_foreground():
     hwnd = find_game_window()
-    if gamewin.enabled():          # Background Mode never needs the front: open and not minimized is enough
-        try:
-            return bool(hwnd) and not win32gui.IsIconic(hwnd)
-        except Exception:
-            return False
     try:
         return bool(hwnd) and win32gui.GetForegroundWindow() == hwnd and not win32gui.IsIconic(hwnd)
     except Exception:
@@ -898,10 +891,6 @@ def switch_to_application(open_if_not_found=True, tries=FOCUS_TRIES):
                 return open_exe()
             return False
 
-    if gamewin.enabled():
-        # Background Mode: never take the focus here. The window only has to be open, not minimized (a minimized
-        # game stops drawing) and at Bot Resolution; keys borrow the focus themselves, only when they must.
-        return gamewin.prepare(hwnd)
     try:
         if win32gui.GetForegroundWindow() == hwnd and not win32gui.IsIconic(hwnd):
             return True   # already focused: skip the 0.1s focus dance every step
@@ -967,7 +956,7 @@ def grab_frame():
     """One shared screenshot for all icon searches in the same moment (was: one full-screen grab PER icon)."""
     now = time.time()
     if _frame["img"] is None or now - _frame["t"] > FRAME_MAX_AGE:
-        _frame["img"] = gamewin.screenshot(region=GAME_REGION)
+        _frame["img"] = game_io.screenshot(region=GAME_REGION)
         _frame["t"] = time.time()
     return _frame["img"]
 
@@ -2069,7 +2058,7 @@ def note_unknown_screen(words):
         try:
             os.makedirs("debug", exist_ok=True)
             path = os.path.join("debug", time.strftime("unknown_screen_%Y%m%d_%H%M%S.png"))
-            gamewin.screenshot().save(path)
+            game_io.screenshot().save(path)
             logger.warning(f"Saved a screenshot of the unrecognised screen to {path}")
         except Exception as e:
             logger.error(f"Could not save the debug screenshot: {e}")
@@ -3134,14 +3123,13 @@ def wait_after_join(target_priority=None):
 def press_chord(*keys, hold=0.1):
     """Hold several keys together (e.g. LEFT_CTRL + TAB)."""
     codes = [inputs.scan_codes[k] for k in keys]
-    with gamewin.hold_focus():
-        for c in codes:
-            inputs.press_key(c)
-            time.sleep(0.05)
-        time.sleep(hold)
-        for c in reversed(codes):
-            inputs.release_key(c)
-            time.sleep(0.05)
+    for c in codes:
+        inputs.press_key(c)
+        time.sleep(0.05)
+    time.sleep(hold)
+    for c in reversed(codes):
+        inputs.release_key(c)
+        time.sleep(0.05)
 
 
 def find_friend_tab():
@@ -4601,13 +4589,11 @@ def wheel_map():
 
 def park_mouse_top_left():
     """Emote wheel open: cursor to the game window's top-left corner, so it hovers over no emote (a hovered emote
-    steals the selection). The cursor is kept inside the window; relative pushes move the game's own cursor too."""
+    steals the selection). Relative pushes move the game's own cursor."""
     try:
-        with gamewin.cursor_in_game():
-            gamewin.set_cursor_client(6, 6)
-            for _ in range(8):
-                inputs.move_mouse(-80, -80)
-                time.sleep(0.02)
+        for _ in range(8):
+            inputs.move_mouse(-80, -80)
+            time.sleep(0.02)
     except Exception as e:
         logger.warning(f"Could not park the mouse: {e}")
 
@@ -4633,8 +4619,7 @@ class _WheelIO:
 
     @staticmethod
     def click():
-        with gamewin.cursor_in_game():
-            inputs.left_click()
+        inputs.left_click()
 
     park = staticmethod(park_mouse_top_left)
 
@@ -4680,15 +4665,14 @@ def emote_scan():
     settle_to_world("the emote scan")      # started on a loading screen / a menu? get to the game view first
     d = wheel_driver()
     try:
-        with gamewin.hold_focus():
-            try:
-                _wheel["map"] = d.scan()
-            except ew.WheelError as e:
-                if "didn't open" not in str(e):
-                    raise
-                logger.info("The emote wheel didn't open: looking at what is on screen, then once more.")
-                settle_to_world("the emote scan")
-                _wheel["map"] = d.scan()
+        try:
+            _wheel["map"] = d.scan()
+        except ew.WheelError as e:
+            if "didn't open" not in str(e):
+                raise
+            logger.info("The emote wheel didn't open: looking at what is on screen, then once more.")
+            settle_to_world("the emote scan")
+            _wheel["map"] = d.scan()
     except ew.WheelError as e:
         logger.warning(f"Emote wheel scan stopped: {e}. Tried again later.")
         d.close()
@@ -4736,15 +4720,14 @@ def say_emote(choices, why):
     eid = random.choice(avail)
     logger.info(f"{why}: {m.name(eid)} emote.")
     try:
-        with gamewin.hold_focus():
-            d = wheel_driver()
-            if d.play(eid, wait=EMOTE_WAIT):
-                return True
-            if getattr(d, "open_failed", False):       # the wheel didn't open: something is in the way
-                logger.info("The emote wheel didn't open: looking at what is on screen, then once more.")
-                if settle_to_world("an emote", timeout=120):
-                    return wheel_driver().play(eid, wait=EMOTE_WAIT)
-            return False
+        d = wheel_driver()
+        if d.play(eid, wait=EMOTE_WAIT):
+            return True
+        if getattr(d, "open_failed", False):       # the wheel didn't open: something is in the way
+            logger.info("The emote wheel didn't open: looking at what is on screen, then once more.")
+            if settle_to_world("an emote", timeout=120):
+                return wheel_driver().play(eid, wait=EMOTE_WAIT)
+        return False
     except Exception:
         logger.exception("Emote failed:")
         return False
@@ -5380,9 +5363,6 @@ def apply_resume_settings(st):
     if "emotes" in st:
         set_emote_settings(st["emotes"])
         changed.append("emotes")
-    if "background" in st:
-        gamewin.configure(st["background"])
-        changed.append("Background Mode")
     try:
         import event_data
         event_data.load_priority()                         # the Event Priority pane saves its order straight away
@@ -6056,7 +6036,7 @@ def priority_check(current):
         return
     # Capture the map, then close it while the screen is read in the background: the map used to stay open for the
     # whole read (~2-3 s). If something better turns up the map is simply opened again.
-    shot = gamewin.screenshot(region=GAME_REGION)
+    shot = game_io.screenshot(region=GAME_REGION)
     get_result = analyze_map_async(shot)
     close_map()
     boost_note_frame(sv.to_frame(shot))   # the same captured map, if a boost timer read is due
@@ -6377,11 +6357,10 @@ def step():
     return True
 
 
-def emote_scan_main(tesseract_path, background=None, live=None):
+def emote_scan_main(tesseract_path, live=None):
     """Control Panel "Scan emote wheel" while no bot runs: learn the wheel once and exit (0 = learned)."""
     setup_logger()
     live_status.attach(live, logger)
-    gamewin.configure(background)
     tesseract_path_init(tesseract_path)
     sv.tesseract_cmd = ew.tesseract_cmd = tesseract_path
     if not switch_to_application(open_if_not_found=False):
@@ -6394,13 +6373,12 @@ def emote_scan_main(tesseract_path, background=None, live=None):
 
 
 # --------------------------------------------------------------------------
-# Entry point (signature unchanged so ui.py / compile.py still work)
+# Entry point
 # --------------------------------------------------------------------------
 def main(tesseract_path, fallout_path, ini_path, height, width, loc_x, loc_y, fullscreen, borderless, friends=None,
-         scrap=None, live=None, background=None, emotes=None):
+         scrap=None, live=None, emotes=None):
     """scrap = the Control Panel's Scrap Bot settings {"tabs", "db_url", "skip_mods"} for the Auto Scrap Bot;
-    live = a multiprocessing.Queue for the Control Panel's Current Action box and boost badge;
-    background = the Control Panel's Background Mode settings (gamewin.DEFAULTS keys), None = off."""
+    live = a multiprocessing.Queue for the Control Panel's Current Action box and boost badge."""
     global falloutpath, last_friend_check, last_priority_check, team_check_pending, team_check_attempts
     global in_game_confirmed, unknown_screen_count, team_create_failures
     global startup_star_pending, star_confirmed, last_star_check
@@ -6412,7 +6390,6 @@ def main(tesseract_path, fallout_path, ini_path, height, width, loc_x, loc_y, fu
     unknown_screen_count = 0
     setup_logger()
     live_status.attach(live, logger)
-    gamewin.configure(background)
     set_emote_settings(emotes)
     ew.tesseract_cmd = tesseract_path
     live_status.post_boost(boost.state)
@@ -6435,19 +6412,15 @@ def main(tesseract_path, fallout_path, ini_path, height, width, loc_x, loc_y, fu
     tv.tesseract_cmd = tesseract_path
     mv.tesseract_cmd = tesseract_path
 
-    # Background Mode: the window may sit anywhere (the picked area), only its size / borderless matter.
-    bg_area = gamewin.area() if gamewin.enabled() else None
-    want_x, want_y = bg_area if bg_area else (0, 0)
-    location_ok = gamewin.enabled() or [loc_x, loc_y] == [0, 0]
-    if [height, width, fullscreen, borderless] != [800, 1280, 0, 1] or not location_ok:
+    if [height, width, fullscreen, borderless, loc_x, loc_y] != [800, 1280, 0, 1, 0, 0]:
         close_exe()
         import configparser
         config = configparser.ConfigParser()
         config.read(ini_path)
         config.set('Display', 'iSize H', '800')
         config.set('Display', 'iSize W', '1280')
-        config.set('Display', 'iLocation X', str(want_x))
-        config.set('Display', 'iLocation Y', str(want_y))
+        config.set('Display', 'iLocation X', '0')
+        config.set('Display', 'iLocation Y', '0')
         config.set('Display', 'bFull Screen', '0')
         config.set('Display', 'bBorderless', '1')
         with open(ini_path, 'w') as configfile:

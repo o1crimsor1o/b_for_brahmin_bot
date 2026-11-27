@@ -4,7 +4,7 @@ Pause / resume for the bot (event bot, Scrap Bot, emote scan), from the Control 
 The bot runs in its own process, so the pause is a small flag FILE both sides can see: the Control Panel creates or
 deletes it, the bot looks at it. While it exists the bot sends nothing to the game:
 
-  * every key / mouse event that PRESSES something waits at gamewin.send_input (releases always go through, so a
+  * every key / mouse event that PRESSES something waits at game_io.send_input (releases always go through, so a
     key can never be left held),
   * a long timed hold (the Whitespring walk's W / D legs) lets the key go the moment the pause starts and presses
     it again on resume for the time that was left, so a pause never shortens a leg,

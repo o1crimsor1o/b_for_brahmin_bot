@@ -2,6 +2,18 @@
 
 All notable changes to John76 (Linux fork). Newest first.
 
+## 2.1 - 2026-11-27
+
+### Removed
+- Background Mode (Windows-only; it was already switched off on Linux) and its Configuration section and hints.
+- Windows drag-and-drop for friend pictures: click a box to choose a file.
+- Windows-only modules: `gamewin`, `background_pane`, `filedrop`, `console_window`, the PyInstaller build
+  (`compile.py`) and the unused duplicate `input.py`.
+
+### Changed
+- Every screenshot and key / mouse event now goes through the small `game_io` module (same behaviour, pause-aware).
+- README describes the Linux install only.
+
 ## 2.0 - 2026-11-27
 
 Linux-only fork. Nothing leaves this PC about you or your John.

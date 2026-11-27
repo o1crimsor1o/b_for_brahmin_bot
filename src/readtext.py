@@ -6,7 +6,7 @@ import win32gui
 import pyautogui
 from PIL import Image
 from press import WindowsInputSimulator
-import gamewin   # Background Mode: regions are read off the game window itself, even behind other windows
+import game_io
 import numpy as np
 import cv2 # Import OpenCV
 
@@ -34,8 +34,6 @@ def switch_to_application(window_title):
 
 def screenshot():
     # Take a screenshot of the window
-    if gamewin.enabled():   # Background Mode: never pull the game to the front just to look at it
-        return gamewin.screenshot(region=(0, 0, 1280, 800))
     if switch_to_application("Fallout76"):
         # pyautogui is fine, but consider mss for higher performance if needed
         screenshot_img = pyautogui.screenshot(region=(0, 0, 1280, 800))
@@ -167,7 +165,7 @@ def read_words_fast(shot=None):
     global path
     pytesseract.pytesseract.tesseract_cmd = path
     if shot is None:  # a frame captured earlier can be passed in (OCR it while the screen moves on)
-        shot = gamewin.screenshot(region=(0, 0, 1280, 800))
+        shot = game_io.screenshot(region=(0, 0, 1280, 800))
     frame = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2BGR)
     mask = cv2.inRange(frame, np.array([0, 130, 130]), np.array([203, 255, 255]))
     # Tesseract time grows with image area: OCR only the box around the yellow pixels (same pixels, less blank).
@@ -188,7 +186,7 @@ def read_block_text(left, top, width, height):
     """OCR a multi-line block (psm 6) of the game window, both polarities, lowercased and joined."""
     global path
     pytesseract.pytesseract.tesseract_cmd = path
-    shot = gamewin.screenshot(region=(int(left), int(top), int(width), int(height)))
+    shot = game_io.screenshot(region=(int(left), int(top), int(width), int(height)))
     gray = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2GRAY)
     gray = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
@@ -213,7 +211,7 @@ def read_world_activity(shot=None):
     pytesseract.pytesseract.tesseract_cmd = path
     left, top, width, height = WORLD_ACTIVITY_REGION
     if shot is None:
-        shot = gamewin.screenshot(region=(left, top, width, height))
+        shot = game_io.screenshot(region=(left, top, width, height))
     else:
         shot = shot.crop((left, top, left + width, top + height))
     gray = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2GRAY)
@@ -239,7 +237,7 @@ def read_text_lines(left, top, width, height, scale=3):
     """
     global path
     pytesseract.pytesseract.tesseract_cmd = path
-    shot = gamewin.screenshot(region=(int(left), int(top), int(width), int(height)))
+    shot = game_io.screenshot(region=(int(left), int(top), int(width), int(height)))
     gray = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2GRAY)
     gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)

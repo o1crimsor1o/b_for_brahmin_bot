@@ -199,7 +199,7 @@ class TmEnv:
         try:
             import os
             os.makedirs("debug", exist_ok=True)
-            tm.gamewin.screenshot().save(os.path.join("debug", time.strftime(f"{label}_%Y%m%d_%H%M%S.png")))
+            tm.game_io.screenshot().save(os.path.join("debug", time.strftime(f"{label}_%Y%m%d_%H%M%S.png")))
         except Exception:
             pass
 

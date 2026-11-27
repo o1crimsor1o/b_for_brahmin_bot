@@ -8,7 +8,7 @@ import win32con
 import ctypes
 import time
 
-import gamewin   # every event goes through gamewin.send_input: SendInput as before, or Background Mode routing
+import game_io   # every event goes through game_io.send_input (waits while paused)
 
 
 class WindowsInputSimulator:
@@ -83,7 +83,7 @@ class WindowsInputSimulator:
         ii_.ki = self.KEYBDINPUT(
             0, hexKeyCode, flags, 0, ctypes.pointer(extra))
         x = self.INPUT(ctypes.c_ulong(1), ii_)
-        gamewin.send_input(x)
+        game_io.send_input(x)
 
     def release_key(self, hexKeyCode, extended=False):
         extra = ctypes.c_ulong(0)
@@ -92,7 +92,7 @@ class WindowsInputSimulator:
         ii_.ki = self.KEYBDINPUT(
             0, hexKeyCode, flags, 0, ctypes.pointer(extra))
         x = self.INPUT(ctypes.c_ulong(1), ii_)
-        gamewin.send_input(x)
+        game_io.send_input(x)
 
     def press(self, key, time2):
         hexCode = self.scan_codes[key.upper()]
@@ -119,7 +119,7 @@ class WindowsInputSimulator:
             ii_ = self.INPUT_I()
             ii_.ki = self.KEYBDINPUT(vk, scan, flags, 0, ctypes.pointer(extra))
             x = self.INPUT(ctypes.c_ulong(1), ii_)
-            gamewin.send_input(x)
+            game_io.send_input(x)
             if flags == EXTENDED:
                 time.sleep(hold)
 
@@ -133,13 +133,13 @@ class WindowsInputSimulator:
                 mi=self.MOUSEINPUT(0, 0, 0, button2, 0, ctypes.pointer(ctypes.c_ulong(0)))))
         ]
         for one in inputs:     # one at a time: a Python list isn't a contiguous C array
-            gamewin.send_input(one)
+            game_io.send_input(one)
         time.sleep(0.1)
 
     def move_mouse(self, dx, dy):
         input_ = self.INPUT(type=win32con.INPUT_MOUSE, ii=self.INPUT_I(mi=self.MOUSEINPUT(
             dx, dy, 0, win32con.MOUSEEVENTF_MOVE, 0, ctypes.pointer(ctypes.c_ulong(0)))))
-        gamewin.send_input(input_)
+        game_io.send_input(input_)
 
     def click_and_wait(self, button, wait_time):
         self.click_mouse(button)
@@ -151,4 +151,4 @@ class WindowsInputSimulator:
 
     def send_input(self, inputs):
         for one in inputs:
-            gamewin.send_input(one)
+            game_io.send_input(one)

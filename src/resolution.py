@@ -3,8 +3,7 @@ Switch the RUNNING game window between Bot Resolution and Player Resolution, wit
 (restarting loses the player's place in a server queue).
 
 Bot Resolution    = borderless 1280x800 at the top-left corner (0, 0): what the bot's screenshots, OCR regions
-                    and icon templates are built for. With Background Mode on, the 1280x800 window goes to the
-                    area picked in the Control Panel instead (or stays where it is): set_bot_position().
+                    and icon templates are built for.
 Player Resolution = borderless window of the size the player picks in the UI, centred on the primary monitor
                     (at the monitor's full size it covers the whole screen like full screen).
 
@@ -40,7 +39,7 @@ _make_dpi_aware()
 
 BOT_RESOLUTION = (1280, 800)
 SETTLE_MAX = 3.0            # seconds to wait for the game window to take its new size
-BOT_POSITION = (0, 0)        # where Bot Resolution puts the window; None = keep it where it is (Background Mode)
+BOT_POSITION = (0, 0)        # where Bot Resolution puts the window
 # Order used by the bot's main(): height, width, loc_x, loc_y, fullscreen, borderless
 BOT_INI_SETTINGS = [800, 1280, 0, 0, 0, 1]
 GAME_WINDOW_TITLES = ("Fallout76", "Project76")
@@ -104,19 +103,6 @@ def option_for(res):
     if res == monitor_size():
         return f"{format_res(*res)} (full screen)"
     return format_res(*res)
-
-
-def set_bot_position(pos):
-    """(x, y) for Bot Resolution, or None = leave the window where it is. (0, 0) is the classic full-screen bot."""
-    global BOT_POSITION
-    BOT_POSITION = (int(pos[0]), int(pos[1])) if pos else None
-
-
-def set_window_titles(picked=""):
-    """A window picked in the Control Panel (Background Mode) is looked for first."""
-    global GAME_WINDOW_TITLES
-    base = ("Fallout76", "Project76")
-    GAME_WINDOW_TITLES = ((picked,) if picked and picked not in base else ()) + base
 
 
 # ---------------------------------------------------------------- window
@@ -218,8 +204,6 @@ def current_mode():
     rect = game_window_rect()
     if rect is None:
         return None
-    if BOT_POSITION is None:
-        return "bot" if rect[2:] == BOT_RESOLUTION else "player"
     return "bot" if rect == tuple(BOT_POSITION) + BOT_RESOLUTION else "player"
 
 
@@ -234,11 +218,7 @@ def switch_to_bot():
     hwnd = find_game_window()
     if not hwnd:
         return False, "Fallout 76 isn't open."
-    if BOT_POSITION is None:          # Background Mode, no area picked: keep the window where it is
-        l, t, _, _ = win32gui.GetWindowRect(hwnd)
-        x, y = (l, t) if l > -10000 and t > -10000 else (0, 0)     # a minimized window sits at -32000
-    else:
-        x, y = BOT_POSITION
+    x, y = BOT_POSITION
     try:
         ok = _place(hwnd, x, y, *BOT_RESOLUTION)
     except Exception as e:

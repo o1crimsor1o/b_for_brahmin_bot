@@ -21,7 +21,6 @@ import friend_icons
 import friend_images
 import friend_status
 import theme as T
-from filedrop import enable_file_drop
 
 DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False},
                    {"name": "+LuxDafuqs", "star": True, "heart": True}]
@@ -180,7 +179,7 @@ class FriendsPane(T.Panel):
         self._changed(f"Added {name}. Click {STAR} to make them a join-first friend.")
 
     def open_pictures(self, name=None):
-        """Open the drag-and-drop window for a friend's Friends-list pictures."""
+        """Open the window for a friend's Friends-list pictures."""
         if not self._enabled:
             return
         if self._dialog is not None and self._dialog.winfo_exists():
@@ -545,7 +544,7 @@ class PipToggle(tk.Canvas):
 # ---------------------------------------------------------------------------- pictures window
 class FriendPicturesDialog(tk.Toplevel):
     """
-    Drop (or click to choose) crops of a friend's row on the Friends list, one box per state. Confirm renames them
+    Click a box to choose crops of a friend's row on the Friends list, one box per state. Confirm renames them
     to icons/friends/<name>_<state>.png, where the bot looks for them.
     """
     THUMB_MAX_W = 250
@@ -579,7 +578,7 @@ class FriendPicturesDialog(tk.Toplevel):
         self.combo.bind("<FocusOut>", lambda e: self.load_friend(self.name_var.get()))
 
         T.note(top, wraplength=560, text=(
-            "Drag pictures from Explorer onto a box, or click a box to choose a file. Each picture should be a tight "
+            "Click a box to choose a file. Each picture should be a tight "
             "crop of the friend's row on the Friends list, taken at Bot Resolution (1280x800), like the "
             "+Homelander pictures in the icons folder. Only the boxes you change are saved.")).pack(fill="x", pady=(8, 6))
 
@@ -617,13 +616,10 @@ class FriendPicturesDialog(tk.Toplevel):
 
         self._box_px = self._measure_box(self.boxes[friend_images.SLOT_KEYS[0]])
         self.load_friend(name, force=True)
-        self._stop_drop = enable_file_drop(self, self._dropped)
-        if not self._stop_drop:
-            self._say("Drag and drop isn't available here: click a box to choose a file instead.", error=False)
 
     # ---------------------------------------------------------------- loading / showing
     def load_friend(self, name, force=False):
-        """Switch to this friend. Pictures dropped but not saved stay (they go to the new name); the other boxes
+        """Switch to this friend. Pictures added but not saved stay (they go to the new name); the other boxes
         show what is already saved for that friend."""
         name = name.strip()
         if not force and _norm(name) == _norm(self.loaded_name or ""):
@@ -657,11 +653,11 @@ class FriendPicturesDialog(tk.Toplevel):
             return None
 
     def _empty(self, box):
-        box.config(image="", text="Drop a picture here\nor click to choose one", compound="center", width=36,
+        box.config(image="", text="Click to choose\na picture", compound="center", width=36,
                    height=4, fg=COLORS["sub"])
 
     def _show(self, key):
-        """A box with pictures shows the first one, dimmed, with [Drag Here to Replace] over it; the box keeps the
+        """A box with pictures shows the first one, dimmed, with [Click to Replace] over it; the box keeps the
         size it has empty."""
         box, files = self.boxes[key], self.pending.get(key, [])
         if not files or not self._box_px:
@@ -689,7 +685,7 @@ class FriendPicturesDialog(tk.Toplevel):
                 notes.append("\u2022 not saved yet")
             elif key in self.built_in:
                 notes.append("built in")
-            text = "[Drag Here to Replace]" + (f"\n{'   '.join(notes)}" if notes else "")
+            text = "[Click to Replace]" + (f"\n{'   '.join(notes)}" if notes else "")
             # a dark plate across the middle so the prompt reads over any picture
             lines = text.count("\n") + 1
             ph = min(bh, lines * T.FONT["small"].metrics("linespace") + 6)
@@ -735,18 +731,9 @@ class FriendPicturesDialog(tk.Toplevel):
         if paths:
             self._add(key, list(paths))
 
-    def _dropped(self, paths, x, y):
-        w = self.winfo_containing(x, y)
-        while w is not None and not hasattr(w, "_slot_key"):
-            w = getattr(w, "master", None)
-        if w is None:
-            self._say("Drop the picture onto one of the boxes.")
-            return
-        self._add(w._slot_key, paths)
-
     def clear_slot(self, key):
         if key in self.built_in:
-            self._say("That is +Homelander's built-in picture: drop a new one on it to add yours.", error=False)
+            self._say("That is +Homelander's built-in picture: click it to add yours.", error=False)
             return
         if self.pending.get(key):
             self.pending[key] = []
@@ -758,7 +745,7 @@ class FriendPicturesDialog(tk.Toplevel):
         name = self.name_var.get().strip()
         self.load_friend(name)   # a name typed but not yet applied
         if not self.dirty:
-            self._say("Nothing to save: drop a picture onto a box first.")
+            self._say("Nothing to save: add a picture to a box first.")
             return
         if len(_norm(name)) < MIN_NAME_CHARS:
             self._say(f"Enter the friend's name (at least {MIN_NAME_CHARS} letters or numbers).")
@@ -774,7 +761,4 @@ class FriendPicturesDialog(tk.Toplevel):
         self.close()
 
     def close(self):
-        if self._stop_drop:
-            self._stop_drop()
-            self._stop_drop = None
         self.destroy()

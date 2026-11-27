@@ -46,7 +46,6 @@ from scrap_pane import ScrapPane
 import friend_images
 import resolution as res_mod
 from version import VERSION
-from background_pane import BackgroundSection   # Background Mode: keep using the PC while the bot plays
 import pause_control                              # F7 / Pause bot: the bot sends and reads nothing while paused
 import autodetect                                 # finds Fallout76.exe / Prefs.ini / Tesseract on a first run
 import unimap_install                             # UniMap: needed for "Walk to a scrap bench"
@@ -645,21 +644,6 @@ def hint_sections():
             "(with these tabs and lists). It looks for him after the Whitespring Mall load, at every walk "
             "checkpoint and every 7 s while scrapping. Online = it stops and joins him; in your server = it stops. "
             "Then events as normal until he is away again (or an hour has passed). No tabs ticked = off.",
-        ]),
-        ("Background Mode", [
-            "Configuration > Background Mode > Run in the background: the bot captures the game window itself, so "
-            "it still sees the game behind your other windows. Keep using the PC while it plays.",
-            "Don't minimize the game: a minimized game stops drawing. Let it sit behind your windows, or give it "
-            "its own spot with Pick area (drag the 1280x800 frame anywhere, any monitor).",
-            "The game gets the focus only after you've left the keyboard and mouse alone for the idle time "
-            "(10 s by default), and your window gets it back as soon as the bot is done.",
-            "Move the mouse or press a key while the game is in front and it steps aside like Alt+Tab: your cursor "
-            "is free to leave the game window, nothing to Alt+Tab yourself. The bot carries on after the idle time. "
-            "Paused (F7), it leaves the game alone.",
-            "Test: what the bot sees shows the captured game window. Pure black = install "
-            "Windows Graphics Capture support (pip install windows-capture) and test again.",
-            "Pick window: click the game window if it has another title (a second install). Default = "
-            "Fallout76 / Project76.",
         ]),
     ]
 
@@ -1349,11 +1333,7 @@ def setup_main_app_window(root_window, start_tab=0):
 
         # Put the game at Bot Resolution WITHOUT restarting it (a restart loses the player's queue spot):
         # the ini gets the bot values for any future launch, and an open game window is resized live.
-        # Background Mode: the window goes to the picked Game area instead of the top-left corner.
-        background = bg_section.get_settings()
         bot_ini = list(res_mod.BOT_INI_SETTINGS)
-        if background.get("enabled") and isinstance(background.get("area"), dict):
-            bot_ini[2], bot_ini[3] = int(background["area"]["x"]), int(background["area"]["y"])
         res_mod.write_ini_display(ini_path_to_use, bot_ini)
         if res_mod.find_game_window():
             ok, msg = res_mod.switch_to_bot()
@@ -1385,7 +1365,6 @@ def setup_main_app_window(root_window, start_tab=0):
                                   "weight_limit": scrap_pane.get_weight_limit(),
                                   "lock_in": scrap_pane.get_lock_in()},
                         "live": new_live_queue(),
-                        "background": background,
                         "emotes": emote_section.get_settings()}
             )
             live_state["rabbit"] = None          # the new run posts its own
@@ -1452,8 +1431,7 @@ def setup_main_app_window(root_window, start_tab=0):
                                                           "weight_limit": scrap_pane.get_weight_limit(),
                                                           "lock_in": scrap_pane.get_lock_in(),
                                                           "friends": friends_pane.get_friends(),
-                                                          "live": new_live_queue(),
-                                                          "background": bg_section.get_settings()})
+                                                          "live": new_live_queue()})
             pause_control.reset()                # a new run never starts paused
             bot_process.start()
             bot_mode = "scrap"
@@ -1486,8 +1464,7 @@ def setup_main_app_window(root_window, start_tab=0):
         fp2 = filepath2_var.get()
         try:
             bot_process = multiprocessing.Process(target=emote_scan_main, args=(fp2,),
-                                                  kwargs={"background": bg_section.get_settings(),
-                                                          "live": new_live_queue()})
+                                                  kwargs={"live": new_live_queue()})
             pause_control.reset()                # a new run never starts paused
             bot_process.start()
             bot_mode = "emotes"
@@ -1778,19 +1755,6 @@ def setup_main_app_window(root_window, start_tab=0):
                   "at (the game keeps drawing at its own setting, so a bigger window is not sharper).",
            wraplength=520, fg=T.P["gold"]).pack(fill=tk.X, pady=(4, 0))
 
-    # --- Background Mode: the bot plays in the game window while you keep using the PC ---
-    T.rule(group, pady=(10, 8))
-    saved_bg = load_config().get("background")
-    bg_section = BackgroundSection(group, settings=saved_bg if isinstance(saved_bg, dict) else None,
-                                   on_change=lambda v: save_config_value("background", v))
-    if sys.platform.startswith("linux"):       # it relies on Windows-only tricks: the bot plays in the front
-        T.label(group, "Background Mode", role="body_b", anchor="w").pack(fill=tk.X, pady=(0, 4))
-        T.note(group, "Windows only. On Linux the game window comes to the front while the bot plays it.",
-               wraplength=520).pack(fill=tk.X)
-    else:
-        bg_section.pack(fill=tk.X)
-    bg_section.watch(locked_now)
-
     T.rule(group, pady=(10, 8))
     row_toggle = tk.Frame(group, bg=T.P["panel"])
     row_toggle.pack(fill=tk.X)
@@ -1911,8 +1875,7 @@ def setup_main_app_window(root_window, start_tab=0):
                 "scrap": {"tabs": scrap_pane.get_tabs(), "db_url": scrap_db_url(), "skip_mods": scrap_pane.get_mods(),
                           "sort": scrap_pane.get_sort(), "weight_limit": scrap_pane.get_weight_limit(),
                           "lock_in": scrap_pane.get_lock_in()},
-                "emotes": emote_section.get_settings(),
-                "background": bg_section.get_settings()}
+                "emotes": emote_section.get_settings()}
     live_settings_cb = collect_live_settings
 
     def refresh_locks():
