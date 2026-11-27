@@ -12,9 +12,6 @@ import friend_status        # the Friends tab's status for each friend (what the
 import scrap_vision as sv   # scrap / workbench menu reading (shared with the Scrap Bot)
 import team_vision as tv    # HUD team panel names + "<name> joined the team." notice
 import menu_vision as mv    # main menu (which item is highlighted) + play select screen, without the INFO badge
-# The bot works in event KINDS (0 seasonal, 1 Head Hunt, 2 mutated, 3 nuke, 4 other): what an event IS decides list
-# positions, the seasonal followthrough and the tier-4 logic. The user's Event Priority order is applied only where
-# two events are compared (better(), best_kind()).
 from event_data import norm_text
 from game import (GAME_REGION, _menu_frame, _needle, find_any, grab_frame, icon_exists, inputs, invalidate_frame,
                   logger, menu_frame, resource_path)

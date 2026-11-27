@@ -37,8 +37,8 @@ import random
 from event_data import (classify_event_kind as classify_event, classify_row_kind as classify_row, norm_text,
                         seasonal_names, KIND_LABELS as PRIORITY_LABELS)
 from game import (GAME_REGION, _menu_frame, close_exe, find_any, find_icon_positions, game_unreachable, grab_frame,
-                  icon_exists, inputs, invalidate_frame, logger, press_chord, resource_path, screen_is_dark,
-                  setup_logger, stop_bot, switch_to_application)
+                  icon_exists, inputs, invalidate_frame, logger, press_chord, screen_is_dark, setup_logger,
+                  stop_bot, switch_to_application)
 from screen_text import (SEASONAL_REJOIN_BLOCK, _clean, best_kind, better, camp_slots_text, challenges_screen_text,
                          completion_banner, completion_kind, current_event, current_event_suffix,
                          head_hunt_completed, in_limbo, is_caps_prompt_text, is_completed, is_failed,
@@ -66,11 +66,8 @@ from social_menu import (FRIEND_ROW_STEP_WAIT, MENU_GUESS_MAX, MENU_GUESS_PAUSE,
                          main_menu_guess_allowed, main_menu_visible, play_select_visible, player_on_team,
                          queue_greet, read_team_hud, select_adventure, select_play, select_visible_friend_row,
                          selected_social_tab, team_greet, wait_for_screen, walk_team_cards)
-
-
-# --------------------------------------------------------------------------
-# Paths / logging
-# --------------------------------------------------------------------------
+from emotes import (EMOTE_SCAN_REQUEST, _wheel, emote_scan_requested, park_mouse_for_social_menu,
+                    park_mouse_top_left, wheel_driver, wheel_map)
 
 
 # --------------------------------------------------------------------------
@@ -305,11 +302,6 @@ def leave_challenges_screen(words=None):
 
 
 # --------------------------------------------------------------------------
-# Known Yes/No style message boxes: pick the right choice, Enter, carry on
-# --------------------------------------------------------------------------
-
-
-# --------------------------------------------------------------------------
 # "You are too close to fast travel." [OK]: we are already at that event
 # --------------------------------------------------------------------------
 last_join_attempt = {"kind": None, "name": None, "t": 0.0}
@@ -387,11 +379,6 @@ def handle_too_close(where):
     elif map_visible():
         close_map()
     return True
-
-
-# --------------------------------------------------------------------------
-# Game process / window management
-# --------------------------------------------------------------------------
 
 
 # --------------------------------------------------------------------------
@@ -2867,7 +2854,6 @@ def party_favor_step(words):
 # Emote wheel: learned emotes (src/emote_wheel.py), picked per trigger. Not learned yet (or changed): emote() learns
 # it first. No blind fixed scroll counts any more.
 # --------------------------------------------------------------------------
-EMOTE_SCAN_REQUEST = paths.state("emote_scan_request.json")   # the Control Panel's "Scan emote wheel" button writes this
 EMOTE_LEARN_GAP = 120          # an emote needing an unlearned wheel learns it, but not more often than this
 EMOTE_SCAN_RETRY = 600          # a scan that failed is tried again (in downtime) this much later
 EMOTE_DEFAULTS = {
@@ -2877,7 +2863,6 @@ EMOTE_DEFAULTS = {
     "greet": ["love", "robot"],                                  # heart, then robot (in this order)
 }
 emote_settings = {}             # filled from EMOTE_DEFAULTS just below, and from the Control Panel by main()
-_wheel = {"map": None, "known": None, "last_try": 0.0}
 
 
 def set_emote_settings(cfg):
@@ -2910,67 +2895,6 @@ def friend_emotes(key):
         if same_friend(norm_friend_name(f["name"]), key):
             return list(f.get("emotes") or [])
     return []
-
-
-def wheel_map():
-    if _wheel["map"] is None:
-        _wheel["map"] = ew.WheelMap.load(paths.state_dir())
-    return _wheel["map"]
-
-
-def park_mouse_top_left():
-    """Emote wheel open: cursor to the game window's top-left corner, so it hovers over no emote (a hovered emote
-    steals the selection). Relative pushes move the game's own cursor."""
-    try:
-        for _ in range(8):
-            inputs.move_mouse(-80, -80)
-            time.sleep(0.02)
-    except Exception as e:
-        logger.warning(f"Could not park the mouse: {e}")
-
-
-def park_mouse_for_social_menu():
-    """Social menu just opened: cursor to the top-left corner of the game window, so it can't sit on a friend's row
-    (a hovered row takes the selection and can hide the friend's name / icon the bot reads). Never raises."""
-    try:
-        park_mouse_top_left()
-    except Exception as e:
-        logger.warning(f"Could not move the mouse out of the social menu's way: {e}")
-
-
-class _WheelIO:
-    """emote_wheel.Driver's way to the game."""
-    @staticmethod
-    def key(name, hold=0.08):
-        inputs.press(name, hold)
-
-    @staticmethod
-    def scroll(clicks):
-        inputs.scroll(clicks)
-
-    @staticmethod
-    def click():
-        inputs.left_click()
-
-    park = staticmethod(park_mouse_top_left)
-
-    @staticmethod
-    def frame():
-        invalidate_frame()
-        return sv.to_frame(grab_frame())
-
-    sleep = staticmethod(time.sleep)
-    log = staticmethod(logger.info)
-
-
-def wheel_driver():
-    if _wheel["known"] is None:
-        _wheel["known"] = ew.known_signatures(resource_path)
-    return ew.Driver(_WheelIO(), wheel_map(), known=_wheel["known"])
-
-
-def emote_scan_requested():
-    return os.path.exists(EMOTE_SCAN_REQUEST)
 
 
 def emote_scan_due():

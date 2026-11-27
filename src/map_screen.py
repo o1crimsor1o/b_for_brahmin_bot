@@ -15,9 +15,6 @@ import live_status          # current action + boost state for the Control Panel
 import score_boost          # S.C.O.R.E. booster timer + "use a booster" sequence
 import scrap_vision as sv   # scrap / workbench menu reading (shared with the Scrap Bot)
 import caps_vision as cvis   # the Pay Caps box read from its pixels: which button (Yes / No) is selected
-# The bot works in event KINDS (0 seasonal, 1 Head Hunt, 2 mutated, 3 nuke, 4 other): what an event IS decides list
-# positions, the seasonal followthrough and the tier-4 logic. The user's Event Priority order is applied only where
-# two events are compared (better(), best_kind()).
 from event_data import (classify_event_kind as classify_event, classify_row_kind as classify_row, norm_text,
                         KIND_LABELS as PRIORITY_LABELS)
 from game import (GAME_REGION, find_any, find_icon_positions, grab_frame, icon_exists, icons_in_frame, inputs,

@@ -14,9 +14,6 @@ from difflib import SequenceMatcher
 from readtext import read_region_text
 import friend_images
 import friend_icons          # the small square icon on each friend's row, shown next to the name in the Control Panel
-# The bot works in event KINDS (0 seasonal, 1 Head Hunt, 2 mutated, 3 nuke, 4 other): what an event IS decides list
-# positions, the seasonal followthrough and the tier-4 logic. The user's Event Priority order is applied only where
-# two events are compared (better(), best_kind()).
 from event_data import norm_text
 from game import GAME_REGION, find_any, grab_frame, logger
 

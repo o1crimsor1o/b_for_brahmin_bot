@@ -11,9 +11,6 @@ import difflib
 
 from difflib import SequenceMatcher
 import menu_vision as mv    # main menu (which item is highlighted) + play select screen, without the INFO badge
-# The bot works in event KINDS (0 seasonal, 1 Head Hunt, 2 mutated, 3 nuke, 4 other): what an event IS decides list
-# positions, the seasonal followthrough and the tier-4 logic. The user's Event Priority order is applied only where
-# two events are compared (better(), best_kind()).
 from event_data import (classify_event_kind as classify_event, classify_row_kind as classify_row, norm_text,
                         seasonal_names, kind_rank)
 
