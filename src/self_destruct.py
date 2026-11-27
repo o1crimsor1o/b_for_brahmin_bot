@@ -15,9 +15,9 @@ still watching for the game window.
 """
 import time
 
-TITLE = "JOHN76 IS SELF DESTRUCTING"
+TITLE = "THE BRAHMIN IS SELF DESTRUCTING"
 LINES = ("PRESS NOOOO! TO STOP AND CLICK THE GAME WINDOW.",
-         "IF YOU DON'T, JOHN WILL REBIRTH THE 76 UNIVERSE!!!!")
+         "IF YOU DON'T, THE BRAHMIN WILL REBIRTH THE 76 UNIVERSE!!!!")
 SMALL = "(the game client is closed and started again)"
 
 # alarm colours: the same in every display colour, it is an alarm
@@ -57,7 +57,7 @@ def _font(root, families, size, weight="bold"):
 def _window(seconds, focused, poll):
     import tkinter as tk
     root = tk.Tk()
-    root.title("JOHN76")
+    root.title("B FOR BRAHMIN")
     root.configure(bg=BG)
     root.attributes("-topmost", True)
     root.resizable(False, False)

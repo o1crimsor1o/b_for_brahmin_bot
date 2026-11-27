@@ -1,14 +1,14 @@
 """
-Where John76's files live.
+Where B for Brahmin's files live.
 
     paths.assets("icons", "ok.png")     # shipped, read-only: src/ (icons, brand pictures, seed data)
     paths.state("config.json")          # everything the Control Panel and the bot write
 
-State lives in ~/.local/share/John76/ ($XDG_DATA_HOME/John76; JOHN76_HOME overrides it, e.g. for tests), never in
+State lives in ~/.local/share/brahmin/ ($XDG_DATA_HOME/brahmin; BRAHMIN_HOME overrides it, e.g. for tests), never in
 the code folder, so a git checkout stays clean and an update can replace src/ freely.
 
 migrate() runs once per state folder (the Control Panel calls it at start): files from where older versions kept
-them (the John76 folder, src/config.json) are COPIED in, and what is still missing is seeded from src/data/.
+them (the app folder, src/config.json) are COPIED in, and what is still missing is seeded from src/data/.
 Nothing is ever overwritten or deleted.
 """
 import os
@@ -20,7 +20,7 @@ PROJECT_DIR = os.path.dirname(SRC_DIR)
 SEED_DIR = os.path.join(SRC_DIR, "data")
 MIGRATED_MARK = ".migrated"
 
-# (path inside the state folder, where older versions kept it, relative to the John76 folder)
+# (path inside the state folder, where older versions kept it, relative to the app folder)
 LEGACY = [
     ("config.json", "src/config.json"),
     ("event_stats.json", "event_stats.json"),
@@ -38,12 +38,22 @@ def assets(*parts):
     return os.path.join(SRC_DIR, *parts)
 
 
+def _home_override():
+    return os.environ.get("BRAHMIN_HOME") or os.environ.get("JOHN76_HOME")      # JOHN76_HOME: the old name
+
+
 def state_dir():
-    """The per-user John76 folder (made if missing)."""
-    base = os.environ.get("JOHN76_HOME")
+    """The per-user folder (made if missing). The first time, the folder older versions used (John76) is renamed."""
+    base = _home_override()
     if not base:
         data_home = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
-        base = os.path.join(data_home, "John76")
+        base = os.path.join(data_home, "brahmin")
+        old = os.path.join(data_home, "John76")
+        if not os.path.exists(base) and os.path.isdir(old) and not os.path.islink(old):
+            try:
+                os.rename(old, base)
+            except OSError:
+                base = old                  # couldn't rename: keep using the old folder
     try:
         os.makedirs(base, exist_ok=True)
     except OSError:
@@ -78,15 +88,15 @@ def _private_dir(path):
 def runtime_dir():
     """
     A folder only this user can read or write, for what the Control Panel and the bot hand each other while running
-    (the pause flag, settings changed while paused): $XDG_RUNTIME_DIR/john76 (per user, cleared at logout), else
+    (the pause flag, settings changed while paused): $XDG_RUNTIME_DIR/brahmin (per user, cleared at logout), else
     <state folder>/run. Never the shared /tmp, where another user could pause the bot or plant the files.
     """
     xdg = os.environ.get("XDG_RUNTIME_DIR")
-    if xdg and not os.environ.get("JOHN76_HOME"):
+    if xdg and not _home_override():
         try:
             st = os.stat(xdg)
             if stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and not st.st_mode & 0o077:
-                return _private_dir(os.path.join(xdg, "john76"))
+                return _private_dir(os.path.join(xdg, "brahmin"))
         except OSError:
             pass
     return _private_dir(state("run"))
@@ -177,5 +187,5 @@ def migrate(project_dir=PROJECT_DIR, seed_dir=SEED_DIR):
     if os.path.isdir(seed_dir):
         copied += _copy_missing(seed_dir, state_dir())
     with open(mark, "w", encoding="utf-8") as f:
-        f.write("John76 state folder: older files copied in and seeds added once. Delete this file to redo it.\n")
+        f.write("B for Brahmin state folder: older files copied in and seeds added once. Delete this file to redo it.\n")
     return copied

@@ -4,6 +4,13 @@ All notable changes to John76 (Linux fork). Newest first.
 
 ## Unreleased
 
+### Changed
+- **Renamed to B for Brahmin.** Start it with `./brahmin.sh` (was `./John76.sh`); the app-menu entry is replaced on
+  the first run. Settings move from `~/.local/share/John76/` to `~/.local/share/brahmin/` by themselves (renamed
+  once). `BRAHMIN_HOME` / `BRAHMIN_TESSERACT` replace `JOHN76_HOME` / `JOHN76_TESSERACT` (the old names still work).
+- New emblem and logo: an original two-headed brahmin (drawn by `tools/brahmin_art.py`), replacing a shop's decal
+  photo and the Vault-Tec logo.
+
 ### Added
 - `./John76.sh --doctor`: one line per thing the bot needs (packages, X display, XTest, hotkeys, Tesseract, the
   game install, the Steam launch option, UniMap, the game window and capture, the state folder), OK / WARN / FAIL.

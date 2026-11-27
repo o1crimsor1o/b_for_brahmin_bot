@@ -1,5 +1,5 @@
-JOHN76 v2.4 - LINUX - START HERE
-================================
+B FOR BRAHMIN v2.4 - LINUX - START HERE
+=======================================
 
 1. Unpack the archive anywhere you like (it makes a John76 folder), open a terminal in that folder and run
 

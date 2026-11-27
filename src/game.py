@@ -412,7 +412,7 @@ def press_chord(*keys, hold=0.1):
 def stop_bot(message):
     logger.error(message)
     try:
-        desktop.message_box(message, "John76 stopped")
+        desktop.message_box(message, "B for Brahmin stopped")
     except Exception:
         pass
     sys.exit(0)

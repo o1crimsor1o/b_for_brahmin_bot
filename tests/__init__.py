@@ -14,6 +14,6 @@ import tempfile
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
-_HOME = tempfile.mkdtemp(prefix="john76-tests-")
-os.environ["JOHN76_HOME"] = _HOME
+_HOME = tempfile.mkdtemp(prefix="brahmin-tests-")
+os.environ["BRAHMIN_HOME"] = _HOME
 atexit.register(shutil.rmtree, _HOME, ignore_errors=True)

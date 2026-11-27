@@ -110,10 +110,10 @@ class HintsPanel:
 
     def __init__(self, root, button):
         self.root, self.button, self.win = root, button, None
-        root._john76_hints = self     # the window's newest panel (it is rebuilt on a colour change)
-        if not getattr(root, "_john76_hints_bound", False):   # one binding per window, not one per rebuild
-            root._john76_hints_bound = True
-            root.bind("<Configure>", lambda e: root._john76_hints._place() if e.widget is root else None, add="+")
+        root._brahmin_hints = self     # the window's newest panel (it is rebuilt on a colour change)
+        if not getattr(root, "_brahmin_hints_bound", False):   # one binding per window, not one per rebuild
+            root._brahmin_hints_bound = True
+            root.bind("<Configure>", lambda e: root._brahmin_hints._place() if e.widget is root else None, add="+")
 
     def toggle(self):
         if self.win and self.win.winfo_exists():
@@ -317,8 +317,8 @@ class HeaderBand(tk.Canvas):
             self.create_image(46, h / 2 - 2, image=emblem)
         else:
             T.draw_emblem(self, 46, h / 2 - 2, 27)
-        self.create_text(88, h / 2 - 12, text="JOHN76", font=T.FONT["brand"], fill=T.P["cream"], anchor="w")
-        x = 88 + T.FONT["brand"].measure("JOHN76") + 10
+        self.create_text(88, h / 2 - 12, text="B FOR BRAHMIN", font=T.FONT["brand"], fill=T.P["cream"], anchor="w")
+        x = 88 + T.FONT["brand"].measure("B FOR BRAHMIN") + 10
         self.create_text(x, h / 2 - 9, text="CONTROL TERMINAL", font=T.FONT["h"], fill=T.P["gold"], anchor="w")
         self.create_text(89, h / 2 + 15, text="Automated events, scrapping and S.C.O.R.E. boosts for Fallout 76",
                          font=T.FONT["brand_sub"], fill=mix(T.P["cream"], bot, 0.25), anchor="w")

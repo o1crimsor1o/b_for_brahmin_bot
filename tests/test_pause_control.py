@@ -14,7 +14,7 @@ def mode(path):
 
 
 class RuntimeDir(TempStateCase):
-    def test_private_folder_in_state_when_john76_home_is_set(self):
+    def test_private_folder_in_state_when_brahmin_home_is_set(self):
         d = paths.runtime_dir()
         self.assertEqual(d, os.path.join(self.home, "run"))
         self.assertEqual(mode(d), 0o700)
@@ -22,14 +22,14 @@ class RuntimeDir(TempStateCase):
     def test_uses_xdg_runtime_dir_when_it_is_private(self):
         xdg = os.path.join(self.tmp, "xdg")
         os.mkdir(xdg, 0o700)
-        with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": xdg, "JOHN76_HOME": ""}):
-            self.assertEqual(paths.runtime_dir(), os.path.join(xdg, "john76"))
+        with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": xdg, "BRAHMIN_HOME": ""}):
+            self.assertEqual(paths.runtime_dir(), os.path.join(xdg, "brahmin"))
 
     def test_ignores_an_xdg_runtime_dir_others_can_use(self):
         xdg = os.path.join(self.tmp, "xdg")
         os.mkdir(xdg)
         os.chmod(xdg, 0o777)
-        with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": xdg, "JOHN76_HOME": ""}), \
+        with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": xdg, "BRAHMIN_HOME": ""}), \
                 mock.patch.object(paths, "state_dir", return_value=self.home):
             self.assertEqual(paths.runtime_dir(), os.path.join(self.home, "run"))
 

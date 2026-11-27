@@ -34,7 +34,7 @@ class Config(TempStateCase):
 
     def test_corrupt_config_is_kept_not_wiped_by_the_next_save(self):
         self.write(settings.CACHE_FILE, '{"friends": [1, 2], "game_path": "/g"')         # truncated
-        with self.assertLogs("John76.panel", "WARNING"):
+        with self.assertLogs("Brahmin.panel", "WARNING"):
             self.assertEqual(settings.load_config(), {})
         settings.save_config_value("display_color", "Amber")
         saved = [f for f in os.listdir(self.home) if f.startswith("config.json.corrupt-")]

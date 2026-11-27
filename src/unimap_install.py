@@ -1,7 +1,7 @@
 """
 UniMap (Nexus Fallout 76 mod 1534, "Uni Map - Multi Map Extender") installer.
 
-The Scrap Bot's "walk to a scrap bench" opens UniMap's Quick FT panel, so every John needs the mod. What the mod's page
+The Scrap Bot's "walk to a scrap bench" opens UniMap's Quick FT panel, so every install needs the mod. What the mod's page
 says an install is (the manual method; UniMapMgr only automates the same two steps):
 
   1. copy UniMap.ba2, UniMapSampleMap4K.ba2 and UniMapConfig.xml, and the folders UniMap_MapBooks and UniMap_Custom,
@@ -11,11 +11,11 @@ says an install is (the manual method; UniMapMgr only automates the same two ste
          [Archive]
          sResourceArchive2List = UniMap.ba2, UniMapSampleMap4K.ba2
 
-No other mod is needed. John knows both folders already (the Fallout76.exe and Fallout76Prefs.ini paths in the
+No other mod is needed. The bot knows both folders already (the Fallout76.exe and Fallout76Prefs.ini paths in the
 Configuration tab), so this finds them from those two paths.
 
-The download itself needs a Nexus login (free accounts download in the browser), so John can't fetch it by itself:
-  * find_archive() looks for the downloaded archive in John's own `mods` folder and in the Downloads folder;
+The download itself needs a Nexus login (free accounts download in the browser), so the bot can't fetch it by itself:
+  * find_archive() looks for the downloaded archive in the app's own `mods` folder and in the Downloads folder;
   * install() copies it in; ensure() does the whole check -> find -> install -> INI fix;
   * the Configuration tab has an Install button (and asks for the file if none was found).
 
@@ -95,7 +95,7 @@ def update_ini(ini, names=BA2S):
     """
     Make sure `names` are in [Archive] sResourceArchive2List, keeping every entry already there (other mods) and its
     order, adding only what's missing at the end. Creates the file / section / key if needed, keeps the file's line
-    endings and BOM, and saves a one-time backup (<ini>.john76bak). Returns True if it changed the file.
+    endings and BOM, and saves a one-time backup (<ini>.brahminbak; an older <ini>.john76bak counts). Returns True if it changed the file.
     """
     raw = b""
     try:
@@ -138,8 +138,8 @@ def update_ini(ini, names=BA2S):
     folder = os.path.dirname(ini)
     if folder:
         os.makedirs(folder, exist_ok=True)
-    bak = ini + ".john76bak"
-    if raw and not os.path.exists(bak):
+    bak = ini + ".brahminbak"
+    if raw and not os.path.exists(bak) and not os.path.exists(ini + ".john76bak"):
         try:
             shutil.copyfile(ini, bak)
         except OSError as e:
@@ -278,7 +278,7 @@ def _extract(archive, dest):
     tar = _tar()
     if not tar:
         raise RuntimeError("This is a .7z / .rar file and this PC has no tool to open it. Download the .zip "
-                           "version of the file, or extract it yourself and drop the folder into John's mods folder.")
+                           "version of the file, or extract it yourself and drop the folder into the app's mods folder.")
     r = subprocess.run([tar, "-xf", archive, "-C", dest], capture_output=True, text=True, timeout=300)
     if r.returncode != 0:
         raise RuntimeError("Couldn't open the archive: " + (r.stderr or r.stdout).strip()[:200])
@@ -339,7 +339,7 @@ def install(exe, prefs, archive):
         return False, "The Fallout76Prefs.ini path isn't set: check it in Configuration."
     if not archive or not os.path.isfile(archive):
         return False, "No UniMap archive to install."
-    tmp = tempfile.mkdtemp(prefix="john76_unimap_")
+    tmp = tempfile.mkdtemp(prefix="brahmin_unimap_")
     try:
         _extract(archive, tmp)
         root = _mod_root(tmp)
@@ -348,7 +348,7 @@ def install(exe, prefs, archive):
         try:
             done = copy_mod(root, data)
         except PermissionError:
-            return False, "John isn't allowed to write to the game's Data folder (is the game running, or is the " \
+            return False, "B for Brahmin isn't allowed to write to the game's Data folder (is the game running, or is the " \
                           "folder read-only?). Close the game and try again."
         missing = [b for b in BA2S if not os.path.isfile(os.path.join(data, b))]
         if missing:
@@ -374,7 +374,7 @@ def ensure(exe, prefs, log=print, extra_dirs=()):
     Check, and fix what can be fixed without the player:
       * all there                          -> nothing to do
       * files in Data but not in the INI   -> add them to the INI
-      * files missing                      -> look for the downloaded archive (John's mods folder, Downloads) and
+      * files missing                      -> look for the downloaded archive (the app's mods folder, Downloads) and
                                               install it; none found -> say where to get it
     Returns (ok, text).
     """

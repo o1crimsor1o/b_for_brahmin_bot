@@ -768,7 +768,7 @@ def brand_image(name, height=None, width=None):
 resizing = [False]       # True while the window is being dragged / resized (and 0.2 s after): animations pause
 
 
-ROOT_TAG = "John76Root"
+ROOT_TAG = "BrahminRoot"
 
 
 def on_root_configure(root, fn):
@@ -777,17 +777,17 @@ def on_root_configure(root, fn):
     out; this tag is on the window alone."""
     if ROOT_TAG not in root.bindtags():
         root.bindtags((ROOT_TAG,) + tuple(root.bindtags()))
-        root._john76_root_fns = []
-        root.bind_class(ROOT_TAG, "<Configure>", lambda e: [f(e) for f in list(root._john76_root_fns)] and None)
-    root._john76_root_fns.append(fn)
+        root._brahmin_root_fns = []
+        root.bind_class(ROOT_TAG, "<Configure>", lambda e: [f(e) for f in list(root._brahmin_root_fns)] and None)
+    root._brahmin_root_fns.append(fn)
 
 
 def watch_resize(root, quiet_ms=200):
     """Keep `resizing[0]` true while the window changes size, so the tab animation and other repeating work stand
     still during a drag instead of competing with the layout for every pixel of it. Once per window."""
-    if getattr(root, "_john76_resize_watch", False):
+    if getattr(root, "_brahmin_resize_watch", False):
         return
-    root._john76_resize_watch = True
+    root._brahmin_resize_watch = True
     st = {"size": None, "id": None}
 
     def done():

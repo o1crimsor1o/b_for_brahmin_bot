@@ -29,7 +29,7 @@ class Autodetect(TempStateCase):
         self.assertTrue(gp[0].endswith("Project76Prefs.ini"))
 
     def test_tesseract_env_override_comes_first(self):
-        c = autodetect.tesseract_candidates({"JOHN76_TESSERACT": "/opt/tess"})
+        c = autodetect.tesseract_candidates({"BRAHMIN_TESSERACT": "/opt/tess"})
         self.assertEqual(c[0], "/opt/tess")
         self.assertIn("/usr/bin/tesseract", c)
         self.assertEqual(len(c), len(set(c)))

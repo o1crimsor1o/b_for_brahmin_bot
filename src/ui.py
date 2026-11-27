@@ -432,9 +432,9 @@ def save_window_place(root=None):
 
 def _watch_window_moves(root):
     """Save the window's place a moment after it stops moving / resizing (once per window, not per rebuild)."""
-    if getattr(root, "_john76_watching", False):
+    if getattr(root, "_brahmin_watching", False):
         return
-    root._john76_watching = True
+    root._brahmin_watching = True
     T.watch_resize(root)
     pending = {"id": None}
 
@@ -452,15 +452,15 @@ def _watch_window_moves(root):
 
 
 def event_stats_import():
-    """Background, once per start: earlier sessions kept by other John76 folders (older versions unpacked
+    """Background, once per start: earlier sessions kept by other installs (older versions unpacked
     elsewhere, this folder from before v1.14) go into the per-user archive the Session Stats box reads."""
     try:
         import event_stats
         n = event_stats.import_installs()
         if n:
-            print(f"Session Stats: {n} earlier session(s) read from John76 folders on this PC.")
+            print(f"Session Stats: {n} earlier session(s) read from other installs on this PC.")
     except Exception as e:
-        print(f"Session Stats: couldn't read other John76 folders: {e}")
+        print(f"Session Stats: couldn't read other installs: {e}")
 
 
 # --- UI Setup ---
@@ -485,8 +485,8 @@ def setup_main_app_window(root_window, start_tab=0):
         T.set_palette(colour.get("preset"), colour.get("accent"))
     T.init(root_window)
     T.restyle(root_window)
-    root_window.title(f"John76 Control Terminal v{VERSION}")
-    first_build = not getattr(root_window, "_john76_placed", False)
+    root_window.title(f"B for Brahmin Control Terminal v{VERSION}")
+    first_build = not getattr(root_window, "_brahmin_placed", False)
     window_need = {"size": (0, 0)}
 
     # --- Load cache for FilePaths ---
@@ -757,7 +757,7 @@ def setup_main_app_window(root_window, start_tab=0):
     # laptops): the header and the hint bar stay put. A big enough window looks exactly as before.
     scroller = T.ScrollFrame(root_window, bg=T.P["bg"])
     scroller.pack(fill=tk.BOTH, expand=True)
-    root_window._john76_scroller = scroller
+    root_window._brahmin_scroller = scroller
     content = tk.Frame(scroller.inner, bg=T.P["bg"], padx=16, pady=12)
     content.pack(fill=tk.BOTH, expand=True)
 
@@ -906,8 +906,8 @@ def setup_main_app_window(root_window, start_tab=0):
                            on_history=lambda v: save_config_value("stats_history",
                                                                   stats_mod.parse_history_choice(v)))
     stats_pane.pack(fill=tk.BOTH, expand=True, anchor="n")
-    if not getattr(root_window, "_john76_imported", False):
-        root_window._john76_imported = True   # once per start: sessions of other John76 folders / versions
+    if not getattr(root_window, "_brahmin_imported", False):
+        root_window._brahmin_imported = True   # once per start: sessions of other installs / versions
         threading.Thread(target=event_stats_import, daemon=True).start()
     # The open tab's picture (src/brand/tab_events.*, ...) plays in tab_pic, created above the split.
     anim = {"token": 0}
@@ -964,7 +964,7 @@ def setup_main_app_window(root_window, start_tab=0):
           "In the Proton prefix: .../compatdata/1151340/pfx/drive_c/users/steamuser/Documents/My Games/Fallout 76. "
           "The bot sets its window size here.").pack(fill=tk.X, pady=3)
 
-    # --- UniMap: "Walk to a scrap bench" needs it, so John checks for it and offers to install it ---
+    # --- UniMap: "Walk to a scrap bench" needs it, so the panel checks for it and offers to install it ---
     unimap_row = tk.Frame(group, bg=T.P["panel"])
     unimap_row.pack(fill=tk.X, pady=(3, 0))
     unimap_label = T.label(unimap_row, "UniMap: checking ...", fg=T.P["cream_dim"], width=17, anchor="w")
@@ -994,7 +994,7 @@ def setup_main_app_window(root_window, start_tab=0):
     CreateToolTip(unimap_label, "Uni Map - Multi Map Extender (Nexus mod 1534): \"Walk to a scrap bench\" in the "
                                "Scrap Bot box uses it to open the in-game fast travel map. Not needed otherwise.")
     refresh_unimap_status()
-    # A silent check once at startup: if the archive is already sitting in Downloads or John's mods folder (an
+    # A silent check once at startup: if the archive is already sitting in Downloads or the app's mods folder (an
     # earlier manual download, or one carried over by an update), install it without being asked.
     def auto_unimap():
         st = unimap_install.status(filepath1_var.get(), filepath3_var.get())
@@ -1063,11 +1063,11 @@ def setup_main_app_window(root_window, start_tab=0):
         T.set_palette(preset, accent)
 
         def rebuild():
-            old = getattr(root_window, "_john76_scroller", None)
+            old = getattr(root_window, "_brahmin_scroller", None)
             where = old.scroll_state() if old is not None else None   # a new colour must not throw the view to the top
             clear_window()
             setup_main_app_window(root_window, start_tab=3)
-            new = getattr(root_window, "_john76_scroller", None)
+            new = getattr(root_window, "_brahmin_scroller", None)
             if where and new is not None and new is not old:
                 new.restore_scroll(where)
         root_window.after(10, rebuild)
@@ -1276,7 +1276,7 @@ def setup_main_app_window(root_window, start_tab=0):
     pack_page(tabs.current)
     if first_build:
         place_window(root_window, need_w, need_h, roomy_h)
-        root_window._john76_placed = True
+        root_window._brahmin_placed = True
         if root_window.state() == "withdrawn":
             root_window.deiconify()
     else:
@@ -1311,7 +1311,7 @@ if __name__ == "__main__":
         copied = paths.migrate()
         drop_legacy_config()
         if copied:
-            print(f"Copied {copied} file(s) from older John76 locations into {paths.state_dir()}.")
+            print(f"Copied {copied} file(s) from older locations into {paths.state_dir()}.")
     except OSError as e:
         print(f"Could not set up {paths.state_dir()}: {e}")
     root = tk.Tk()

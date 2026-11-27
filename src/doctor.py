@@ -1,7 +1,7 @@
 """
 Health check: everything the bot depends on, one line each, without starting the bot or touching the game.
 
-    ./John76.sh --doctor        (or: runtime/venv/bin/python src/doctor.py)
+    ./brahmin.sh --doctor        (or: runtime/venv/bin/python src/doctor.py)
 
 Each check prints OK, WARN (works, but something is off) or FAIL (the bot can't work like this). Exit code 1 if
 anything failed. Nothing is changed, so it is safe to run with the game open.
@@ -36,7 +36,7 @@ def packages():
         except ImportError:
             missing.append(mod)
     if missing:
-        return FAIL, f"missing: {', '.join(missing)} (run ./John76.sh --setup)"
+        return FAIL, f"missing: {', '.join(missing)} (run ./brahmin.sh --setup)"
     return OK, f"Python {sys.version.split()[0]}"
 
 
@@ -70,7 +70,7 @@ def hotkeys():
         reason = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
         return WARN, f"pynput can't listen ({reason[:90]}); use the Control Panel's buttons"
     if os.environ.get("XDG_SESSION_TYPE") == "wayland":
-        return WARN, "Wayland: hotkeys only reach John76 while an X11 / XWayland window (like the game) has focus"
+        return WARN, "Wayland: hotkeys only reach B for Brahmin while an X11 / XWayland window (like the game) has focus"
     return OK, "pynput can listen"
 
 
@@ -113,8 +113,8 @@ def steam_option():
     if rc == 0:
         return OK, "PROTON_ENABLE_WAYLAND=0 is set"
     if rc == 1:
-        return WARN, "PROTON_ENABLE_WAYLAND=0 isn't set: newer Proton may give the game a Wayland window John76 can't see"
-    return WARN, "couldn't find Steam's settings to check (run ./John76.sh --steam-options)"
+        return WARN, "PROTON_ENABLE_WAYLAND=0 isn't set: newer Proton may give the game a Wayland window B for Brahmin can't see"
+    return WARN, "couldn't find Steam's settings to check (run ./brahmin.sh --steam-options)"
 
 
 @check("UniMap (Walk to a scrap bench)")
@@ -186,7 +186,7 @@ def run(checks=CHECKS, out=print):
 
 
 def main():
-    print("\n  John76 health check\n")
+    print("\n  B for Brahmin health check\n")
     failed = run()
     print(f"\n  {'All good.' if not failed else f'{failed} problem(s) above need fixing.'}\n")
     return 1 if failed else 0

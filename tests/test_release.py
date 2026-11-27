@@ -27,10 +27,10 @@ class Release(unittest.TestCase):
         self.assertEqual(release.current_version(release.bump_version_text(text, "2.4")), "2.4")
 
     def test_start_here_title_and_underline(self):
-        text = "JOHN76 v2.3 - LINUX - START HERE\n================================\n\nbody\n"
+        text = "B FOR BRAHMIN v2.3 - LINUX - START HERE\n=======================================\n\nbody\n"
         out = release.bump_start_here(text, "2.3", "2.10")
         title, rule = out.split("\n")[:2]
-        self.assertEqual(title, "JOHN76 v2.10 - LINUX - START HERE")
+        self.assertEqual(title, "B FOR BRAHMIN v2.10 - LINUX - START HERE")
         self.assertEqual(len(rule), len(title))
         with self.assertRaises(release.ReleaseError):
             release.bump_start_here(text, "9.9", "10.0")

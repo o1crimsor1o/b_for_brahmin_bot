@@ -3,7 +3,7 @@ Finds Fallout76.exe, Fallout76Prefs.ini and Tesseract on their own, so a first-t
 
     autodetect.fallout_exe()   -> path or None   (every Steam library: native, Flatpak, Snap)
     autodetect.prefs_ini(exe)  -> path or None   (Documents inside the game's Proton prefix)
-    autodetect.tesseract()     -> path or None   (JOHN76_TESSERACT, then the system's tesseract)
+    autodetect.tesseract()     -> path or None   (BRAHMIN_TESSERACT, then the system's tesseract)
 
 Pure path logic; every candidate list is built by functions that can be called with fake roots
 (steam_library_paths / exe_candidates / ini_candidates / tesseract_candidates).
@@ -123,9 +123,11 @@ def prefs_ini(exe=None):
 
 # ---------------------------------------------------------------- tesseract
 def tesseract_candidates(env=None):
-    """JOHN76_TESSERACT first (John76.sh sets it for its conda-forge copy), then the system's own."""
+    """BRAHMIN_TESSERACT first (brahmin.sh sets it for its conda-forge copy; JOHN76_TESSERACT is the old name),
+    then the system's own."""
     env = os.environ if env is None else env
-    c = [env["JOHN76_TESSERACT"]] if env.get("JOHN76_TESSERACT") else []
+    override = env.get("BRAHMIN_TESSERACT") or env.get("JOHN76_TESSERACT")
+    c = [override] if override else []
     found = shutil.which("tesseract")
     for p in ([found] if found else []) + ["/usr/bin/tesseract", "/usr/local/bin/tesseract"]:
         if p not in c:

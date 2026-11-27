@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# John76 for Linux (Steam / Proton). Run:  ./John76.sh     (or: bash John76.sh)
+# B for Brahmin for Linux (Steam / Proton). Run:  ./brahmin.sh     (or: bash brahmin.sh)
 #
 #   First run : checks Python 3 + Tk, the Tesseract text reader and the X11 libraries; if something is missing it
 #               shows the ONE command it would run (apt / dnf / pacman / zypper) and asks first. No, or SteamOS / an
 #               immutable distro, = a private copy of Python + Tk + Tesseract from conda-forge inside runtime/.
 #               Then it installs requirements-linux.txt into runtime/ (nothing system-wide), makes sure Fallout 76
-#               runs as an X11 / XWayland window (PROTON_ENABLE_WAYLAND=0), adds a John76 app-menu entry, and opens
+#               runs as an X11 / XWayland window (PROTON_ENABLE_WAYLAND=0), adds a B for Brahmin app-menu entry, and opens
 #               the Control Panel.
 #   Later runs: straight to the Control Panel (packages are installed again only when requirements-linux.txt changes).
 #
-#   ./John76.sh --steam-options   set / check the Fallout 76 Steam launch option only
-#   ./John76.sh --setup           run the first-run setup again (repair)
-#   ./John76.sh --doctor          check everything the bot needs (display, XTest, Tesseract, the game) and exit
-#   ./John76.sh --help
+#   ./brahmin.sh --steam-options   set / check the Fallout 76 Steam launch option only
+#   ./brahmin.sh --setup           run the first-run setup again (repair)
+#   ./brahmin.sh --doctor          check everything the bot needs (display, XTest, Tesseract, the game) and exit
+#   ./brahmin.sh --help
 #
 # The logic that matters for Wayland lives in launcher/linux_steam_options.py.
 
@@ -33,7 +33,7 @@ UI="$HERE/src/ui.py"
 say()  { printf '  %s\n' "$*"; }
 step() { printf '\n  [%s] %s\n' "$1" "$2"; }
 die()  {
-    printf '\n  !! %s\n\n  Nothing was broken. Fix the thing above and run ./John76.sh again: it carries on where it stopped.\n  Details for whoever helps you: %s\n\n' "$1" "$LOG"
+    printf '\n  !! %s\n\n  Nothing was broken. Fix the thing above and run ./brahmin.sh again: it carries on where it stopped.\n  Details for whoever helps you: %s\n\n' "$1" "$LOG"
     exit 1
 }
 ask()  { local a; read -r -p "  $1 [Y/n] " a || a=n; case "${a:-y}" in y|Y|yes|YES|"") return 0 ;; *) return 1 ;; esac; }
@@ -42,10 +42,10 @@ case "${1:-}" in
     -h|--help) sed -n '2,/^[^#]/p' "$SELF" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
-[ -f "$UI" ] || die "This isn't a John76 folder (no src/ui.py). Unpack the whole archive and run John76.sh from inside it."
+[ -f "$UI" ] || die "This isn't a B for Brahmin folder (no src/ui.py). Unpack the whole archive and run brahmin.sh from inside it."
 mkdir -p "$RT"
 
-# ---- the game must be an X11 / XWayland window: John76 can't see a native Wayland one --------------------------------
+# ---- the game must be an X11 / XWayland window: the bot can't see a native Wayland one --------------------------------
 export PROTON_ENABLE_WAYLAND=0
 
 # ---- what to do ---------------------------------------------------------------------------------------------------------
@@ -117,7 +117,7 @@ setup_system() {                               # 0 = system route is ready
         immutable_os && { say "This looks like SteamOS / an immutable system: using a private copy instead."; return 1; }
         local cmd; cmd="$(system_install_cmd)"
         [ -n "$cmd" ] || { say "Couldn't tell how to install packages here: using a private copy instead."; return 1; }
-        say "John76 needs Python 3 with Tk, the Tesseract text reader and two X11 libraries."
+        say "B for Brahmin needs Python 3 with Tk, the Tesseract text reader and two X11 libraries."
         say "It would run:   $cmd"
         ask "Run it now?" || { say "OK: using a private copy (no system changes) instead."; return 1; }
         # shellcheck disable=SC2086
@@ -154,7 +154,7 @@ setup_conda() {                                # the private conda-forge copy (m
 
 use_conda_tesseract() {                        # only when the private copy is the one in use
     if [ "$PY" = "$CENV/bin/python" ] && [ -x "$CENV/bin/tesseract" ]; then
-        export JOHN76_TESSERACT="$CENV/bin/tesseract"
+        export BRAHMIN_TESSERACT="$CENV/bin/tesseract"
         export TESSDATA_PREFIX="$CENV/share/tessdata"
     fi
 }
@@ -169,7 +169,8 @@ install_packages() {
     # (steam_option below) is what the game itself obeys when Steam is already running.
     local sp
     sp="$("$PY" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])' 2>/dev/null)"
-    [ -d "$sp" ] && printf 'import os; os.environ["PROTON_ENABLE_WAYLAND"] = "0"\n' >"$sp/john76_env.pth"
+    [ -d "$sp" ] && printf 'import os; os.environ["PROTON_ENABLE_WAYLAND"] = "0"\n' >"$sp/brahmin_env.pth"
+    rm -f "$sp/john76_env.pth" 2>/dev/null || true          # the same file under the old name
     req_hash >"$MARK"
 }
 
@@ -186,8 +187,8 @@ first_run_setup() {
     install_packages
     use_conda_tesseract
     env_ok || die "The packages installed but Python still can't load them (see $LOG)."
-    have_tesseract || [ -n "${JOHN76_TESSERACT:-}" ] || die "The Tesseract text reader isn't available."
-    "$PY" - <<'PYEOF' || die "The X11 libraries (libX11, libXtst) aren't installed. Install them (apt: libx11-6 libxtst6, dnf: libX11 libXtst, pacman: libx11 libxtst) and run ./John76.sh again."
+    have_tesseract || [ -n "${BRAHMIN_TESSERACT:-}" ] || die "The Tesseract text reader isn't available."
+    "$PY" - <<'PYEOF' || die "The X11 libraries (libX11, libXtst) aren't installed. Install them (apt: libx11-6 libxtst6, dnf: libX11 libXtst, pacman: libx11 libxtst) and run ./brahmin.sh again."
 import ctypes.util, sys
 sys.exit(0 if ctypes.util.find_library("X11") and ctypes.util.find_library("Xtst") else 1)
 PYEOF
@@ -205,7 +206,7 @@ steam_option() {
                : >"$RT/steam_option.asked"
            else
                say "Reminder: Fallout 76 isn't set to run as an XWayland window. Set its Steam launch option to"
-               say "    PROTON_ENABLE_WAYLAND=0 %command%     (or run ./John76.sh --steam-options)"
+               say "    PROTON_ENABLE_WAYLAND=0 %command%     (or run ./brahmin.sh --steam-options)"
            fi ;;
         *) [ "$STEAM_ONLY" = 1 ] && "$PY" "$HERE/launcher/linux_steam_options.py" apply ;;
     esac
@@ -215,15 +216,16 @@ steam_option() {
 # ---- app-menu entry -------------------------------------------------------------------------------------------------------
 desktop_entry() {
     local dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications" f icon
-    f="$dir/john76.desktop"
-    icon="$HERE/src/brand/logo.png"
+    f="$dir/brahmin.desktop"
+    rm -f "$dir/john76.desktop" 2>/dev/null || true          # the entry under the old name
+    icon="$HERE/src/brand/emblem.png"
     [ -f "$icon" ] || icon="utilities-terminal"
     local body
     body="[Desktop Entry]
 Type=Application
-Name=John76
+Name=B for Brahmin
 Comment=Fallout 76 event bot and Scrap Bot
-Exec=bash \"$HERE/John76.sh\"
+Exec=bash \"$HERE/brahmin.sh\"
 Path=$HERE
 Icon=$icon
 Terminal=true
@@ -233,7 +235,7 @@ Categories=Game;"
 }
 
 # ---- go ---------------------------------------------------------------------------------------------------------------------
-printf '\n  JOHN76 (Linux)\n'
+printf '\n  B FOR BRAHMIN (Linux)\n'
 
 if [ "$FORCE_SETUP" = 1 ] || ! pick_python || [ "$(cat "$MARK" 2>/dev/null)" != "$(req_hash)" ]; then
     if [ "$FORCE_SETUP" = 0 ] && pick_python && "$PY" -c pass >/dev/null 2>&1; then
@@ -255,9 +257,9 @@ steam_option
 
 if [ -z "${DISPLAY:-}" ]; then
     if [ -n "${WAYLAND_DISPLAY:-}" ]; then
-        die "There's no X display (DISPLAY is empty). John76 and the game both need XWayland: enable it in your desktop's settings, or log in to an X11 session."
+        die "There's no X display (DISPLAY is empty). B for Brahmin and the game both need XWayland: enable it in your desktop's settings, or log in to an X11 session."
     fi
-    die "There's no graphical display (DISPLAY is empty). Run John76.sh from a desktop session."
+    die "There's no graphical display (DISPLAY is empty). Run brahmin.sh from a desktop session."
 fi
 
 desktop_entry

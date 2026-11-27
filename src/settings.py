@@ -11,7 +11,7 @@ import configparser
 CACHE_FILE = paths.state("config.json")
 
 
-log = logging.getLogger("John76.panel")
+log = logging.getLogger("Brahmin.panel")
 
 
 def get_cached_data():
