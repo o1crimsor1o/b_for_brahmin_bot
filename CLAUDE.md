@@ -29,7 +29,7 @@ Dependencies: `requirements-linux.txt` (re-installed whenever its hash changes) 
 runtime/venv/bin/python -m unittest discover -s tests -t .              # all unit tests (stdlib unittest)
 runtime/venv/bin/python -m unittest tests.test_event_data                # one module
 runtime/venv/bin/python -m unittest tests.test_paths.Migrate.test_runs_once_per_state_folder   # one test
-uvx pyflakes src/*.py tests/*.py                                         # lint
+uvx pyflakes src/*.py tests/*.py                                         # lint (keep it clean)
 ```
 
 Tests cover the pure logic (paths/migration, autodetect, event classification and priority, loading-card learning,

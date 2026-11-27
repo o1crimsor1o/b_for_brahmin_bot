@@ -2,6 +2,30 @@
 
 All notable changes to John76 (Linux fork). Newest first.
 
+## 2.3 - 2026-11-27
+
+### Changed
+- Everything John writes now lives in `~/.local/share/John76/` (or `$JOHN76_HOME`): config, log, stats, learned
+  loading cards and emote wheel, Do Not Scrap lists, friend pictures, picture cache, debug shots. On first start
+  the files older versions left in the John76 folder are copied there (never moved or overwritten). The John76
+  folder itself is code and shipped pictures only, so `git pull` and running the bot never conflict.
+- The game is driven through a direct X11 layer (`desktop.py`) instead of stand-ins for the Windows APIs. Same keys,
+  clicks and window handling (checked event for event against the old path).
+- Python packages are pinned to exact versions, checked on Python 3.12 and 3.14.
+
+### Fixed
+- The UniMap auto-install crashed with a NameError when it logged, which could abort the install at Start.
+- A UniMap download in `.7z` or `.rar` was never found or extracted when GNU tar came before bsdtar on PATH.
+- Start Event Bot raised TypeError after the 2.2 merge restored an old `main()` signature on `main`.
+
+### Removed
+- The duplicated `icons/` folder and the learned JSON files that were tracked at the repo root and in `src/`
+  (their contents are merged into the seeds in `src/data/`).
+- `cryptography` (only used by the removed update signing).
+
+### Added
+- 58 unit tests (`python -m unittest discover -s tests -t .`), and pyflakes is clean.
+
 ## 2.2 - 2026-11-27
 
 ### Removed
