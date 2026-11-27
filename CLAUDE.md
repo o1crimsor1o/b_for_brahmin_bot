@@ -53,7 +53,8 @@ branch and tag, and open a PR `development` → `main` (merge with a merge commi
   alone so tests can stub them. Coordinates are relative to the **game window's** top-left, not the screen. All
   screenshot regions, OCR boxes and icon templates assume a 1280x800 borderless game; `resolution.py` resizes the
   live window between this Bot Resolution and the player's own resolution rather than scaling coordinates.
-  Branch on `sys.platform` where behaviour differs; don't import win32 modules without `linux_compat` before them.
+  The fork is Linux-only: don't add `sys.platform` branches. Don't import win32 modules without `linux_compat`
+  before them.
 - **Input / capture**: `press.py` (`WindowsInputSimulator`) builds SendInput structs; every one goes out through
   `game_io.send_input`, and every screenshot through `game_io.screenshot`. Both wait while paused (F7), so new
   input or capture code must use them rather than `pyautogui`/`SendInput` directly. The cursor can only be moved
