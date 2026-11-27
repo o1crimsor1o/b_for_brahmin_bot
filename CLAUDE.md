@@ -13,6 +13,9 @@ code is ongoing (see the Architecture notes for what is still there and why).
 
 The upstream checkout was a player package, not the full dev tree: there is no `tests/` directory, no Windows
 build, and no release-packaging scripts.
+The upstream checkout was a player package, not the full dev tree. `README.md` mentions files that are **not here**:
+`tests/`, `requirements.txt`, `launcher/make_linux_release.py`, `launcher/make_editions.py`, `launcher/make_release.py`,
+the Windows `John76.exe`/`bootstrap.ps1`. Don't assume they exist.
 
 ## Running
 
@@ -55,10 +58,16 @@ branch and tag, and open a PR `development` → `main` (merge with a merge commi
   live window between this Bot Resolution and the player's own resolution rather than scaling coordinates.
   The fork is Linux-only: don't add `sys.platform` branches. Don't import win32 modules without `linux_compat`
   before them.
+  Branch on `sys.platform` where behaviour differs; don't import win32 modules without `linux_compat` before them.
 - **Input / capture**: `press.py` (`WindowsInputSimulator`) builds SendInput structs; every one goes out through
   `game_io.send_input`, and every screenshot through `game_io.screenshot`. Both wait while paused (F7), so new
   input or capture code must use them rather than `pyautogui`/`SendInput` directly. The cursor can only be moved
   relatively (`inputs.move_mouse`); there is no absolute "cursor to window point" on Linux.
+  Background Mode (`gamewin.py`) is Windows-only, but `press.py`/`readtext.py`/`testmain.py` route all input and
+  capture through `gamewin`, so it can't simply be deleted.
+  Branch on `sys.platform` where behaviour differs; don't import win32 modules without `linux_compat` before them.
+- **Input**: `press.py` (`WindowsInputSimulator`) is the live input helper. `input.py` duplicates it and nothing
+  imports it.
 - **Assets & learned data**: `icons/` (template images) and the `*.json` data files exist both at repo root and in
   `src/`, with different contents. `testmain.resource_path` resolves a relative path against the CWD, then `src/`,
   then the repo root, so which copy wins depends on where the bot was started. JSON files like

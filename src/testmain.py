@@ -6361,11 +6361,11 @@ def emote_scan_main(tesseract_path, live=None):
 # --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
-def main(tesseract_path, ini_path, height, width, loc_x, loc_y, fullscreen, borderless, friends=None,
+def main(tesseract_path, fallout_path, ini_path, height, width, loc_x, loc_y, fullscreen, borderless, friends=None,
          scrap=None, live=None, emotes=None):
     """scrap = the Control Panel's Scrap Bot settings {"tabs", "db_url", "skip_mods"} for the Auto Scrap Bot;
     live = a multiprocessing.Queue for the Control Panel's Current Action box and boost badge."""
-    global last_friend_check, last_priority_check, team_check_pending, team_check_attempts
+    global falloutpath, last_friend_check, last_priority_check, team_check_pending, team_check_attempts
     global in_game_confirmed, unknown_screen_count, team_create_failures
     global startup_star_pending, star_confirmed, last_star_check
     last_friend_check = last_priority_check = time.time()

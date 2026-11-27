@@ -27,6 +27,7 @@ All notable changes to John76 (Linux fork). Newest first.
 - Every screenshot and key / mouse event now goes through the small `game_io` module (same behaviour, pause-aware).
 - README describes the Linux install only.
 
+
 ## 2.0 - 2026-11-27
 
 Linux-only fork. Nothing leaves this PC about you or your John.
