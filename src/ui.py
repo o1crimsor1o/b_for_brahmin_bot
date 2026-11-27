@@ -1,7 +1,6 @@
 import tkinter as tk
 from tkinter import filedialog
 
-import linux_compat  # noqa: F401  (Linux: stand-ins for win32gui / win32api / SendInput / pyautogui)
 import theme as T
 import live_status
 import multiprocessing
@@ -987,14 +986,13 @@ def _parse_geometry(text):
 
 
 def _work_area_at(root, x, y):
-    """Work area (left, top, right, bottom: the monitor minus its taskbar) of the monitor that has the point
-    (x, y) on it, or None if no monitor does (it was unplugged since). Without Windows: the whole screen."""
+    """Work area (left, top, right, bottom: the screen minus panels) if the point (x, y) is on the screen, or None
+    (a monitor that was unplugged since). Without an X work area: Tk's idea of the screen."""
     try:
-        import win32api, win32con
-        mon = win32api.MonitorFromPoint((int(x), int(y)), getattr(win32con, "MONITOR_DEFAULTTONULL", 0))
-        if not mon:
+        import desktop
+        area = desktop.work_area_at(x, y)
+        if area is None:
             return None
-        area = tuple(int(v) for v in win32api.GetMonitorInfo(mon)["Work"])
         if len(area) == 4 and area[2] > area[0] and area[3] > area[1]:
             return area
     except Exception:

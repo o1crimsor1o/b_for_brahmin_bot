@@ -1,16 +1,14 @@
 import pytesseract
 import time
 import paths
-import linux_compat  # noqa: F401  (Linux: stand-ins for win32gui / win32api / SendInput / pyautogui)
-import win32con
-import win32gui
+import desktop
 from PIL import Image
-from press import WindowsInputSimulator
+from press import InputSimulator
 import game_io
 import numpy as np
 import cv2 # Import OpenCV
 
-inputs = WindowsInputSimulator()
+inputs = InputSimulator()
 path = 'tesseract'  # set by tesseract_path_init()
 
 def tesseract_path_init(input_path):
@@ -19,14 +17,11 @@ def tesseract_path_init(input_path):
 
 def switch_to_application(window_title):
     try:
-        hwnd = win32gui.FindWindow(None, window_title)
+        hwnd = desktop.find_window([window_title])
         if hwnd == 0:
             print(f"Window '{window_title}' not found")
             return False
-        
-        # Use SW_SHOW instead of SW_RESTORE for a more reliable activation
-        win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
-        win32gui.SetForegroundWindow(hwnd)
+        desktop.activate(hwnd)
         return True
     except Exception as e:
         print(f"Error occurred while switching to window: {e}")

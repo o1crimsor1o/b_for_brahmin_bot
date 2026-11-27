@@ -32,11 +32,10 @@ first; no, or SteamOS / an immutable distro, = a private copy from conda-forge v
 installs `requirements-linux.txt` into `runtime/`, and adds a John76 app-menu entry. Start Event Bot launches the
 game through Steam (app 1151340) when it isn't running.
 
-How it works: `src/linux_compat.py` is imported first by the modules that use Windows calls and, on Linux only,
-stands in for `win32gui` / `win32api` / `win32con`, `ctypes.windll` (every SendInput goes to XTest) and `pyautogui`
-(screenshots + OpenCV template matching), all on top of `src/x11.py` (libX11 / libXtst through ctypes, no extra
-package). Proton gives the game an X11 window, so the same code drives it on an X11 desktop and under XWayland on
-Wayland. On Linux the bot's coordinates are the game window's own (its top-left = 0, 0) wherever the desktop put it,
+How it works: `src/desktop.py` finds, captures and drives the game window, and template-matches with OpenCV, on
+top of `src/x11.py` (libX11 / libXtst through ctypes, no extra package); keys and clicks go out through XTest.
+Proton gives the game an X11 window, so the same code drives it on an X11 desktop and under XWayland on Wayland.
+The bot's coordinates are the game window's own (its top-left = 0, 0) wherever the desktop put it,
 so a top panel or a second monitor doesn't shift anything. Fallout76Prefs.ini is found in the Proton prefix
 (`steamapps/compatdata/1151340/pfx/.../Documents/My Games/Fallout 76`).
 

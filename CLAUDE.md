@@ -6,10 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 John76: a Python/Tkinter bot that farms Fallout 76 public events (plus a Scrap Bot, S.C.O.R.E. booster, friend
 following, emotes) by reading the screen (OpenCV template matching + Tesseract OCR) and sending keys/mouse. The code
-was written for Windows; this repo is a **Linux-only (Steam/Proton) fork**, where `src/linux_compat.py` fakes the
-Windows APIs on top of X11. The fork is deliberately offline/anonymous: no auto-update, no shared scoreboard, nothing
-that identifies the player to other installs. Don't reintroduce phone-home features. Removing remaining Windows-only
-code is ongoing (see the Architecture notes for what is still there and why).
+was written for Windows; this repo is a **Linux-only (Steam/Proton) fork** that drives the game through X11 directly
+(`src/desktop.py` on `src/x11.py`). The fork is deliberately offline/anonymous: no auto-update, no shared scoreboard,
+nothing that identifies the player to other installs. Don't reintroduce phone-home features or Windows code paths.
 
 The upstream checkout was a player package, not the full dev tree: there is no `tests/` directory, no Windows
 build, and no release-packaging scripts.
@@ -55,18 +54,18 @@ branch and tag, and open a PR `development` → `main` (merge with a merge commi
   open, loading, in event, workbench, dialogs, caps prompt, …) → press keys. The README admits it is redundant and
   treated as stochastic; change it surgically. Specialised vision lives in `*_vision.py`, `readtext.py` (OCR),
   `event_context.py`/`event_data.py` (which event is loading), `screen_guard.py`, `walk_to_bench.py`, `score_boost.py`.
-- **Platform shim**: every module touching Windows APIs does `import linux_compat` *first*. On Linux it installs
-  stand-in `win32gui`/`win32api`/`win32con`, `ctypes.windll` (SendInput → XTest) and `pyautogui` (screenshot +
-  OpenCV locate) in `sys.modules`, built on `x11.py` (libX11/libXtst via ctypes). It leaves already-present modules
-  alone so tests can stub them. Coordinates are relative to the **game window's** top-left, not the screen. All
-  screenshot regions, OCR boxes and icon templates assume a 1280x800 borderless game; `resolution.py` resizes the
-  live window between this Bot Resolution and the player's own resolution rather than scaling coordinates.
-  The fork is Linux-only: don't add `sys.platform` branches. Don't import win32 modules without `linux_compat`
-  before them.
-- **Input / capture**: `press.py` (`WindowsInputSimulator`) builds SendInput structs; every one goes out through
-  `game_io.send_input`, and every screenshot through `game_io.screenshot`. Both wait while paused (F7), so new
-  input or capture code must use them rather than `pyautogui`/`SendInput` directly. The cursor can only be moved
-  relatively (`inputs.move_mouse`); there is no absolute "cursor to window point" on Linux.
+- **Desktop layer**: `x11.py` is libX11/libXtst through ctypes (no Python X package). `desktop.py` wraps it in
+  what the bot needs: find/activate/move-resize the game window, decorations, screen and work area, capture
+  (`grab`), OpenCV template matching (`locate_all`), keys by PC set-1 scan code (X keycode = evdev + 8, extended
+  keys via `EXTENDED_EVDEV`), buttons, relative moves, wheel, and a desktop notice. Coordinates are relative to the
+  **game window's** top-left, not the screen. All screenshot regions, OCR boxes and icon templates assume a 1280x800
+  borderless game; `resolution.py` resizes the live window between this Bot Resolution and the player's own
+  resolution rather than scaling coordinates.
+- **Input / capture**: bot code presses keys through `press.InputSimulator` (named keys, `SCAN_CODES`, arrows) and
+  `testmain.inputs`; everything goes out through `game_io.key/button/move/wheel`, and every screenshot through
+  `game_io.screenshot`. These wait while paused (F7; releases never wait), so new input or capture code must use
+  them, never `desktop`/`x11` directly. The cursor can only be moved relatively; there is no absolute "cursor to
+  window point". `tests/test_input.py` checks the key/mouse mapping against a fake `x11`.
 - **Files**: `src/paths.py` is the only place paths are decided. `paths.assets(...)` = shipped, read-only files in
   `src/` (`icons/`, `brand/`, seed data in `src/data/`); `testmain.resource_path` maps icon paths onto it.
   `paths.state(...)` = everything written at runtime (`config.json`, `fo76bot.log`, learned JSON, friend pictures,

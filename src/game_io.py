@@ -1,21 +1,39 @@
 """
-The bot's two ways into the game: one screenshot and one input event. Both wait while the bot is paused (F7).
+The bot's only way into the game: screenshots, keys and the mouse. Presses wait while the bot is paused (F7);
+releases always go through, so a paused bot never leaves a key held.
 
-    game_io.screenshot(region)     # PIL image, like pyautogui.screenshot(region=...), game-window coordinates
-    game_io.send_input(INPUT)      # one SendInput struct (press.py builds them); XTest underneath (linux_compat)
+    game_io.screenshot(region)          # PIL image, region = (left, top, width, height) in game coordinates
+    game_io.key(scan, down, extended)   # one key, by set-1 scan code (press.SCAN_CODES)
+    game_io.button(desktop.LEFT, down)  # one mouse button
+    game_io.move(dx, dy)                # relative mouse move
+    game_io.wheel(clicks)               # wheel notches, positive = up
 """
-import ctypes
+from PIL import Image
 
-import linux_compat  # noqa: F401  (Linux: stand-ins for win32gui / win32api / SendInput / pyautogui)
+import desktop
 import pause_control
 
 
 def screenshot(region=None):
     pause_control.wait_if_paused()
-    import pyautogui
-    return pyautogui.screenshot(region=region) if region else pyautogui.screenshot()
+    return Image.fromarray(desktop.grab(tuple(int(v) for v in region) if region else None))
 
 
-def send_input(inp):
-    pause_control.gate(inp)       # presses wait here while paused; releases always go through
-    ctypes.windll.user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(inp))
+def key(scan, down, extended=False):
+    pause_control.gate(release=not down)
+    desktop.key(scan, down, extended)
+
+
+def button(n, down):
+    pause_control.gate(release=not down)
+    desktop.button(n, down)
+
+
+def move(dx, dy):
+    pause_control.gate(release=False)
+    desktop.move_rel(dx, dy)
+
+
+def wheel(clicks):
+    pause_control.gate(release=False)
+    desktop.wheel(clicks)

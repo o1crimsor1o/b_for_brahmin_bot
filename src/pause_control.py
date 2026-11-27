@@ -4,8 +4,8 @@ Pause / resume for the bot (event bot, Scrap Bot, emote scan), from the Control 
 The bot runs in its own process, so the pause is a small flag FILE both sides can see: the Control Panel creates or
 deletes it, the bot looks at it. While it exists the bot sends nothing to the game:
 
-  * every key / mouse event that PRESSES something waits at game_io.send_input (releases always go through, so a
-    key can never be left held),
+  * every key / mouse event that PRESSES something waits in game_io (releases always go through, so a key can
+    never be left held),
   * a long timed hold (the Whitespring walk's W / D legs) lets the key go the moment the pause starts and presses
     it again on resume for the time that was left, so a pause never shortens a leg,
   * the main loop and the scrap loop stop between steps (no screenshots / OCR while paused).
@@ -27,9 +27,6 @@ _resume_hooks = []
 POLL = 0.1
 _logged = {"waiting": False}
 
-# SendInput flag bits that mean "let go" (key up, mouse button up): these are never held back.
-KEYEVENTF_KEYUP = 0x0002
-MOUSE_UP_FLAGS = 0x0004 | 0x0010 | 0x0040          # left / right / middle up
 
 
 def is_paused():
@@ -119,22 +116,9 @@ def run_resume_hooks():
             log.warning(f"Applying the new settings after the pause failed ({getattr(fn, '__name__', fn)}): {e}")
 
 
-def is_release(inp):
-    """True for a key-up / mouse-button-up INPUT struct. Anything unreadable counts as a release: a release must
-    never be held back."""
-    try:
-        if inp.type == 1:
-            return bool(inp.ii.ki.dwFlags & KEYEVENTF_KEYUP)
-        if inp.type == 0:
-            return bool(inp.ii.mi.dwFlags & MOUSE_UP_FLAGS)
-        return True
-    except Exception:
-        return True
-
-
-def gate(inp):
+def gate(release):
     """Called for every event leaving the bot: presses wait while paused, releases go straight through."""
-    if is_paused() and not is_release(inp):
+    if is_paused() and not release:
         wait_if_paused()
 
 

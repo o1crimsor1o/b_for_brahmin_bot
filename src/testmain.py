@@ -19,16 +19,12 @@ import logging.handlers
 import subprocess
 import re
 import difflib
-import ctypes
 import threading
 
 import psutil
-import linux_compat  # noqa: F401  (Linux: stand-ins for win32gui / win32api / SendInput / pyautogui)
-import pyautogui
-import win32con
-import win32gui
+import desktop
 
-from press import WindowsInputSimulator
+from press import InputSimulator
 import pause_control        # F7 / Pause button: the bot sends and reads nothing while paused
 import game_io               # screenshots and key / mouse events, paused-aware
 from difflib import SequenceMatcher
@@ -113,7 +109,7 @@ def setup_logger():
 # --------------------------------------------------------------------------
 GAME_PROCS = ["Fallout76.exe", "Project76.exe", "Project76_GamePass.exe"]
 
-class _Inputs(WindowsInputSimulator):
+class _Inputs(InputSimulator):
     """Same API; every key press marks the cached screenshot stale (the screen is about to change)."""
     LONG_HOLD = 0.6      # a hold this long (the walk's W / D legs) pauses and resumes mid-hold
 
@@ -129,24 +125,12 @@ class _Inputs(WindowsInputSimulator):
         super().arrow(key, hold)
         invalidate_frame()
 
-    def _mouse(self, flags, data=0):
-        """One mouse SendInput (wheel / button). press.py's click_mouse hands Windows a Python list of two
-        structs as if it were an array, which is not guaranteed to be contiguous: buttons go one at a time here."""
-        extra = ctypes.c_ulong(0)
-        ii = self.INPUT_I()
-        ii.mi = self.MOUSEINPUT(0, 0, data, flags, 0, ctypes.pointer(extra))
-        x = self.INPUT(type=win32con.INPUT_MOUSE, ii=ii)
-        game_io.send_input(x)
-
     def scroll(self, clicks=-1):
-        """Mouse wheel, in clicks (negative = down). One click = 120 units, just enough to trigger a wheel."""
-        self._mouse(0x0800, (int(clicks) * 120) & 0xFFFFFFFF)  # MOUSEEVENTF_WHEEL
+        super().scroll(clicks)
         invalidate_frame()
 
     def left_click(self, hold=0.06):
-        self._mouse(win32con.MOUSEEVENTF_LEFTDOWN)
-        time.sleep(hold)
-        self._mouse(win32con.MOUSEEVENTF_LEFTUP)
+        super().left_click(hold)
         invalidate_frame()
 
 
@@ -780,62 +764,35 @@ SELF_DESTRUCT_WAIT = 120         # after NOOOO!: how long to wait for the player
 
 
 def find_game_window():
-    """The game's window handle, or 0."""
-    for title in GAME_WINDOW_TITLES:
-        try:
-            hwnd = win32gui.FindWindow(None, title)
-        except Exception:
-            hwnd = 0
-        if hwnd:
-            return hwnd
-    return 0
+    """The game's X window, or 0."""
+    try:
+        return desktop.find_window(GAME_WINDOW_TITLES)
+    except Exception:
+        return 0
 
 
 def game_is_foreground():
     hwnd = find_game_window()
     try:
-        return bool(hwnd) and win32gui.GetForegroundWindow() == hwnd and not win32gui.IsIconic(hwnd)
+        return bool(hwnd) and desktop.active_window() == hwnd and not desktop.is_minimized(hwnd)
     except Exception:
         return False
 
 
+FOCUS_ASKS = 3        # window-manager activation requests per focus_window()
+
+
 def focus_window(hwnd):
-    """
-    One go at putting the window in front. Windows refuses SetForegroundWindow to a background process now and
-    then (it raises instead): borrowing the foreground window's input thread, and a tap of Alt, get round that.
-    True if the window is in front afterwards.
-    """
-    try:
-        if win32gui.IsIconic(hwnd):
-            win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
-            time.sleep(0.2)
-    except Exception:
-        pass
-    user32 = getattr(getattr(ctypes, "windll", None), "user32", None)
-    for how in ("plain", "attach", "alt"):
+    """One go at putting the window in front: ask the window manager to activate it, a few times (a minimized
+    window first has to map again). True if the window is in front afterwards."""
+    for _ in range(FOCUS_ASKS):
         try:
-            if how == "plain":
-                win32gui.SetForegroundWindow(hwnd)
-            elif user32 is not None and how == "attach":
-                fg = user32.GetForegroundWindow()
-                fg_thread = user32.GetWindowThreadProcessId(fg, None)
-                me = ctypes.windll.kernel32.GetCurrentThreadId()
-                attached = fg_thread and fg_thread != me and user32.AttachThreadInput(me, fg_thread, True)
-                try:
-                    user32.BringWindowToTop(hwnd)
-                    user32.SetForegroundWindow(hwnd)
-                finally:
-                    if attached:
-                        user32.AttachThreadInput(me, fg_thread, False)
-            elif user32 is not None and how == "alt":
-                user32.keybd_event(0x12, 0, 0, 0)          # Alt down / up: Windows then allows the switch
-                user32.keybd_event(0x12, 0, 0x0002, 0)
-                user32.SetForegroundWindow(hwnd)
+            desktop.activate(hwnd)
         except Exception:
             pass
         time.sleep(0.1)
         try:
-            if win32gui.GetForegroundWindow() == hwnd:
+            if desktop.active_window() == hwnd:
                 return True
         except Exception:
             pass
@@ -870,7 +827,7 @@ def switch_to_application(open_if_not_found=True, tries=FOCUS_TRIES):
             return False
 
     try:
-        if win32gui.GetForegroundWindow() == hwnd and not win32gui.IsIconic(hwnd):
+        if desktop.active_window() == hwnd and not desktop.is_minimized(hwnd):
             return True   # already focused: skip the 0.1s focus dance every step
     except Exception:
         pass
@@ -954,17 +911,13 @@ def find_icon_positions(icon_image, confidence=0.9, grayscale=False):
         hay = grab_frame()
         ox, oy = GAME_REGION[0], GAME_REGION[1]
         out = []
-        for loc in pyautogui.locateAll(_needle(path), hay, confidence=confidence, grayscale=grayscale):
-            cx, cy = pyautogui.center(loc)
+        for loc in desktop.locate_all(_needle(path), hay, confidence=confidence, grayscale=grayscale):
+            cx, cy = desktop.center(loc)
             out.append((cx + ox, cy + oy))
+        if not out and LOG_ICON_MISSES:
+            logger.debug(f"{icon_image}: not on screen (confidence {confidence})")
         return out
-    except pyautogui.ImageNotFoundException:
-        return []
     except Exception as e:
-        if "ImageNotFound" in type(e).__name__ or "Could not locate" in str(e):
-            if LOG_ICON_MISSES:
-                logger.debug(f"{icon_image}: {e}")
-            return []
         logger.error(f"Icon search error for {icon_image}: {e}")
         return []
 
@@ -3124,9 +3077,7 @@ def find_friend_tab():
 def stop_bot(message):
     logger.error(message)
     try:
-        import ctypes
-        # MB_ICONINFORMATION | MB_TOPMOST
-        ctypes.windll.user32.MessageBoxW(0, message, "John76 stopped", 0x40 | 0x40000)
+        desktop.message_box(message, "John76 stopped")
     except Exception:
         pass
     sys.exit(0)
@@ -5971,7 +5922,7 @@ def icons_in_frame(frame, icons):
         if not icon_exists(icon):
             continue
         try:
-            for _ in pyautogui.locateAll(_needle(resource_path(icon)), frame, confidence=0.9):
+            if desktop.locate_all(_needle(resource_path(icon)), frame, confidence=0.9, limit=1):
                 return True
         except Exception:
             pass
