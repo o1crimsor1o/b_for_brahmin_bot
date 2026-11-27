@@ -37,6 +37,7 @@ game (tests/test_screen_guard.py).
 import time
 import paths
 import game
+import screen_text
 
 # what a screen can be called (env.classify returns one of these)
 WORLD = "world"                # the normal game view
@@ -216,7 +217,7 @@ class TmEnv:
             game.invalidate_frame()
             words = tm.read_screen_words()
             self._words = words
-            if tm.is_caps_prompt_text(words):
+            if screen_text.is_caps_prompt_text(words):
                 return "caps"
             if game.find_icon_positions(tm.OK_ICON):
                 return "ok_popup"
@@ -228,9 +229,9 @@ class TmEnv:
                 return "play_select"
             if tm.loading_now(words):
                 return "loading"
-            if tm.in_limbo(words):
+            if screen_text.in_limbo(words):
                 return "limbo"
-            if tm.is_select_respawn_location(words) or tm.is_respawn_state(words):
+            if screen_text.is_select_respawn_location(words) or screen_text.is_respawn_state(words):
                 return "respawn"
             wb = tm.workbench_menu(words)
             if wb == "scrap menu" and "scrap_menu" in self.allow:
@@ -239,11 +240,11 @@ class TmEnv:
                 return "workbench"
             if tm.sv.popup_box(tm.sv.to_frame(game.grab_frame())) is not None:
                 return "dialog"
-            if tm.is_too_close_text(" ".join(words)):
+            if screen_text.is_too_close_text(" ".join(words)):
                 return "too_close"
-            if tm.weapon_wheel_text(words):
+            if screen_text.weapon_wheel_text(words):
                 return "weapon_wheel"
-            if tm.challenges_screen_text(words):
+            if screen_text.challenges_screen_text(words):
                 return "challenges"               # Tab) BACK; its HUD-like "RANK: 218/100" must not pass as the world
             if tm.find_friend_tab():
                 return "friends_menu"
@@ -251,7 +252,7 @@ class TmEnv:
                 return "emote_wheel"
             if self._seasons_open():
                 return "seasons"                  # M there USES a booster: it is closed with Tab, never tested with M
-            if tm.camp_label_found() or tm.map_state()[0] == "open" or tm.camp_slots_text(words):
+            if tm.camp_label_found() or tm.map_state()[0] == "open" or screen_text.camp_slots_text(words):
                 return "map" if "map" not in self.allow else WORLD
             if pause_menu_words(words):
                 return "pause"

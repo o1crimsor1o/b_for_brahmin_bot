@@ -40,6 +40,7 @@ import testmain as tm
 import scrap_vision as sv
 import pause_control
 import game
+import screen_text
 
 logger = game.logger
 inputs = game.inputs
@@ -556,7 +557,7 @@ class Walker:
             if caps_prompt():
                 refuse_caps("while waiting for the load")
             words = tm.read_screen_words()
-            if tm.loading_now(words) or tm.is_fast_travelling(words):
+            if tm.loading_now(words) or screen_text.is_fast_travelling(words):
                 seen_loading, quiet = True, 0
                 tm.watch_loading(True, words)
                 continue

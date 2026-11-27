@@ -41,26 +41,20 @@ import random
 # positions, the seasonal followthrough and the tier-4 logic. The user's Event Priority order is applied only where
 # two events are compared (better(), best_kind()).
 from event_data import (classify_event_kind as classify_event, classify_row_kind as classify_row, norm_text,
-                        seasonal_names, KIND_LABELS as PRIORITY_LABELS, kind_rank)
+                        seasonal_names, KIND_LABELS as PRIORITY_LABELS)
 from game import (GAME_REGION, _menu_frame, _needle, close_exe, find_any, find_icon_positions, game_unreachable,
                   grab_frame, icon_exists, icons_in_frame, inputs, invalidate_frame, logger, menu_frame,
                   press_chord, resource_path, screen_is_dark, setup_logger, stop_bot,
                   switch_to_application)
-
-
-def better(a, b):
-    """True if event kind a is preferred over kind b (Event Priority order). None never wins; anything beats None."""
-    return a is not None and (b is None or kind_rank(a) < kind_rank(b))
-
-
-def best_kind(kinds):
-    kinds = [k for k in kinds if k is not None]
-    return min(kinds, key=kind_rank) if kinds else None
-
-
-def is_top_kind(kind):
-    """Nothing can beat this kind (it is first in the Event Priority order)."""
-    return kind is not None and kind_rank(kind) == 0
+from screen_text import (KNOWN_DIALOGS, SEASONAL_REJOIN_BLOCK, _clean, _has_word, best_kind, better,
+                         camp_slots_text, challenges_screen_text, completion_banner, completion_kind, current_event,
+                         current_event_suffix, head_hunt_completed, in_limbo, is_caps_prompt_text, is_completed,
+                         is_failed, is_fast_travelling, is_head_hunt, is_loading, is_respawn_state,
+                         is_select_respawn_location, is_tab_continue_text, is_too_close_text, is_top_kind,
+                         known_dialog_in_words, map_list_words, panel_public_title, respawn_signals,
+                         row_from_text, seasonal_done, seasonal_outcome, social_tab_from_matches, star_state_label,
+                         strip_blocked_seasonals, strip_team_labels, team_bonus_multiplier, weapon_wheel_text,
+                         workbench_text)
 
 
 # --------------------------------------------------------------------------
@@ -91,15 +85,12 @@ TEAM_LABEL_OFFSET, TEAM_LABEL_SIZE = (58, 2), (31, 12)  # top-left of TEAM insid
 TEAM_BONUS_OFFSET, TEAM_BONUS_SIZE = (224, 1), (36, 11)
 TEAM_PANEL_MEMBER_ROW_H = 39                            # extra height per additional member (measured: 38.5 px)
 TEAM_PANEL_MAX_MEMBERS = 4
-# Text that only the map's event list shows (corroborates a lone icon match; the HUD never shows these)
-MAP_LIST_MARKERS = ("public events", "head hunts", "mutated events", "nuke events", "seasonal events")
 
 # Team types vary (Casual, plus legacy ones such as Roleplay), and the bonus runs X1..X4. So "on a team" must not
 # depend on the type name or the multiplier: the labels are matched loosely (grayscale) and an OCR fallback
 # reads "X1".."X4 BONUS" from the HUD corner. ESTIMATE: bottom-left HUD block, confirm with a screenshot.
 TEAM_LABEL_CONFIDENCE = 0.8
 TEAM_HUD_OCR_REGION = (0, 520, 360, 280)   # left, top, width, height in the 1280x800 window
-TEAM_BONUS_RE = re.compile(r"\bx ?([1-4li]) ?bonus")
 friends_list_at_top = False   # Right, Left reset already done in the open social menu
 # "Pay N Caps to travel to this location?" (Yes / No) and "It costs N Caps. You do not have enough Caps..." (OK):
 # the bot is fast travelling to a wrong (paid) location. NEVER pay: No (Down, Enter) or OK (Enter, Up x10).
@@ -212,9 +203,6 @@ party_favor_last_seen = 0.0
 # The "Event Completed: Head Hunt" banner is only on screen for a few seconds, so the waits that watch for it must not
 # sleep through it (they used to sleep 10s between screen reads).
 COMPLETION_POLL_SECONDS = 3
-# Banner read without its verb ("Event ... Head Hunt", the word 'completed' not read): still counts, as long as the live
-# tracker words (bounty / hunting) are gone. False = require a completed / complete word.
-HEAD_HUNT_BANNER_LOOSE = True
 _last_near_miss_log = 0.0
 
 # Team greeting (greet protocol): a greeted friend joins the team -> heart emote, then robot emote.
@@ -280,9 +268,7 @@ loading_seen = False
 SEASONAL_REPEAT_SECONDS = 20
 SEASONAL_MAX_MISSES = 3         # map scans in a row where the event is not listed any more -> it is over
 SEASONAL_MAX_SECONDS = 1500     # safety net: give up following after this long, whatever the banner did
-SEASONAL_REJOIN_BLOCK = 600     # an event that completed / failed is not joined again for this long
 seasonal_active = None          # {"name", "started", "last_travel", "misses"} while following one
-seasonal_done = {}              # seasonal name -> when it completed / failed
 last_scan_seasonal_name = None  # the seasonal event the last map scan found
 
 # Auto Scrap Bot: a starred friend read as anything but Online / In our server (private, offline) starts the Scrap Bot
@@ -299,7 +285,6 @@ auto_scrap = {"armed": True, "pending": None, "active": False, "finished": 0.0, 
 # Which event are we loading into? (event_context.py) The EVENT DETAILS loading card names it; with no card, it is the
 # event the bot was joining; no join = not an event. current_event is the latest answer.
 loading_ctx = event_context.LoadingContext()
-current_event = {"name": None, "kind": None, "how": None, "t": 0.0}
 
 # S.C.O.R.E. booster (see score_boost.py). The tracker posts its state to the Control Panel.
 boost = score_boost.BoostTracker(on_change=live_status.post_boost, on_timer=live_status.post_boost_timer)
@@ -308,29 +293,8 @@ boost = score_boost.BoostTracker(on_change=live_status.post_boost, on_timer=live
 # --------------------------------------------------------------------------
 # Workbench menus: the event bot must never sit in one (left open by the player or the Scrap Bot)
 # --------------------------------------------------------------------------
-WORKBENCH_HINT_WORDS = ("inspect", "extract", "craft", "modify", "repair", "scrap", "lock all", "junk")
 # ("sort" is left out on purpose: the map's event list has "R) SORT" and "TAB) EXIT" too)
 WORKBENCH_EXIT_KEYS = ("tab", "esc", "esc")   # TAB) EXIT first; Esc only while a menu is still detected
-
-
-# Text only the map (normal or SELECT RESPAWN LOCATION) shows. The map's Challenges panel lists "Scrap junk to produce
-# ..." challenges and its hint bar has "TAB) EXIT", which used to read as a workbench menu: Tab then closed the respawn
-# map, Space respawned, and round it went.
-MAP_ONLY_WORDS = ("respawn", "photomode", "place marker", "zoom", "challenges", "mapbook", "expeditions",
-                  "campslots", "c.a.m.p")
-CHALLENGE_SCRAP_RE = re.compile(r"scrap\s+\S*\s*to\s+produce|ultracite\s+scrap")
-
-
-def workbench_text(words):
-    """Hint-bar words of a workbench menu (scrap / craft / modify): 'exit' plus two more of its prompts.
-    Never on the map: its challenge list ("Scrap junk to produce ...") and TAB) EXIT look the same to this test."""
-    t = " ".join(words).lower() if words else ""
-    if not t or "exit" not in t:
-        return False
-    if any(m in t for m in MAP_ONLY_WORDS) or camp_slots_text(words):
-        return False
-    t = CHALLENGE_SCRAP_RE.sub(" ", t)   # challenge / tracker lines naming scrap are not the hint bar
-    return sum(w in t for w in WORKBENCH_HINT_WORDS) >= 2
 
 
 def workbench_menu(words=None):
@@ -369,13 +333,6 @@ def leave_workbench(kind):
 WHEEL_EXIT_TRIES = 3
 
 
-def weapon_wheel_text(words):
-    """The wheel's bottom hint bar: 'FAVORITES ... Mousewheel) SCROLL  Space) SELECT ... C) CHANGE  X) INSPECT/REPAIR'."""
-    t = " ".join(words).lower() if words else ""
-    hits = sum(k in t for k in ("favorites", "mousewheel", "scroll", "select", "change", "inspect/repair"))
-    return "favorites" in t and hits >= 3
-
-
 def close_weapon_wheel(words=None):
     """Tab (only while the wheel text is still read), re-reading after every press. True if it was open."""
     if words is None:
@@ -398,10 +355,6 @@ def close_weapon_wheel(words=None):
 # Challenges screen (Seasons > Challenges): Tab) BACK. Its rows name events, so it must never be read as a HUD.
 # --------------------------------------------------------------------------
 CHALLENGES_EXIT_KEYS = ("tab", "tab", "esc")   # one at a time, a look after each. Never X (GO TO SEASON), Enter, Space, R
-
-
-def challenges_screen_text(words):
-    return mv.challenges_screen_hint(words)
 
 
 def leave_challenges_screen(words=None):
@@ -427,15 +380,6 @@ def leave_challenges_screen(words=None):
 # --------------------------------------------------------------------------
 # Known Yes/No style message boxes: pick the right choice, Enter, carry on
 # --------------------------------------------------------------------------
-# (name, test on the box text, word the highlighted choice must contain before Enter)
-KNOWN_DIALOGS = [
-    ("Survival Tent could not be placed",
-     lambda n: "survival tent" in n or "stay on this world" in n or ("tent" in n.split() and "placed" in n),
-     "stay"),            # Stay On This World (NOT "Try to Find Another World", which would leave the server)
-    ("Leave your current team?",
-     lambda n: "leave your current team" in n or "leave your team" in n or "leave team" in n,
-     "yes"),
-]
 
 
 def dialog_step():
@@ -478,14 +422,6 @@ def dialog_step():
     return True
 
 
-def known_dialog_in_words(words):
-    """Name of a KNOWN_DIALOGS message box whose text is in these OCR words (text only), else None."""
-    if weapon_wheel_text(words):   # its "T) SURVIVAL TENT" hint is not the Survival Tent box
-        return None
-    n = norm_text(" ".join(words)) if words else ""
-    return next((name for name, test, want in KNOWN_DIALOGS if test(n)), None)
-
-
 # --------------------------------------------------------------------------
 # "You are too close to fast travel." [OK]: we are already at that event
 # --------------------------------------------------------------------------
@@ -498,11 +434,6 @@ last_selected_public_name = None          # event name read off the selected lis
 last_scan_name = None                     # event name behind scan_map's best priority
 last_list_names = {}                      # row index -> event name, from the last one-pass list read
 too_close_interrupt = False               # press_join_enters hit the message (finish_join then stays put)
-
-
-def is_too_close_text(text):
-    n = norm_text(text)
-    return "too close" in n or ("close" in n.split() and "fast travel" in n)
 
 
 def too_close_visible(words=None):
@@ -673,17 +604,6 @@ def map_evidence():
             "camp": camp}
 
 
-def camp_slots_text(words):
-    """'C.A.M.P. SLOTS' read by OCR ('c.a.m.p. slots' -> 'c a m p slots' -> 'campslots')."""
-    return "campslots" in norm_text(" ".join(words)).replace(" ", "")
-
-
-def map_list_words(words):
-    """Map-only text is on screen: the C.A.M.P. SLOTS label, or the event list headers."""
-    norm = norm_text(" ".join(words))
-    return camp_slots_text(words) or "activities" in norm.split() or any(m in norm for m in MAP_LIST_MARKERS)
-
-
 def map_state():
     """
     Is the map open? Returns (state, evidence, words); words is set when the screen had to be read.
@@ -822,17 +742,6 @@ def caps_prompt_visible():
     except Exception:
         logger.exception("Pay Caps check failed (falling back to the icon check):")
     return any(caps_icons_found().values())
-
-
-def is_caps_prompt_text(words):
-    """
-    'Pay N Caps to travel to this location?' / 'It costs N Caps. You do not have enough Caps...' read by OCR.
-    Any two of pay / caps / travel, or caps with costs / enough. ('travel' alone is the normal Fast Travel banner.)
-    """
-    toks = {_clean(w) for w in words}
-    if len(toks & {"pay", "caps", "travel"}) >= 2:
-        return True
-    return "caps" in toks and bool(toks & {"cost", "costs", "enough"})
 
 
 def caps_step_dismissed_on_map():
@@ -1075,13 +984,6 @@ def pane_bar_box():
     return x0 + GAME_REGION[0], best[0] + GAME_REGION[1], x1 - x0, best[1]
 
 
-def kind_from_bar(box):
-    """Kind of the selected row read straight off its bar (rows whose icon isn't one of the known ones)."""
-    left, top, w, h = box
-    text = read_region_text(left, top, w, h, accept=lambda t: classify_row(t)[0] is not None, psm=6)
-    return classify_row(text)[0]
-
-
 def read_list_row():
     """
     The selected row of the open event list: (row type, kind, signature). Waits up to ~1s for its icon.
@@ -1133,23 +1035,11 @@ def survey_event_list():
     return rows
 
 
-def row_from_text(text):
-    """(row type, kind) of one event-list row from all the text OCR'd in it."""
-    norm = norm_text(text)
-    toks = norm.split()
-    fuzzy = lambda word: any(SequenceMatcher(None, t, word).ratio() >= 0.8 for t in toks)
-    if "blast zone" in norm:
-        return "nuke_zone", None
-    if fuzzy("daily") and not fuzzy("public"):
-        return "daily", None
-    if fuzzy("activity") and not fuzzy("public"):
-        return "activity", None
-    kind = classify_row(text)[0]
-    if kind is not None:
-        return "public", kind
-    if fuzzy("public") or fuzzy("event"):
-        return "public", None   # a public event whose name couldn't be read
-    return None, None
+def kind_from_bar(box):
+    """Kind of the selected row read straight off its bar (rows whose icon isn't one of the known ones)."""
+    left, top, w, h = box
+    text = read_region_text(left, top, w, h, accept=lambda t: classify_row(t)[0] is not None, psm=6)
+    return classify_row(text)[0]
 
 
 def read_event_list():
@@ -1357,11 +1247,6 @@ def head_hunt_in_progress():
     return head_hunt_open and (time.time() - head_hunt_seen_at) < HEAD_HUNT_OPEN_TIMEOUT
 
 
-def is_failed(words):
-    """'Failed' on screen (a Head Hunt / seasonal event was lost). Words are already lowercase."""
-    return any("fail" in w for w in words)
-
-
 # --------------------------------------------------------------------------
 # +Homelander in a private world
 # --------------------------------------------------------------------------
@@ -1397,15 +1282,6 @@ def loading_just_cleared(loading):
 # --------------------------------------------------------------------------
 # Seasonal event followthrough
 # --------------------------------------------------------------------------
-def strip_blocked_seasonals(text):
-    """Remove the names of seasonal events that already completed / failed: the map may keep listing them for a while."""
-    now = time.time()
-    for name, done_at in list(seasonal_done.items()):
-        if now - done_at >= SEASONAL_REJOIN_BLOCK:
-            del seasonal_done[name]
-            continue
-        text = re.sub(r"(?i)" + r"[^a-z0-9]+".join(re.escape(w) for w in name.split()), " ", text)
-    return text
 
 
 def seasonal_start(name):
@@ -1428,17 +1304,6 @@ def seasonal_end(reason):
         seasonal_done[st["name"]] = time.time()
         logger.info(f"Seasonal followthrough over: '{st['name']}' {reason}. Not joining it again for {SEASONAL_REJOIN_BLOCK}s.")
     seasonal_active = None
-
-
-def seasonal_outcome(words):
-    """'completed' / 'failed' next to a seasonal event name (unquoted: quoted names are the challenge list). Else None."""
-    completed, failed = is_completed(words), is_failed(words)
-    if not (completed or failed):
-        return None
-    unquoted, _quoted_only = seasonal_names(" ".join(words))
-    if not unquoted:
-        return None  # a "completed" toast for something else
-    return "completed" if completed else "failed"
 
 
 def seasonal_map_step(words):
@@ -1682,29 +1547,12 @@ def tab_continue_visible():
     return bool(find_any(TAB_CONTINUE_ICONS, confidence=0.8, grayscale=True))
 
 
-def is_tab_continue_text(words):
-    """
-    'Tab) CONTINUE' read by OCR, independent of screen scale. The first letter is often misread
-    (the selected state reads as '‘ab) continue'), so any word ending in 'ab' plus 'continue'.
-    """
-    tokens = norm_text(" ".join(words)).split()
-    return "continue" in tokens and any(tok.endswith("ab") for tok in tokens)
-
-
 def tab_continue_step():
     """'Tab) CONTINUE' (selected or not): press Tab, assume the next screen is the main menu, and treat it as such."""
     logger.info("Tab) CONTINUE on screen. Pressing Tab and treating the next screen as the main menu.")
     inputs.press("tab", 0.1)
     time.sleep(3)  # let the main menu come up
     return title_screen_join()
-
-
-def team_bonus_multiplier(text):
-    """The N of 'X<N> BONUS' (1-4) in OCR text, or None. OCR often reads the 1 as l or i."""
-    m = TEAM_BONUS_RE.search(norm_text(text))
-    if not m:
-        return None
-    return {"l": 1, "i": 1}.get(m.group(1)) or int(m.group(1))
 
 
 def player_on_team():
@@ -1720,26 +1568,6 @@ def player_on_team():
         logger.info(f"Team bonus X{mult} read from the HUD by OCR: on a team.")
         return True
     return False
-
-
-def social_tab_from_matches(friends, team, recent, public=False):
-    """
-    Which social tab is SELECTED, from which tab images matched. friends_tab.png and PublicTeamTab.png are the
-    SELECTED look (framed); team_tab.png / recent_tab.png are the UNSELECTED look, so a visible TEAM / RECENT image
-    means that tab is NOT selected. Tab order: Friends, Team, Public Teams, Recent (it wraps).
-      friends image                    -> Friends        public image (framed)          -> Public Teams
-      Team image, no Recent image      -> Recent         Recent image, no Team image    -> Team
-      both or neither (Friends / Public selected but not matched, or mid-animation)   -> None (unknown)
-    """
-    if friends:
-        return "friends"
-    if public:
-        return "public"
-    if team and not recent:
-        return "recent"
-    if recent and not team:
-        return "team"
-    return None
 
 
 def tab_is_framed(icon, pos, need=0.5):
@@ -2352,7 +2180,6 @@ def startup_step(words, only=None):
 # --------------------------------------------------------------------------
 # Screen text
 # --------------------------------------------------------------------------
-HEAD_HUNT_WORDS = {"bounty", "hunting", "head", "hunt"}
 POST_JOIN_WAIT = 20  # seconds
 
 
@@ -2368,22 +2195,6 @@ def read_screen_words():
 # loop (stats, the completed emote, the map for the next event), even if the banner has gone by then.
 pending_completion = None          # {"t": when seen, "words": [...]}
 PENDING_COMPLETION_MAX_AGE = 90     # older than this: the moment has passed, dropped
-
-
-def completion_banner(words):
-    """An event / Head Hunt completed banner in these words (stricter than the main loop's check: this runs on every
-    screen read, so it also wants an event word or a known event name next to 'completed')."""
-    try:
-        if not words or map_list_words(words) or camp_slots_text(words) or is_loading(words):
-            return False          # the map's lists and loading screen tips talk about events too
-        if head_hunt_completed(words):
-            return True
-        if not is_completed(words):
-            return False
-        toks = norm_text(" ".join(words)).split()
-        return "event" in toks or classify_event(" ".join(words))[0] is not None
-    except Exception:
-        return False
 
 
 def note_completion_seen(words):
@@ -2404,30 +2215,6 @@ def take_pending_completion():
     return None
 
 
-def _clean(word):
-    return word.strip().lower().strip(".:;,!?()[]")
-
-
-LOADING_LOOKALIKES = {"looking", "lodging", "loving", "locking", "logging", "lowing", "loaded", "loader", "lobbing",
-                      "lofting", "lording", "lowering"}
-
-
-def is_loading(words):
-    """
-    Any OCR word that STARTS with 'loading' after stray punctuation ('loading', 'loading...', "'loading"), or an OCR
-    slip of it ('loboing..', 'loadinq'). Words that merely contain it (reloading, downloading) are not the loading
-    screen. Seasonal events have their own loading card ("EVENT DETAILS" + description), which counts too.
-    """
-    for w in words:
-        t = re.sub(r"[^a-z]", "", w.lower().replace("0", "o").replace("1", "l"))   # OCR digit slips
-        if t.startswith("loading"):
-            return True
-        if (t.startswith("lo") and 6 <= len(t) <= 9 and t not in LOADING_LOOKALIKES
-                and SequenceMatcher(None, t[:7], "loading").ratio() >= 0.7):
-            return True
-    return "event details" in norm_text(" ".join(words))
-
-
 def loading_icon_present():
     """Template match on the LOADING banner (works even if OCR misses it)."""
     return bool(find_icon_positions(LOADING_ICON))
@@ -2440,51 +2227,6 @@ def loading_now(words=None):
     if words is None:
         words = read_screen_words()
     return is_loading(words)
-
-
-TEAM_TYPE_WORDS = {"hunting", "casual", "building", "event", "exploration", "roleplay", "pvp"}
-
-
-def strip_team_labels(words):
-    """
-    Drop the HUD team panel's title ("HUNTING TEAM", "CASUAL TEAM" ...) from the screen words. A Hunting Team's
-    title has the word 'hunting' in it, which used to make the bot think a Head Hunt was on screen.
-    'team' is matched loosely (OCR: 'tean', 'teah', 'team:').
-    """
-    out, skip = [], False
-    cleaned = [_clean(w) for w in words]
-    for i, w in enumerate(words):
-        if skip:
-            skip = False
-            continue
-        nxt = cleaned[i + 1] if i + 1 < len(cleaned) else ""
-        if cleaned[i] in TEAM_TYPE_WORDS and (nxt.startswith("tea") or SequenceMatcher(None, nxt, "team").ratio() >= 0.75):
-            skip = True        # drop "hunting" AND "team"
-            continue
-        out.append(w)
-    return out
-
-
-def is_head_hunt(words):
-    """
-    'Bounty Hunting: Head Hunt' (the event tracker / banner) on screen. Needs the phrase 'head hunt' /
-    'bounty hunting', or two different words of it ('hunt down ... head honchos' in the tracker counts),
-    after the team panel title is removed: 'HUNTING TEAM' alone is a team type, not a Head Hunt.
-    """
-    words = strip_team_labels(words)
-    norm = norm_text(" ".join(words))
-    if "head hunt" in norm or "bounty hunting" in norm or "headhunt" in norm:
-        return True
-    return len({_clean(w) for w in words} & HEAD_HUNT_WORDS) >= 2
-
-
-LIMBO_PHRASES = ("world full", "found world")
-
-
-def in_limbo(words):
-    """'World Full' / 'Found World' on screen."""
-    text = " ".join(words).lower()
-    return any(phrase in text for phrase in LIMBO_PHRASES)
 
 
 def wait_in_limbo():
@@ -3847,26 +3589,6 @@ def select_and_join_star():
     return False
 
 
-def respawn_signals(words):
-    """(give_up, respawn, select_location, dying) from the screen text."""
-    norm = norm_text(" ".join(words))
-    tokens = norm.split()
-    respawn = any("respawn" in tok for tok in tokens)
-    give_up = "give up" in norm
-    select_loc = "select respawn location" in norm or (
-        respawn and "select" in tokens and "location" in tokens)
-    dying = "critically" in tokens or "injured" in tokens
-    return give_up, respawn, select_loc, dying
-
-
-def is_respawn_state(words):
-    return any(respawn_signals(words))
-
-
-def is_select_respawn_location(words):
-    return respawn_signals(words)[2]
-
-
 def reset_respawn_state():
     global respawn_active, dying_only_loops
     respawn_active = False
@@ -3955,52 +3677,6 @@ def respawn_step(words):
     return True
 
 
-def completion_kind(tok):
-    """
-    'strong' = completed, including OCR slips ('compieted', 'completd'); 'weak' = a bare 'complete'; else None.
-    A bare 'complete' is everywhere in the tracked challenge text ("Complete 3 Daily Ops"), so it never counts alone.
-    """
-    if len(tok) < 6 or tok.startswith(("completel", "completi", "complex", "compliment")):
-        return None
-    if tok == "complete":
-        return "weak"
-    if difflib.SequenceMatcher(None, tok, "completed").ratio() >= 0.82:
-        return "strong"
-    return None
-
-
-def is_completed(words):
-    """'Completed' on screen (event / head hunt finished), tolerant of OCR slips. Words are already lowercase."""
-    if any("completed" in w for w in words):
-        return True
-    return any(completion_kind(tok) == "strong" for tok in norm_text(" ".join(words)).split())
-
-
-def head_hunt_completed(words):
-    """
-    The "Event Completed: Head Hunt" banner, even when OCR only gets some of it. One of the banner words
-    (completed / complete / event) together with a Head Hunt word (head / hunt):
-        completed + head/hunt                 -> yes
-        complete  + event + head/hunt         -> yes ('d' lost)
-        event + head/hunt, no 'bounty' or 'hunting' on screen -> yes (verb not read; the live tracker text is gone)
-    Not a banner: the live tracker ("Bounty Hunting: Head Hunt"), a challenge ("Complete 1 Head Hunt", no event word)
-    or anything that says failed.
-    """
-    toks = norm_text(" ".join(strip_team_labels(words))).split()   # "HUNTING TEAM" is not the Head Hunt tracker
-    if not any(tok in ("head", "hunt") for tok in toks):
-        return False
-    if any("fail" in tok for tok in toks):
-        return False
-    kinds = {completion_kind(tok) for tok in toks}
-    event = "event" in toks
-    tracker = any(tok in ("bounty", "hunting") for tok in toks)
-    if "strong" in kinds:
-        return True
-    if "weak" in kinds and event:
-        return True
-    return HEAD_HUNT_BANNER_LOOSE and event and not tracker
-
-
 def log_completion_near_miss(words):
     """While waiting in a Head Hunt: say so (at most every 30s) if completion-like words are on screen but did not match."""
     global _last_near_miss_log
@@ -4026,11 +3702,6 @@ def celebrate(words=None, event=None):
     elif not _wheel.get("no_completed_logged"):
         _wheel["no_completed_logged"] = True
         logger.info("Event completed: no 'Event completed' emote chosen (Control Panel > Emotes), so no emote.")
-
-
-def _has_word(tokens, word, cutoff=0.8):
-    """OCR-tolerant word match ('favor' also matches 'favar', 'fav0r')."""
-    return any(t == word or SequenceMatcher(None, t, word).ratio() >= cutoff for t in tokens)
 
 
 def party_favor_visible(words):
@@ -4854,9 +4525,6 @@ FRIEND_MENU_UP_PRESSES = 8                  # Up at most this often to find "Acc
 # --------------------------------------------------------------------------
 # Auto Scrap Bot (starred friend away)
 # --------------------------------------------------------------------------
-def star_state_label(state):
-    return {"online": "online in another world", "same_server": "in our server", "visiting": "in a private world",
-            None: "offline / not found"}.get(state, str(state))
 
 
 def apply_resume_settings(st):
@@ -5137,19 +4805,6 @@ def boost_look():
 # --------------------------------------------------------------------------
 # One loop iteration
 # --------------------------------------------------------------------------
-def panel_public_title(panel):
-    """
-    The event NAME on the Public Event row of the World Activity panel: the line under 'Public Event ... 1s ago'.
-    Only that row counts: the Daily Ops and Activity rows have names of their own that must not be classified.
-    Returns '' when the row cannot be found.
-    """
-    lines = [ln.strip() for ln in panel.splitlines() if ln.strip()]
-    for i, ln in enumerate(lines):
-        toks = norm_text(ln).split()
-        if any(SequenceMatcher(None, t, "public").ratio() >= 0.8 for t in toks) and \
-           any(SequenceMatcher(None, t, "event").ratio() >= 0.8 for t in toks):
-            return lines[i + 1] if i + 1 < len(lines) else ""
-    return ""
 
 
 def scan_map(words=None, daily=None, panel=None):
@@ -5197,11 +4852,6 @@ def scan_map(words=None, daily=None, panel=None):
         return None, None
     downs = (1 if daily else 0) + (1 if priority == 0 and has_head else 0)
     return priority, downs
-
-
-def is_fast_travelling(words):
-    """'Fast Travel' / 'Fast Travelling' / 'Fast Traveling' on screen."""
-    return "fast travel" in norm_text(" ".join(words))
 
 
 def better_event_on_screen(words, travelling_priority):
@@ -5478,11 +5128,6 @@ def clear_joined_priority():
     global joined_priority
     joined_priority = None
     current_event.update(name=None, kind=None, how=None)
-
-
-def current_event_suffix():
-    """' (Free Range)' when the loading screen / join said which event this is."""
-    return f" ({current_event['name']})" if current_event.get("name") else ""
 
 
 def priority_check_due():
