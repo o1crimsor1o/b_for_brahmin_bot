@@ -1,0 +1,11 @@
+# John76 on Linux. John76.sh installs these into runtime/venv (or runtime/env) on first run, and again whenever this
+# file changes. The Windows-only pieces (pywin32, pyautogui, windows-capture) are not needed: src/linux_compat.py and
+# src/x11.py stand in for them. Tkinter and the Tesseract program come from the system (John76.sh sorts that out).
+numpy
+pillow
+opencv-python-headless
+psutil
+requests
+cryptography
+pytesseract
+pynput

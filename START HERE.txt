@@ -1,0 +1,41 @@
+JOHN76 v1.26 - VAULT DWELLER, LINUX - START HERE
+=================================================
+
+1. Unpack the archive anywhere you like (it makes a John76 folder), open a terminal in that folder and run
+
+       ./John76.sh
+
+   (or double-click it > "Run in Terminal"; if an update ever leaves it without the executable bit, run
+   "bash John76.sh"). Needs Fallout 76 through Steam (Proton) on an X11 or Wayland desktop with XWayland.
+
+2. The first time only it sets itself up (a few minutes, needs internet):
+   - It checks Python 3 + Tk, the Tesseract text reader and libX11 / libXtst. If something is missing it shows the ONE
+     command it would run (apt / dnf / pacman / zypper) and asks first. Say no, or be on SteamOS / an immutable
+     distro, and it uses a private copy from conda-forge inside runtime/ instead (nothing system-wide).
+   - It installs the bot's Python packages into runtime/.
+   - It adds a John76 entry to your app menu.
+
+3. Wayland: Fallout 76 must run as an X11 / XWayland window, because John76 reads and clicks the game through X11.
+   Newer Proton can give the game a native Wayland window, which John76 can't see. The fix is the game's Steam launch
+   option
+
+       PROTON_ENABLE_WAYLAND=0 %command%
+
+   John76.sh offers to set it for you (only while Steam is closed; it keeps a backup of the Steam file and changes
+   nothing else), or you set it by hand: Steam > right-click Fallout 76 > Properties > General > Launch Options.
+   Check or redo it any time:  ./John76.sh --steam-options
+
+4. The John76 Control Panel opens. The Friends tab starts with +Homelander starred (the one the bot follows / joins
+   first). Add your own friends there: star = join first, heart = may join and greets with an emote.
+   Press  START EVENT BOT.
+
+   - The terminal is the bot's log ("Happy Event Running!"). Keep it open; closing it stops the bot.
+   - F5 stops the bot. Run ./John76.sh again any time to start it again (no more downloads).
+
+Have played Fallout 76 at least once on this PC (it creates its settings file), and keep the game in Borderless /
+Windowed mode. The bot finds the game, its settings (inside the Steam Proton prefix) and the text reader by itself; if
+it can't, set them on the Configuration tab.
+
+Updates: the Overseer's "push to all Johns" reaches this John over the internet, as the Linux version of the update.
+You don't download anything: John76 applies it, shows "PLEASE STAND BY - JOHN IS UPDATING", restarts and carries on.
+Run ./John76.sh --setup if the setup ever needs repeating.
