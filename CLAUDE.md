@@ -59,15 +59,16 @@ The pre-commit hook runs `tools/check.py`; install it once per clone with `git c
   `testmain.emote_scan_main`. Hotkeys via pynput: F5 stop, F4 swap event/scrap bot, F7 pause (`pause_control.py`).
   Panes (`*_pane.py`) are the UI tabs; the look is all in `theme.py`.
 - **Bot core**: `src/testmain.py` (~4.4k lines) is a loop-driven state machine: read screen → classify state (map
-  open, loading, in event, workbench, dialogs, caps prompt, …) → press keys. It owns all mutable bot state (module
-  globals rebound with `global`) and the steps that need it; change it surgically. Stateless parts live beside it:
+  open, loading, in event, workbench, dialogs, caps prompt, …) → press keys. Everything the bot remembers between
+  steps lives on one object, `bot_state.S` (`S.team_check_pending`, `S.events_finished`, …): testmain sets each
+  starting value at import, other modules read and write `bot_state.S.<name>`. Never add a rebound module global
+  (`global x`) again: put it on `S`. Change testmain surgically. Stateless parts live beside it:
   `game.py` (game process/window, shared frame, icon search, `inputs`, logger), `screen_text.py` (pure OCR-word
   classifiers, unit tested), `map_screen.py` (map, event list, Pay Caps, too-close guard), `social_menu.py` (social
   tabs, team HUD, Public Teams, main menu), `friend_rows.py` (Friends list rows and name matching), `emotes.py`
-  (emote wheel plumbing). These never import `testmain`. A function may only move out of `testmain` if it uses no
-  `global`, reads no state `testmain` rebinds, and doesn't depend on its module (`settle_to_world` passes
-  `sys.modules[__name__]` to `screen_guard`, so it stays). Other modules reach state through `tm.<name>` (`import
-  testmain as tm`). Specialised vision lives in `*_vision.py`, `readtext.py` (OCR), `event_context.py`/
+  (emote wheel plumbing). These never import `testmain`. A function can move out of `testmain` when everything it uses
+  is importable (state through `S`) and it doesn't depend on its module (`settle_to_world` passes
+  `sys.modules[__name__]` to `screen_guard`, so it stays). Other modules reach testmain's functions as `tm.<name>`. Specialised vision lives in `*_vision.py`, `readtext.py` (OCR), `event_context.py`/
   `event_data.py` (which event is loading), `screen_guard.py`, `walk_to_bench.py`, `score_boost.py`.
 - **Desktop layer**: `x11.py` is libX11/libXtst through ctypes (no Python X package). `desktop.py` wraps it in
   what the bot needs: find/activate/move-resize the game window, decorations, screen and work area, capture

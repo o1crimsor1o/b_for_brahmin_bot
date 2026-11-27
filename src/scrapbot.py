@@ -64,6 +64,7 @@ import todd
 import scrap_vision as sv
 import walk_to_bench
 import game
+import bot_state
 
 logger = game.logger
 inputs = game.inputs
@@ -178,22 +179,22 @@ def lock_in_wait():
 
 def run_one_event(timeout=walk_to_bench.EVENT_TIMEOUT):
     """Run the event bot's loop until ONE event has finished (completed / failed banner), or timeout."""
-    start = tm.events_finished
-    saved = (tm.team_check_pending, tm.startup_star_pending)   # the Auto Scrap Bot runs inside the event bot
+    start = bot_state.S.events_finished
+    saved = (bot_state.S.team_check_pending, bot_state.S.startup_star_pending)   # the Auto Scrap Bot runs inside the event bot
     tm.open_map_after_completion = False
-    tm.team_check_pending = False        # the Scrap Bot's own run: no start-up team / friend sequence
-    tm.startup_star_pending = False
+    bot_state.S.team_check_pending = False        # the Scrap Bot's own run: no start-up team / friend sequence
+    bot_state.S.startup_star_pending = False
     logger.info("Running one event before trying UniMap again.")
     end = time.time() + timeout
     try:
-        while time.time() < end and tm.events_finished == start:
+        while time.time() < end and bot_state.S.events_finished == start:
             if tm.step() is False:
                 raise walk_to_bench.WalkFailed("the event loop lost the game window")
             time.sleep(EVENT_POLL_GAP)
     finally:
         tm.open_map_after_completion = True
-        tm.team_check_pending, tm.startup_star_pending = saved
-    if tm.events_finished == start:
+        bot_state.S.team_check_pending, bot_state.S.startup_star_pending = saved
+    if bot_state.S.events_finished == start:
         logger.warning(f"No event finished within {timeout // 60} minutes. Trying UniMap again anyway.")
     else:
         logger.info("Event finished. Back to WalkToScrapBench.")

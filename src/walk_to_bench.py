@@ -42,6 +42,7 @@ import pause_control
 import game
 import screen_text
 import map_screen
+import bot_state
 
 logger = game.logger
 inputs = game.inputs
@@ -531,7 +532,7 @@ class Walker:
                 key("TAB", wait=1.0)
                 return False
         logger.info("Whitespring Mall selected. Enter.")
-        tm.loading_ctx.note_intent(None, None, "travel")   # this load is not an event
+        bot_state.S.loading_ctx.note_intent(None, None, "travel")   # this load is not an event
         enter("on Whitespring Mall")
         time.sleep(0.5)
         if caps_prompt():
