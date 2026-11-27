@@ -217,8 +217,8 @@ def _looks_like_unimap(name):
 
 
 def _tar():
-    """bsdtar reads zip, 7z and rar; GNU tar only tar archives (zip is read with zipfile first)."""
-    return shutil.which("tar") or shutil.which("bsdtar")
+    """bsdtar reads zip, 7z and rar; GNU tar only tar archives (zip is read with zipfile first), so bsdtar first."""
+    return shutil.which("bsdtar") or shutil.which("tar")
 
 
 def list_archive(path):

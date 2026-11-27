@@ -1354,7 +1354,7 @@ def setup_main_app_window(root_window, start_tab=0):
         # back to the event bot by itself if UniMap still isn't there.
         if not unimap_install.status(filepath1_var.get(), filepath3_var.get()).ok:
             threading.Thread(target=lambda: unimap_install.ensure(filepath1_var.get(), filepath3_var.get(),
-                             log=lambda m: logger.info(m)), daemon=True).start()
+                             log=print), daemon=True).start()
         fp2 = filepath2_var.get()
         if not fp2 or not os.path.exists(fp2):
             messagebox.showerror("File Not Found", f"Tesseract executable not found:\n{fp2}")
@@ -1696,7 +1696,7 @@ def setup_main_app_window(root_window, start_tab=0):
             ok, text = unimap_install.ensure(filepath1_var.get(), filepath3_var.get(), log=lambda m: None)
             root_window.after(0, refresh_unimap_status)
             if ok:
-                logger.info("UniMap: " + text)
+                print("UniMap: " + text)
     threading.Thread(target=auto_unimap, daemon=True).start()
 
     T.rule(group, pady=(10, 8))
