@@ -2285,34 +2285,6 @@ def open_public_teams_tab():
 open_team_tab = open_public_teams_tab   # old name, kept so nothing else breaks
 
 
-def grab_own_name():
-    """
-    A team we just created has ONE member: us. If this John hasn't set a name yet (and never typed one), read it off the
-    team panel so the scoreboard and the Friends lists get it without typing. Typed names always win.
-    """
-    try:
-        import highscores as hs
-        p = hs.player()
-        if p.get("name") or p.get("manual"):
-            return None
-        import numpy as np
-        origin = team_panel_origin(max_age=0)
-        if origin is None:
-            return None
-        names = tv.read_panel_names(np.asarray(grab_frame()), *origin)
-        if len(names) != 1:
-            logger.info(f"Own name: the team panel shows {len(names)} names, expected just me: not guessing.")
-            return None
-        got = hs.auto_name(names[0])
-        if got:
-            logger.info(f"Own name read from my new team: '{got}' (read as '{names[0]}'). Type a different one in the "
-                        "High Scores box any time; yours always wins.")
-        return got
-    except Exception as e:
-        logger.debug(f"grab_own_name: {e}")
-        return None
-
-
 def team_check():
     """
     Once after the bot starts, in game: if no team of ANY type is showing (see player_on_team), create one.
@@ -2358,7 +2330,6 @@ def team_check():
     if player_on_team():
         logger.info("Team created: the team panel is showing.")
         team_check_pending = False
-        grab_own_name()
         return True
 
     # Panel not showing. The Pip-Boy map may be open on top of the HUD (a Tab press can open it): close it with M.
@@ -2369,7 +2340,6 @@ def team_check():
         if player_on_team():
             logger.info("Team created: the team panel shows once the map is closed.")
             team_check_pending = False
-            grab_own_name()
             return True
 
     team_create_failures += 1

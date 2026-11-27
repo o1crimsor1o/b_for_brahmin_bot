@@ -220,33 +220,6 @@ Under this session's Total: the S.C.O.R.E. level, read off the map's Challenges 
 each with its date, length and levels made, fading the older they are. The **Show:** drop-down picks how many
 (Off, 1, 3, 5, 10, 15, 20; saved in config.json). A session that did nothing isn't kept.
 
-### Editions and "Push update to all Johns"
-
-Two editions ship: **Overseer** (the one you keep) and **Vault Dweller** (the ones you hand to friends). The
-edition is set by `src/edition.json`. Only the Overseer has the signing key (`src/overseer_key.pem`) and the
-**PUSH UPDATE TO ALL JOHNS** button in the High S.C.O.R.E.S box, next to a roster showing the Overseer's version
-and every connected John's version with an online / offline dot.
-
-Pushing signs a package of the current code with the Overseer's Ed25519 key and posts it on an update channel.
-Every Vault Dweller verifies that signature against the public key baked into both editions (`UPDATE_PUBLIC_KEY`),
-checks the hash, refuses anything not newer, then pauses its bot, writes the new files (never its config, logs,
-lists, stats, pictures or edition), restarts and carries on where it left off. The channel is public, so the
-signature is what matters: a package applies only when it is signed by the Overseer's key, so no one who merely
-knows the channel can push code. Keep the Overseer edition (and its key) private; if the key leaks, anyone could
-push to every Vault Dweller. Build the two editions with `launcher/make_editions.py`.
-
-### High Scores (every John76, any version, any PC)
-
-The High Scores box (under Session Stats) shows every John76 player as **John <name>**: their S.C.O.R.E. level
-(live), levels and events completed this session, events completed all time, and a dot when they are running now
-(hover a name: when they were last seen, version, Windows / Linux). Type your Fallout 76 name in the box to join;
-**Share** off = only you see your row. Each Control Panel posts a small card (name, level, event counts: nothing
-else) at most once a minute when something changed, else every 5 minutes, and reads everyone's every 90 seconds,
-through a topic on ntfy.sh (free, no account). ntfy.sh keeps messages about a day, so every Control Panel also keeps
-the latest card of every John it has seen (`highscores_cache.json` in the per-user John76 folder). The server and
-topic can be changed in config.json (`highscores_server`, `highscores_topic`). Anyone who knows the topic can read
-the cards.
-
 ### Earlier sessions from other opens, folders and versions
 
 Every finished session is also kept in a per-user John76 folder that every install and version shares

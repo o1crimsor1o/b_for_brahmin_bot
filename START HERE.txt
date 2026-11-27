@@ -1,5 +1,5 @@
-JOHN76 v1.26 - VAULT DWELLER, LINUX - START HERE
-=================================================
+JOHN76 v2.0 - LINUX - START HERE
+================================
 
 1. Unpack the archive anywhere you like (it makes a John76 folder), open a terminal in that folder and run
 
@@ -36,6 +36,5 @@ Have played Fallout 76 at least once on this PC (it creates its settings file), 
 Windowed mode. The bot finds the game, its settings (inside the Steam Proton prefix) and the text reader by itself; if
 it can't, set them on the Configuration tab.
 
-Updates: the Overseer's "push to all Johns" reaches this John over the internet, as the Linux version of the update.
-You don't download anything: John76 applies it, shows "PLEASE STAND BY - JOHN IS UPDATING", restarts and carries on.
-Run ./John76.sh --setup if the setup ever needs repeating.
+Updating: replace the John76 folder with a newer copy (keep config.json and your .json lists) and run
+./John76.sh again; it reinstalls packages only if requirements-linux.txt changed.

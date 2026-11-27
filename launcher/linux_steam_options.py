@@ -14,7 +14,7 @@ is closed, adds it. It changes nothing else in that file (a text edit of one val
     linux_steam_options.py apply    ask, then set it (Steam must be closed; otherwise it prints what to type in Steam)
     linux_steam_options.py show     print where it looked and what it found
 
-It lives in launcher/, which updates pushed by the Overseer never touch.
+It lives in launcher/ so the Wayland logic stays separate from John76.sh.
 """
 import glob
 import os

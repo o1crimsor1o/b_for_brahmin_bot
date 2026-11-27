@@ -63,8 +63,7 @@ class FriendsPane(T.Panel):
         self._watch_fn = None
         src = DEFAULT_FRIENDS if friends is None else friends
         self.friends = [dict(name=str(f.get("name", "")), star=bool(f.get("star")), heart=bool(f.get("heart")),
-                             emotes=[str(e) for e in (f.get("emotes") or [])],
-                             **({"john_id": str(f["john_id"])} if f.get("john_id") else {}))
+                             emotes=[str(e) for e in (f.get("emotes") or [])])
                         for f in src if f.get("name")]
         self.follow = any(f.get("follow") for f in src if isinstance(f, dict))   # Follow from Main Menu?
 
@@ -126,34 +125,6 @@ class FriendsPane(T.Panel):
         if top is not None:
             out[top]["follow"] = self.follow
         return out
-
-    def sync_johns(self, rows, my_id=None):
-        """
-        The scoreboard knows every John's in-game name (typed names win, see highscores.auto_name). Keep this list in
-        step: a friend already tied to a John (john_id) is RENAMED when that John changes their name; an untied friend
-        with the same name gets tied; a John not on the list yet is added, not starred or hearted (the bot only joins
-        who the player chose). Returns what changed (for the status line), \"\" if nothing.
-        """
-        changes = []
-        for r in rows or []:
-            jid, ign = r.get("id"), (r.get("ign") or "").strip()
-            if not jid or jid == my_id or len(ign) < 3 or ign.lower() in ("?", "john ?"):
-                continue
-            mine = next((f for f in self.friends if f.get("john_id") == jid), None)
-            if mine is not None:
-                if _norm(mine["name"]) != _norm(ign):
-                    changes.append(f"{mine['name']} is now {ign}")
-                    mine["name"] = ign
-                continue
-            same = next((f for f in self.friends if _norm(f["name"]) == _norm(ign) and not f.get("john_id")), None)
-            if same is not None:
-                same["john_id"] = jid
-                continue
-            self.friends.append({"name": ign, "star": False, "heart": False, "emotes": [], "john_id": jid})
-            changes.append(f"added {ign}")
-        if changes:
-            self._changed("Scoreboard: " + "; ".join(changes) + ".")
-        return "; ".join(changes)
 
     def top_star(self):
         """Index of the top starred friend (the one joined first), or None."""
