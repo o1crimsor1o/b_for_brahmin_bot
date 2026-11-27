@@ -98,7 +98,8 @@ def update_ini(ini, names=BA2S):
     """
     raw = b""
     try:
-        raw = open(ini, "rb").read()
+        with open(ini, "rb") as f:
+            raw = f.read()
     except OSError:
         pass
     bom = raw.startswith(b"\xef\xbb\xbf")

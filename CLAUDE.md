@@ -26,9 +26,17 @@ runtime/venv/bin/python src/ui.py   # Control Panel directly, once runtime/ exis
 Dependencies: `requirements-linux.txt` (re-installed whenever its hash changes) plus system Tk, Tesseract, libX11, libXtst.
 `JOHN76_TESSERACT` / `TESSDATA_PREFIX` override the Tesseract location. The game must be an X11/XWayland window.
 
-There is no test suite or linter config. Minimal checks: `python -m py_compile src/*.py`, `uvx pyflakes src/*.py`
-(about 50 pre-existing warnings; don't add new ones), and importing every `src/` module inside a venv built from
-`requirements-linux.txt`. Real behaviour can only be checked against the running game.
+```bash
+runtime/venv/bin/python -m unittest discover -s tests -t .              # all unit tests (stdlib unittest)
+runtime/venv/bin/python -m unittest tests.test_event_data                # one module
+runtime/venv/bin/python -m unittest tests.test_paths.Migrate.test_runs_once_per_state_folder   # one test
+uvx pyflakes src/*.py tests/*.py                                         # lint
+```
+
+Tests cover the pure logic (paths/migration, autodetect, event classification and priority, loading-card learning,
+log summaries, Do Not Scrap matching, UniMap ini edits, session stats, friend pictures). `tests/__init__.py` puts
+`src/` on `sys.path` and points `JOHN76_HOME` at a temp dir; use `tests.helpers.TempStateCase` for anything that
+touches state. Screen reading and input can only be checked against the running game.
 
 ## Release workflow
 
