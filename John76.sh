@@ -13,8 +13,7 @@
 #   ./John76.sh --setup           run the first-run setup again (repair)
 #   ./John76.sh --help
 #
-# This file is replaced by updates; the logic that matters for Wayland lives in launcher/linux_steam_options.py,
-# which updates never touch.
+# The logic that matters for Wayland lives in launcher/linux_steam_options.py.
 
 set -u
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"

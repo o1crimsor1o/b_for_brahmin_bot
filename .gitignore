@@ -1,0 +1,5 @@
+runtime/
+__pycache__/
+config.json
+fo76bot.log*
+picture_cache/
