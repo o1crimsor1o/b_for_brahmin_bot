@@ -26,6 +26,7 @@ Dependencies: `requirements-linux.txt` (re-installed whenever its hash changes) 
 `JOHN76_TESSERACT` / `TESSDATA_PREFIX` override the Tesseract location. The game must be an X11/XWayland window.
 
 ```bash
+tools/check.py                                                           # everything: compile, pyflakes, tests
 runtime/venv/bin/python -m unittest discover -s tests -t .              # all unit tests (stdlib unittest)
 runtime/venv/bin/python -m unittest tests.test_event_data                # one module
 runtime/venv/bin/python -m unittest tests.test_paths.Migrate.test_runs_once_per_state_folder   # one test
@@ -39,10 +40,17 @@ touches state. Screen reading and input can only be checked against the running 
 
 ## Release workflow
 
-Work on `development`; `main` only receives PRs from it. Each release: add an entry at the top of `CHANGELOG.md`,
-bump `VERSION` in `src/version.py` and the version in the `START HERE.txt` title, commit, tag `v<version>`, push the
-branch and tag, and open a PR `development` → `main` (merge with a merge commit, not squash, so the tag stays on
-`main`'s history).
+Work on `development`; `main` only receives PRs from it. Note every user-visible change under `## Unreleased` at
+the top of `CHANGELOG.md` as you go. Then:
+
+1. `tools/release.py X.Y` on a clean `development`: runs `tools/check.py`, turns `## Unreleased` into
+   `## X.Y - <date>`, bumps `src/version.py` and the `START HERE.txt` title, commits `Release X.Y`.
+2. Push, open the PR `development` → `main`, merge with **Create a merge commit** (squash cuts `main` off from
+   `development`'s history and every later back-merge conflicts).
+3. `tools/release.py --tag`: tags `origin/main` as `vX.Y` and pushes the tag. Then `git merge --ff-only origin/main`
+   on `development`.
+
+The pre-commit hook runs `tools/check.py`; install it once per clone with `git config core.hooksPath tools/hooks`.
 
 ## Architecture
 

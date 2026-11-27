@@ -2,6 +2,26 @@
 
 All notable changes to John76 (Linux fork). Newest first.
 
+## Unreleased
+
+### Changed
+- +LuxDafuqs no longer ships as a starred and hearted friend (lists you already saved are unchanged).
+- The pause flag and the settings handed over on Resume live in a private per-user folder
+  (`$XDG_RUNTIME_DIR/john76`), not the shared `/tmp`, where another user could pause the bot or plant settings.
+
+### Fixed
+- A damaged `config.json` no longer wipes every setting on the next save: it is kept as
+  `config.json.corrupt-<time>` and John starts from defaults. The same goes for the session stats and archive.
+- The UniMap installer no longer overwrites a `Fallout76Custom.ini` it can't read.
+- Errors that were silently ignored in the Control Panel, Session Stats and the UniMap installer are logged; the
+  Control Panel now writes `panel.log` in the state folder.
+
+### Removed
+- Dead code (about 420 lines) and four unused pictures.
+
+### Added
+- `tools/check.py` (all checks), `tools/release.py` (cut and tag releases) and a pre-commit hook.
+
 ## 2.3 - 2026-11-27
 
 ### Changed
