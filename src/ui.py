@@ -12,6 +12,7 @@ import webbrowser
 import threading
 import urllib.parse
 import os
+import paths
 import configparser
 
 # Try importing pynput, handle if missing
@@ -50,8 +51,7 @@ import autodetect                                 # finds Fallout76.exe / Prefs.
 import unimap_install                             # UniMap: needed for "Walk to a scrap bench"
 import console_art                                # "Happy Event Running!" in the launcher's console
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-CACHE_FILE = os.path.join(SCRIPT_DIR, "config.json")
+CACHE_FILE = paths.state("config.json")
 
 # --- Global variables ---
 bot_process = None
@@ -1382,7 +1382,7 @@ def setup_main_app_window(root_window, start_tab=0):
             return
         db_url = scrap_db_url()
         try:
-            os.remove(os.path.join(os.path.abspath("."), "scrap_status.json"))   # no stale result from a past run
+            os.remove(paths.state("scrap_status.json"))   # no stale result from a past run
         except OSError:
             pass
         try:
@@ -1414,7 +1414,7 @@ def setup_main_app_window(root_window, start_tab=0):
             return "Scan emote wheel is off while the bot is paused: Resume first."
         if bot_process and bot_process.is_alive():
             try:
-                with open(os.path.join(os.path.abspath("."), "emote_scan_request.json"), "w") as fh:
+                with open(paths.state("emote_scan_request.json"), "w") as fh:
                     json.dump({"asked": time.time()}, fh)
             except OSError as e:
                 return f"Couldn't ask the bot: {e}"
@@ -1986,6 +1986,12 @@ if __name__ == "__main__":
         multiprocessing.set_start_method("spawn")
     except RuntimeError:
         pass
+    try:
+        copied = paths.migrate()
+        if copied:
+            print(f"Copied {copied} file(s) from older John76 locations into {paths.state_dir()}.")
+    except OSError as e:
+        print(f"Could not set up {paths.state_dir()}: {e}")
     root = tk.Tk()
     root.withdraw()            # shown once it is sized and back where it was last time (no jump on screen)
     T.init(root)

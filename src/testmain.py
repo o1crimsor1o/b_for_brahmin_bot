@@ -11,6 +11,7 @@ Loop:
 No mouse clicking anywhere. No server hopping.
 """
 import os
+import paths
 import sys
 import time
 import logging
@@ -72,22 +73,13 @@ def is_top_kind(kind):
 # Paths / logging
 # --------------------------------------------------------------------------
 def resource_path(relative_path):
-    """Relative to where the bot was started; a file that isn't there (icons/ lives next to src/ in some copies of
-    the project and inside it in others) is looked for next to this file and one folder up."""
-    base_path = os.path.abspath(".")
-    relative_path = relative_path.replace('/', os.sep).replace('\\\\', os.sep)
-    first = os.path.join(base_path, relative_path)
-    if os.path.exists(first):
-        return first
-    here = os.path.dirname(os.path.abspath(__file__))
-    for root in (here, os.path.dirname(here)):
-        alt = os.path.join(root, relative_path)
-        if os.path.exists(alt):
-            return alt
-    return first
+    """A shipped file (icons/...) by its path inside src/; an absolute path is returned as it is."""
+    if os.path.isabs(relative_path):
+        return relative_path
+    return paths.assets(*relative_path.replace("\\", "/").split("/"))
 
 
-LOG_FILENAME = 'fo76bot.log'
+LOG_FILENAME = paths.state("fo76bot.log")
 logger = logging.getLogger('Fo76Bot')
 
 
@@ -2042,8 +2034,8 @@ def note_unknown_screen(words):
     if time.time() - last_unknown_shot >= UNKNOWN_SHOT_COOLDOWN:
         last_unknown_shot = time.time()
         try:
-            os.makedirs("debug", exist_ok=True)
-            path = os.path.join("debug", time.strftime("unknown_screen_%Y%m%d_%H%M%S.png"))
+            os.makedirs(paths.state("debug"), exist_ok=True)
+            path = os.path.join(paths.state("debug"), time.strftime("unknown_screen_%Y%m%d_%H%M%S.png"))
             game_io.screenshot().save(path)
             logger.warning(f"Saved a screenshot of the unrecognised screen to {path}")
         except Exception as e:
@@ -3808,10 +3800,10 @@ def capture_friend_icon(name, box, selected=True):
         if key not in _icon_debug_done:   # the first row cut per friend per run: see what was cropped, and from what
             _icon_debug_done.add(key)
             try:
-                os.makedirs("debug", exist_ok=True)
-                row.save(os.path.join("debug", f"friend_row_{key}.png"))
+                os.makedirs(paths.state("debug"), exist_ok=True)
+                row.save(os.path.join(paths.state("debug"), f"friend_row_{key}.png"))
                 if icon is not None:
-                    icon.save(os.path.join("debug", f"friend_icon_{key}.png"))
+                    icon.save(os.path.join(paths.state("debug"), f"friend_icon_{key}.png"))
             except Exception:
                 pass
         result = friend_icons.update(name, icon)
@@ -4522,7 +4514,7 @@ def party_favor_step(words):
 # Emote wheel: learned emotes (src/emote_wheel.py), picked per trigger. Not learned yet (or changed): emote() learns
 # it first. No blind fixed scroll counts any more.
 # --------------------------------------------------------------------------
-EMOTE_SCAN_REQUEST = "emote_scan_request.json"   # the Control Panel's "Scan emote wheel" button writes this
+EMOTE_SCAN_REQUEST = paths.state("emote_scan_request.json")   # the Control Panel's "Scan emote wheel" button writes this
 EMOTE_LEARN_GAP = 120          # an emote needing an unlearned wheel learns it, but not more often than this
 EMOTE_SCAN_RETRY = 600          # a scan that failed is tried again (in downtime) this much later
 EMOTE_DEFAULTS = {
@@ -4569,7 +4561,7 @@ def friend_emotes(key):
 
 def wheel_map():
     if _wheel["map"] is None:
-        _wheel["map"] = ew.WheelMap.load(".")
+        _wheel["map"] = ew.WheelMap.load(paths.state_dir())
     return _wheel["map"]
 
 
@@ -5375,7 +5367,7 @@ def seed_auto_scrap_from_last_run():
     """A scrap run (manual or auto) finished a moment ago: don't walk back to the bench straight away."""
     try:
         import json
-        with open(os.path.join(os.path.abspath("."), "scrap_status.json"), "r", encoding="utf-8") as f:
+        with open(paths.state("scrap_status.json"), "r", encoding="utf-8") as f:
             st = json.load(f)
         updated = float(st.get("updated", 0))
         if st.get("state") == "done" and time.time() - updated < AUTO_SCRAP_REARM_SECONDS:

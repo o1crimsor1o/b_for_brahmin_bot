@@ -40,6 +40,15 @@ Wayland. On Linux the bot's coordinates are the game window's own (its top-left 
 so a top panel or a second monitor doesn't shift anything. Fallout76Prefs.ini is found in the Proton prefix
 (`steamapps/compatdata/1151340/pfx/.../Documents/My Games/Fallout 76`).
 
+### Where John keeps its files
+
+Everything John writes lives in `~/.local/share/John76/` (`$XDG_DATA_HOME/John76`; set `JOHN76_HOME` to use another
+folder): `config.json`, `fo76bot.log`, session stats, the learned loading cards and emote wheel, the Do Not Scrap
+lists, friend pictures and icons, `picture_cache/` and `debug/`. The John76 folder itself only holds code and the
+shipped pictures, so it can be replaced or `git pull`ed freely. On the first start of 2.3 or later, files left in the
+John76 folder by older versions are copied in (never moved or overwritten), and what is still missing comes from
+`src/data/`.
+
 ## Requirements
 
 -   Linux with an X11 desktop, or Wayland with XWayland
@@ -79,7 +88,7 @@ gone it opens centred on the main one.
 mark in the header) and `tab_events.*`, `tab_friends.*`, `tab_scrap.*`, `tab_configuration.*` (under Session Stats,
 one per open tab; an animated GIF plays). White, black or checkerboard backgrounds, frame lines and small watermarks are cut away automatically
 (`src/brand/README.txt`). Cutting a long GIF out takes a few seconds, so it is done once, in the background, and
-kept in `picture_cache/` (next to config.json); after that, starting up or changing the display colour is instant.
+kept in `picture_cache/` (in the state folder, see below); after that, starting up or changing the display colour is instant.
 Replace a picture and it is cut again by itself; deleting `picture_cache/` is always safe.
 
 **Display colour** (Configuration tab), like the Pip-Boy's: Vault-Tec (blue and gold), Pip-Boy Green, Amber, Blue, White,
@@ -121,7 +130,7 @@ after). The "<name> would like you to join a team." notice is acted on the same 
 
 Each friend in the Friends box shows their latest in-game icon (the small square picture at the right end of their row
 on the in-game Friends list) next to their name. The bot cuts it out of a screenshot of the row (selected or not) and
-keeps it in `friend_icons/<name>.png`, next to fo76bot.log. When it sees that friend again it only replaces the saved
+keeps it in `friend_icons/<name>.png` in the state folder. When it sees that friend again it only replaces the saved
 icon if the new one is clearly different. Friends are looked at while the bot scans the Friends list anyway, plus one
 pass down the list every 30 minutes (10 minutes while a friend has no icon yet). None of it happens while the bot is
 starting up (starred friend check, team), and the pass only runs when a map scan found no event to join, so joining an

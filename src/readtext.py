@@ -1,5 +1,6 @@
 import pytesseract
 import time
+import paths
 import linux_compat  # noqa: F401  (Linux: stand-ins for win32gui / win32api / SendInput / pyautogui)
 import win32con
 import win32gui
@@ -131,8 +132,8 @@ def read_region_text(left, top, width, height, as_list=False, accept=None, psm=7
     if save_as:  # debug: keep the crop that was OCR'd (overwritten each time) to check the geometry by eye
         try:
             import os
-            os.makedirs("debug", exist_ok=True)
-            Image.fromarray(crop).save(os.path.join("debug", f"{save_as}.png"))
+            os.makedirs(paths.state("debug"), exist_ok=True)
+            Image.fromarray(crop).save(os.path.join(paths.state("debug"), f"{save_as}.png"))
         except Exception:
             pass
 

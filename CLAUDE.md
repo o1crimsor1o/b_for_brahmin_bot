@@ -59,9 +59,10 @@ branch and tag, and open a PR `development` → `main` (merge with a merge commi
   `game_io.send_input`, and every screenshot through `game_io.screenshot`. Both wait while paused (F7), so new
   input or capture code must use them rather than `pyautogui`/`SendInput` directly. The cursor can only be moved
   relatively (`inputs.move_mouse`); there is no absolute "cursor to window point" on Linux.
-- **Assets & learned data**: `icons/` (template images) and the `*.json` data files exist both at repo root and in
-  `src/`, with different contents. `testmain.resource_path` resolves a relative path against the CWD, then `src/`,
-  then the repo root, so which copy wins depends on where the bot was started. JSON files like
-  `event_loading_cards.json`, `event_priority.json`, `do_not_scrap*.json` are learned/user state written at runtime.
-  `config.json`, `fo76bot.log`, `picture_cache/` and `runtime/` are created at runtime (`config.json` next to `ui.py`).
+- **Files**: `src/paths.py` is the only place paths are decided. `paths.assets(...)` = shipped, read-only files in
+  `src/` (`icons/`, `brand/`, seed data in `src/data/`); `testmain.resource_path` maps icon paths onto it.
+  `paths.state(...)` = everything written at runtime (`config.json`, `fo76bot.log`, learned JSON, friend pictures,
+  `picture_cache/`, `debug/`), in `~/.local/share/John76/` or `$JOHN76_HOME`. Never write into the repo or rely on
+  the working directory. `paths.migrate()` (run by `ui.py` at start, once per state folder, marked by `.migrated`)
+  copies older versions' files in and seeds from `src/data/`.
 - **Version**: `src/version.py` (`VERSION`, shown in the title bar), also in `START HERE.txt`. History in `CHANGELOG.md`.

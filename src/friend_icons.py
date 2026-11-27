@@ -24,6 +24,7 @@ Two friends can share a default avatar, so candidates() may return several names
 the row's name.
 """
 import os
+import paths
 import re
 
 ICON_DIR = "friend_icons"
@@ -50,7 +51,7 @@ def norm(name):
 
 
 def base_dir():
-    return os.path.abspath(".")
+    return paths.state_dir()
 
 
 def icon_dir():

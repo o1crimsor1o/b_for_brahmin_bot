@@ -20,7 +20,7 @@ to have no special loading screen, so a card-less load for it is "expected", not
 Pure logic (no screen grabs / keys): testmain feeds it the words it already read (LoadingContext.observe).
 """
 import json
-import os
+import paths
 import re
 import time
 from difflib import SequenceMatcher
@@ -121,7 +121,7 @@ class LoadingContext:
     """The bot's notion of 'what am I loading into'. One per bot run; persists what it learns."""
 
     def __init__(self, path=None, clock=time.time, log=None):
-        self.path = path or os.path.join(os.path.abspath("."), LEARN_FILE)
+        self.path = path or paths.state(LEARN_FILE)
         self.clock = clock
         self.log = log
         self.intent = None          # {"kind", "name", "source", "t"}

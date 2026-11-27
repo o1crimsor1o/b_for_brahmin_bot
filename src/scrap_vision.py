@@ -22,6 +22,7 @@ Geometry, measured from the reference screenshots (tests/screens/):
                  which is why the item name is read from the confirm box, not only from the list.
 """
 import os
+import paths
 import re
 from difflib import SequenceMatcher
 
@@ -101,8 +102,8 @@ def ocr(frame, region, psm=7, scale=3, accept=None, save_as=None):
     if save_as:
         try:
             from PIL import Image
-            os.makedirs("debug", exist_ok=True)
-            Image.fromarray(crop).save(os.path.join("debug", f"{save_as}.png"))
+            os.makedirs(paths.state("debug"), exist_ok=True)
+            Image.fromarray(crop).save(os.path.join(paths.state("debug"), f"{save_as}.png"))
         except Exception:
             pass
     gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)

@@ -35,6 +35,7 @@ The recognising and the pressing live in an `env` object (see TmEnv), so the log
 game (tests/test_screen_guard.py).
 """
 import time
+import paths
 
 # what a screen can be called (env.classify returns one of these)
 WORLD = "world"                # the normal game view
@@ -198,8 +199,8 @@ class TmEnv:
         tm = self.tm
         try:
             import os
-            os.makedirs("debug", exist_ok=True)
-            tm.game_io.screenshot().save(os.path.join("debug", time.strftime(f"{label}_%Y%m%d_%H%M%S.png")))
+            os.makedirs(paths.state("debug"), exist_ok=True)
+            tm.game_io.screenshot().save(os.path.join(paths.state("debug"), time.strftime(f"{label}_%Y%m%d_%H%M%S.png")))
         except Exception:
             pass
 
