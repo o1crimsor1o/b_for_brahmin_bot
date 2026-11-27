@@ -28,7 +28,7 @@ from press import InputSimulator
 import pause_control        # F7 / Pause button: the bot sends and reads nothing while paused
 import game_io               # screenshots and key / mouse events, paused-aware
 from difflib import SequenceMatcher
-from readtext import (readui, read_region_text, read_words_fast, read_block_text, read_world_activity,
+from readtext import (read_region_text, read_words_fast, read_block_text, read_world_activity,
                       read_text_lines, tesseract_path_init)
 import friend_images
 import friend_icons          # the small square icon on each friend's row, shown next to the name in the Control Panel
@@ -3139,7 +3139,7 @@ def go_to_social_tab(target):
     dropped key is simply pressed again. False only after two full laps without reaching it.
     """
     label = SOCIAL_TAB_LABELS[target]
-    presses, tab, key = 0, None, None
+    presses, tab, key, expected = 0, None, None, None
     while True:
         invalidate_frame()
         tab = selected_social_tab()
@@ -4139,7 +4139,7 @@ def friend_join(stop_if_missing=True, hop_if_missing=False):
 
 def join_homelander_from_open_menu(state, stop_if_missing=True, hop_if_missing=False):
     """The social menu is open on the Friends tab and +Homelander's state is known: act on it."""
-    global last_friend_check, fast_travel_friend_checked, homelander_join_pending, last_homelander_state
+    global last_friend_check, fast_travel_friend_checked, last_homelander_state
     global homelander_private
     last_friend_check = time.time()
     fast_travel_friend_checked = True
@@ -5808,7 +5808,7 @@ def join_current_selection():
 
 
 def do_join(downs, priority):
-    global joined_priority, last_priority_check, fast_travel_friend_checked
+    global fast_travel_friend_checked
     fast_travel_friend_checked = False
 
     if time.time() - last_activity_block < ACTIVITY_COOLDOWN:

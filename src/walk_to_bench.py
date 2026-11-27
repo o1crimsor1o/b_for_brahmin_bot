@@ -23,7 +23,6 @@ Auto Scrap Bot: Walker(checkpoint=fn) calls fn(where) once the Whitespring Mall 
 (hallway, workroom, chemistry station, power armor station) and after an event the walk had to run. fn looks at
 the starred friend and raises (scrapbot.FriendBack) to stop the walk when he is back; otherwise the walk goes on.
 """
-import ctypes
 import os
 import paths
 import re

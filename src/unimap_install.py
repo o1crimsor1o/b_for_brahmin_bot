@@ -25,10 +25,8 @@ The download itself needs a Nexus login (free accounts download in the browser),
 """
 import glob
 import os
-import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import zipfile
 

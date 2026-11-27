@@ -4,12 +4,10 @@ from tkinter import filedialog
 import theme as T
 import live_status
 import multiprocessing
-import requests
 import json
 import time
 import webbrowser
 import threading
-import urllib.parse
 import os
 import paths
 import configparser
@@ -37,7 +35,7 @@ except Exception:
 
 from priority_pane import EventPriorityPane
 from operations_pane import OperationsPane
-from friends_pane import FriendsPane, DEFAULT_FRIENDS
+from friends_pane import FriendsPane
 from emote_pane import EmotesSection              # which emote when (learned off the player's own wheel)
 from stats_pane import StatsPane
 from rabbit_pane import RabbitStatus            # "Rabbit Status": the starred friend's state, in the command bar
@@ -285,7 +283,6 @@ def terminate_bot_process():
 
 
 def on_app_closing():
-    global root_tk_instance, auth_server
     print("Closing app...")
     save_window_place(root_tk_instance)
     stop_global_f5_listener()
@@ -294,7 +291,7 @@ def on_app_closing():
         root_tk_instance.destroy()
 
 def check_bot_status(gen=None):
-    global bot_process, status_label_main, root_tk_instance, bot_mode
+    global bot_mode
     if gen is not None and gen != _ui_gen: return   # an older build of the window
     if not root_tk_instance or not root_tk_instance.winfo_exists(): return
     if not status_label_main or not status_label_main.winfo_exists():
@@ -380,7 +377,6 @@ def focus_control_terminal():
 def _switch_bot_action():
     """F4: event bot <-> Scrap Bot. The running one is stopped and the other started (no questions asked).
     Nothing running: the event bot starts. An Auto Scrap run inside the event bot counts as the event bot."""
-    global status_label_main
     running = bool(bot_process and bot_process.is_alive())
     to_scrap = running and bot_mode != "scrap"
     target = start_scrap_bot_cb if to_scrap else start_event_bot_cb
@@ -396,7 +392,6 @@ def _switch_bot_action():
 
 
 def _kill_bot_on_f5_action():
-    global status_label_main, bot_process
     msg = ""
     if bot_process and bot_process.is_alive():
         terminate_bot_process()
@@ -410,7 +405,6 @@ def _kill_bot_on_f5_action():
 
 def _toggle_pause_action():
     """Pause / Resume (button and F7). Paused: the bot sends no key or mouse press and reads no screen until resumed."""
-    global status_label_main
     if not (bot_process and bot_process.is_alive()):
         pause_control.reset()
         msg = "Status: No bot running to pause."
@@ -471,22 +465,18 @@ def _toggle_resolution_action():
     root_tk_instance.after(60, finish)
 
 def on_global_f6_press():
-    global root_tk_instance
     if root_tk_instance:
         root_tk_instance.after_idle(_toggle_resolution_action)
 
 def on_global_f4_press():
-    global root_tk_instance
     if root_tk_instance:
         root_tk_instance.after_idle(_switch_bot_action)
 
 def on_global_f7_press():
-    global root_tk_instance
     if root_tk_instance:
         root_tk_instance.after_idle(_toggle_pause_action)
 
 def on_global_f5_press():
-    global root_tk_instance
     if root_tk_instance:
         root_tk_instance.after_idle(_kill_bot_on_f5_action)
 
@@ -1157,14 +1147,13 @@ def event_stats_import():
 # --- UI Setup ---
 
 def clear_window():
-    global root_tk_instance
     if root_tk_instance:
         for widget in root_tk_instance.winfo_children():
             widget.destroy()
 
 
 def setup_main_app_window(root_window, start_tab=0):
-    global status_label_main, bot_process, root_tk_instance, player_resolution_var, start_event_bot_cb, \
+    global status_label_main, root_tk_instance, player_resolution_var, start_event_bot_cb, \
         start_scrap_bot_cb, live_settings_cb
     global scrap_pane_ref
     global _ui_gen
@@ -1281,7 +1270,7 @@ def setup_main_app_window(root_window, start_tab=0):
                     "Start again.\n\nIf it's somewhere unusual, pick it on the Configuration tab.")
                 return
 
-        if status_label_main: status_label_main.config(text=f"Status: Starting...")
+        if status_label_main: status_label_main.config(text="Status: Starting...")
         
         if bot_process and bot_process.is_alive():
             terminate_bot_process()

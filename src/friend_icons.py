@@ -313,7 +313,6 @@ def visible_row_icons(frame, bar_box, geometry, origin=(0, 0)):
     Returns [(offset, row_box, icon)], offset 0 = the selected row, -1 = the row above it, +1 = below ...; ordered
     top to bottom. A spot with no picture in it ends the walk in that direction (after EMPTY_ROWS_STOP of them).
     """
-    import numpy as np
     left, top, w, h = bar_box
     fw, fh = frame.size
     frame = frame.convert("RGB")

@@ -563,7 +563,7 @@ class ScrapBot:
         target = self.tab_sort.get(tab)
         if target is None:   # decided once per tab: after a table reopen the weight is lower, don't flip mid-tab
             target = self.tab_sort[tab] = self.choose_sort()
-        sorted_ok = self.ensure_sort(target)
+        self.ensure_sort(target)
         self.status.set(sort=(self.sort_used or "unchanged").upper())
         # Arrived by Z / C and the sort needed no Q: the selection is already on the first row. Anything else (the tab
         # was already selected, or Q moved the highlight): a tab switch puts it back there.

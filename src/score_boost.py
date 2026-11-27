@@ -428,7 +428,7 @@ def run_sequence(io, tracker):
         leave_seasons(io)
         return "failed"
     left = info["remaining"]
-    log.info(f"Score booster: USE A S.C.O.R.E. BOOSTER? Yes, Enter."
+    log.info("Score booster: USE A S.C.O.R.E. BOOSTER? Yes, Enter."
              + (f" ({left} booster{'s' if left != 1 else ''} before this one.)" if left is not None else ""))
     io.press("enter")
     io.sleep(1.5)
