@@ -4,6 +4,11 @@ All notable changes to John76 (Linux fork). Newest first.
 
 ## Unreleased
 
+### Added
+- `./John76.sh --doctor`: one line per thing the bot needs (packages, X display, XTest, hotkeys, Tesseract, the
+  game install, the Steam launch option, UniMap, the game window and capture, the state folder), OK / WARN / FAIL.
+  Changes nothing, so it is safe with the game open.
+
 ### Fixed
 - A typo in a hand-edited Do Not Scrap list no longer replaces the list with an empty one: the file is kept as
   `do_not_scrap.json.corrupt-<time>`. Its files are written atomically.

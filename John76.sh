@@ -11,6 +11,7 @@
 #
 #   ./John76.sh --steam-options   set / check the Fallout 76 Steam launch option only
 #   ./John76.sh --setup           run the first-run setup again (repair)
+#   ./John76.sh --doctor          check everything the bot needs (display, XTest, Tesseract, the game) and exit
 #   ./John76.sh --help
 #
 # The logic that matters for Wayland lives in launcher/linux_steam_options.py.
@@ -38,7 +39,7 @@ die()  {
 ask()  { local a; read -r -p "  $1 [Y/n] " a || a=n; case "${a:-y}" in y|Y|yes|YES|"") return 0 ;; *) return 1 ;; esac; }
 
 case "${1:-}" in
-    -h|--help) sed -n '2,16p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,/^[^#]/p' "$SELF" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
 [ -f "$UI" ] || die "This isn't a John76 folder (no src/ui.py). Unpack the whole archive and run John76.sh from inside it."
@@ -51,11 +52,13 @@ export PROTON_ENABLE_WAYLAND=0
 PY=""
 FORCE_SETUP=0
 STEAM_ONLY=0
+DOCTOR=0
 ARGS=()                                        # what is left for the Control Panel itself
 for a in "$@"; do
     case "$a" in
         --setup) FORCE_SETUP=1 ;;
         --steam-options) STEAM_ONLY=1 ;;
+        --doctor) DOCTOR=1 ;;
         *) ARGS+=("$a") ;;
     esac
 done
@@ -245,6 +248,7 @@ if [ "$FORCE_SETUP" = 1 ] || ! pick_python || [ "$(cat "$MARK" 2>/dev/null)" != 
 fi
 pick_python || die "No Python environment was set up."
 use_conda_tesseract
+[ "$DOCTOR" = 1 ] && exec "$PY" "$HERE/src/doctor.py"
 
 steam_option
 [ "$STEAM_ONLY" = 1 ] && exit 0
