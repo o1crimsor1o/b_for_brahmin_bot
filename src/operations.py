@@ -185,12 +185,3 @@ class Arbiter:
                 return False
         return True
 
-    def next_op(self):
-        """The operation to work on now: the locked one, else the highest ranked that is ready (events: waiting)."""
-        L = self.locked_op()
-        if L is not None:
-            return L
-        for op in get()[0]:
-            if (self.event_waiting() if op == "events" else self._ready(op)):
-                return op
-        return None

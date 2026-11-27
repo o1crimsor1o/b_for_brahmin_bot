@@ -71,7 +71,6 @@ PROMPT_SETTLE_WAIT = 2.5    # after the walk: seconds to keep looking for the pr
 PROMPT_NUDGE_WAIT = 1.0     # after each small step
 CHECKPOINT_MATCH = 0.70     # template search score: same spot >= ~0.85 even shifted; another room <= ~0.55
 EVENT_TIMEOUT = 30 * 60     # "run one event": give up waiting for it to finish after this long
-TPL_REGION = (460, 150, 360, 320)    # where the checkpoint crops were cut from (1280x800)
 SEARCH_REGION = (250, 40, 780, 620)  # where they are looked for (no quest tracker / team panel / bottom HUD)
 SCALES = (0.85, 0.93, 1.0, 1.08, 1.17)
 # The hallway mark (icons/walk/ws_hallway.png = tests/screens/WsHallwayCheckpoint.png): where the hallway leg must

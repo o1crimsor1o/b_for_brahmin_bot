@@ -76,7 +76,6 @@ DEFAULT_WEIGHT_LIMIT = 1799   # auto: carrying MORE than this (the "1799" of "17
 SCRAPPABLE_TABS = ("armor", "weapons", "apparel")   # tabs the panel offers
 
 KEY_GAP = 0.35            # seconds between Z / C / Q presses
-UP_RESET_PRESSES = 20
 TOP_BURST = 10            # Up presses per burst while going to the top of a long list
 TOP_MAX_BURSTS = 120      # 1200 rows: far more than any tab holds
 POPUP_WAIT = 1.5          # seconds to wait for the SCRAP THIS ITEM? box after Space
@@ -526,9 +525,6 @@ class ScrapBot:
         self.tab_sorted_by_lock = False
         return False
 
-    def ensure_sort_lock(self):
-        return self.ensure_sort("lock")
-
     def go_to_top(self):
         """FALLBACK: Up in bursts until the list stops changing (the first row). Normally reset_to_top (Z then C) is
         used instead: it needs no scrolling at all."""
@@ -586,13 +582,6 @@ class ScrapBot:
                 return box, sv.row_index(box), f
             time.sleep(0.4)
         return None, None, f
-
-    def read_selected(self):
-        """(name reading, row index, frame) of the selected item, or (None, None, frame) if none is selected."""
-        box, row, f = self.find_selected()
-        if box is None:
-            return None, None, f
-        return sv.row_text(f, box), row, f
 
     def arrow(self, direction):
         """An arrow key in the list. Moving the selection also clears the 'just scrapped' memory (see needs_reset)."""

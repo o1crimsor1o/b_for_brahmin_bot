@@ -546,7 +546,6 @@ class FriendPicturesDialog(tk.Toplevel):
     Click a box to choose crops of a friend's row on the Friends list, one box per state. Confirm renames them
     to icons/friends/<name>_<state>.png, where the bot looks for them.
     """
-    THUMB_MAX_W = 250
 
     def __init__(self, pane, name, names, on_saved):
         super().__init__(pane, bg=P["bg"])

@@ -147,10 +147,6 @@ def get_ignored():
     return set(_ignored)
 
 
-def is_ignored(kind):
-    return kind in _ignored
-
-
 def _valid_ignored(kinds):
     try:
         return all(int(k) in KIND_KEYS for k in kinds)
@@ -175,11 +171,6 @@ def get_order():
 def kind_rank(kind):
     """Rank (0 = most wanted) the user gave this kind."""
     return _rank[kind]
-
-
-def rank_kind(rank):
-    """Kind sitting at this rank."""
-    return _order[rank]
 
 
 def save_priority(order=None, path=None):

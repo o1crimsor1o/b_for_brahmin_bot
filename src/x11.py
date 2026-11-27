@@ -152,11 +152,6 @@ def _load():
     return True
 
 
-def available():
-    with _lock:
-        return _load()
-
-
 def _atom(name):
     return _x["lib"].XInternAtom(_x["dpy"], name.encode(), 0)
 
@@ -248,14 +243,6 @@ def title(win):
             _x["lib"].XFree(name)
             return t
         return ""
-
-
-def wm_class(win):
-    with _lock:
-        if not _load() or not win:
-            return ""
-        p = _prop(win, "WM_CLASS")
-        return p[2].replace(b"\0", b" ").decode("latin-1").strip() if p and p[1] == 8 else ""
 
 
 def pid(win):
@@ -372,13 +359,6 @@ def activate(win):
         return True
 
 
-def minimize(win):
-    with _lock:
-        if _load() and win:
-            _client_message(win, "WM_CHANGE_STATE", [3, 0, 0, 0, 0])            # IconicState
-            _x["lib"].XFlush(_x["dpy"])
-
-
 def move_resize(win, x=None, y=None, w=None, h=None):
     with _lock:
         if not _load() or not win:
@@ -468,16 +448,6 @@ def capture(win=None, region=None):
         return out
 
 
-# ---------------------------------------------------------------- keys and mouse (XTest)
-def has_xtest():
-    with _lock:
-        if not _load():
-            return False
-        a, b, c, d = (ctypes.c_int() for _ in range(4))
-        return bool(_x["tst"].XTestQueryExtension(_x["dpy"], ctypes.byref(a), ctypes.byref(b), ctypes.byref(c),
-                                                  ctypes.byref(d)))
-
-
 def key(keycode, down):
     with _lock:
         if _load() and keycode:
@@ -485,22 +455,10 @@ def key(keycode, down):
             _x["lib"].XFlush(_x["dpy"])
 
 
-def keysym_keycode(keysym):
-    with _lock:
-        return int(_x["lib"].XKeysymToKeycode(_x["dpy"], int(keysym))) if _load() else 0
-
-
 def button(n, down):
     with _lock:
         if _load():
             _x["tst"].XTestFakeButtonEvent(_x["dpy"], int(n), 1 if down else 0, CurrentTime)
-            _x["lib"].XFlush(_x["dpy"])
-
-
-def move_abs(x, y):
-    with _lock:
-        if _load():
-            _x["tst"].XTestFakeMotionEvent(_x["dpy"], -1, int(x), int(y), CurrentTime)
             _x["lib"].XFlush(_x["dpy"])
 
 
@@ -511,26 +469,9 @@ def move_rel(dx, dy):
             _x["lib"].XFlush(_x["dpy"])
 
 
-def pointer():
-    with _lock:
-        if not _load():
-            return 0, 0
-        r, c = ctypes.c_ulong(), ctypes.c_ulong()
-        rx, ry, wx, wy = (ctypes.c_int() for _ in range(4))
-        m = ctypes.c_uint()
-        _x["lib"].XQueryPointer(_x["dpy"], _root(), ctypes.byref(r), ctypes.byref(c), ctypes.byref(rx),
-                                ctypes.byref(ry), ctypes.byref(wx), ctypes.byref(wy), ctypes.byref(m))
-        return rx.value, ry.value
-
-
 def sync():
     with _lock:
         if _load():
             _x["lib"].XSync(_x["dpy"], 0)
 
 
-def session_type():
-    """'x11' / 'wayland' (the game then runs under XWayland) / 'none'."""
-    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland":
-        return "wayland"
-    return "x11" if os.environ.get("DISPLAY") else "none"

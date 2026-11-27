@@ -112,10 +112,6 @@ def _cached_row(k, pos, crop):
     return hit[2] if float(np.abs(hit[1] - crop.astype(np.int16)).mean()) < ROW_SAME_DIFF else None
 
 
-def clear_cache():
-    _row_cache.clear()
-
-
 def notice_worth_reading(frame):
     """Cheap pre-check: is there any near-white text where the join notice appears?"""
     if cv2 is None:
@@ -181,8 +177,6 @@ _CURSOR_ROWS = [
     "...........##........",
     "............#........",
 ]
-CURSOR_MASK = np.array([[c == "#" for c in r] for r in _CURSOR_ROWS], dtype=np.float32)
-CURSOR_MATCH = 0.55
 
 
 def yellow_mask(frame):
@@ -205,30 +199,6 @@ def selected_team_card(frame):
             if frac >= TEAM_CARD_FRAME_MIN and frac > best_frac:
                 best, best_frac = (r, c), frac
     return best
-
-
-def card_centre(row, col):
-    (x0, x1), (y0, y1) = TEAM_CARD_COLS[col], TEAM_CARD_ROWS[row]
-    return (x0 + x1) // 2, (y0 + y1) // 2
-
-
-def find_cursor(frame, region=None):
-    """(x, y) of the menu cursor's tip, or None. region = (left, top, width, height) to look in."""
-    if cv2 is None:
-        return None
-    left, top = 0, 0
-    f = np.asarray(frame)
-    if region:
-        left, top, w, h = region
-        f = f[top:top + h, left:left + w]
-    m = yellow_mask(f).astype(np.float32)
-    if m.shape[0] < CURSOR_MASK.shape[0] or m.shape[1] < CURSOR_MASK.shape[1]:
-        return None
-    res = cv2.matchTemplate(m, CURSOR_MASK, cv2.TM_CCOEFF_NORMED)
-    _, score, _, loc = cv2.minMaxLoc(res)
-    if score < CURSOR_MATCH:
-        return None
-    return left + loc[0], top + loc[1]
 
 
 def parse_team_members(text):

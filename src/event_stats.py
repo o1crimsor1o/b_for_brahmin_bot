@@ -162,7 +162,6 @@ def record(kind, what, label="", detail=""):
         return False
 
 
-
 # ---------------------------------------------------------------- every session, whatever folder / version ran it
 # event_stats.json lives in the John76 folder, so a new folder (an older zip unpacked somewhere else, a fresh
 # download) started with no history. Every finished session is now also kept in a per-user folder that every
@@ -349,18 +348,3 @@ def all_history(data=None):
     return [s for s in merged if _key(s) != current][:HISTORY_MAX]
 
 
-def all_time(data=None):
-    """Totals over every session known (the archive + this one): for the High Scores."""
-    sessions = _merge(list(load_archive()["sessions"]) + list(history_of(data))
-                      + ([session_summary(data)] if isinstance(data, dict) else []))
-    sessions = [s for s in sessions if _had_activity(s)]      # a session that did nothing doesn't count
-    t = dict.fromkeys(FIELDS, 0)
-    best = 0.0
-    for s in sessions:
-        for f, v in totals(s.get("kinds")).items():
-            t[f] += v
-        g = levels_gained(s.get("score"))
-        if g and g > best:
-            best = g
-    return {"sessions": len(sessions), "joined": t["joined"], "completed": t["completed"], "failed": t["failed"],
-            "best_levels": round(best, 2)}

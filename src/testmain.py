@@ -162,7 +162,6 @@ MAP_LIST_MARKERS = ("public events", "head hunts", "mutated events", "nuke event
 TEAM_LABEL_CONFIDENCE = 0.8
 TEAM_HUD_OCR_REGION = (0, 520, 360, 280)   # left, top, width, height in the 1280x800 window
 TEAM_BONUS_RE = re.compile(r"\bx ?([1-4li]) ?bonus")
-TEAM_TAB_MAX_PRESSES = 3
 friends_list_at_top = False   # Right, Left reset already done in the open social menu
 # "Pay N Caps to travel to this location?" (Yes / No) and "It costs N Caps. You do not have enough Caps..." (OK):
 # the bot is fast travelling to a wrong (paid) location. NEVER pay: No (Down, Enter) or OK (Enter, Up x10).
@@ -170,7 +169,6 @@ PAY_CAPS_YESNO_ICON = "icons/PayCapsYesNo.png"      # Yes (highlighted) over No
 PAY_CAPS_OK_ICON = "icons/PayCapsOk.png"            # the OK button
 NOT_ENOUGH_CAPS_ICON = "icons/NotEnoughCaps.png"    # "You do not have enough"
 PAY_CAPS_PROMPT_ICON = "icons/PayCapsPrompt.png"    # "Caps to travel to this location?"
-CAPS_ICONS = (PAY_CAPS_YESNO_ICON, PAY_CAPS_OK_ICON, NOT_ENOUGH_CAPS_ICON, PAY_CAPS_PROMPT_ICON)
 CAPS_CONFIDENCE = 0.8      # grayscale: these crops include the dim map behind the dialog
 wrong_travel_times = []    # timestamps of caps prompts, to spot a loop
 _scan_cache = {"t": 0.0, "words": None, "panel": None}   # words of the last map scan (re-used instead of a second OCR)
@@ -236,11 +234,6 @@ FRIEND_ROW_STEP_WAIT = 0.4          # seconds after a Down before reading the ne
 # +Homelander is checked when the event map comes up empty this many scans in a row
 EMPTY_SCANS_BEFORE_FRIEND_CHECK = 4
 
-# ---- Friend world join protocol (when +Homelander is offline / private) ----
-ONLINE_SELECTED_ICON = "icons/online_selected.png"          # selected friend row showing "(Online)" = in ANOTHER world
-ONLINE_UNSELECTED_ICON = "icons/online_not_selected.png"    # same label on an unselected row
-ONLINE_SELECTED_HALF_WIDTH = 31     # px, half the width of online_selected.png (62 px)
-ONLINE_UNSELECTED_HALF_WIDTH = 27   # px, half the width of online_not_selected.png (54 px)
 FRIEND_NAME_WIDTH = 280             # px of the row, left of the "(Online)" label, that holds the name
 FRIEND_NAME_MATCH = 0.85            # fuzzy name match (OCR slips); 1.0 = exact only
 FRIEND_NAME_MIN_LEN = 3             # an OCR reading shorter than this is noise: use the list position instead
@@ -273,7 +266,6 @@ COMPLETED_COOLDOWN = 20   # seconds between "completed" reactions (the banner li
 last_completed_handled = 0.0
 events_finished = 0             # completed / failed banners handled (the Scrap Bot's "run one event" waits on it)
 open_map_after_completion = True   # False while the Scrap Bot runs one event: stop at the banner, don't join the next
-EMOTE_KEY = "g"          # opens the emote wheel
 EMOTE_WAIT = 2.0         # seconds to let the salute play before looking for the next event
 # "Your Party Favor:" on screen (seen by image or read by OCR) -> heart emote (G, wheel UP 1, left click), then carry on.
 PARTY_FAVOR_ICON = "icons/YourPartyFavor.png"
@@ -1018,10 +1010,6 @@ def map_state():
     else:
         state = "closed"
     return state, ev, words
-
-
-def map_is_open():
-    return map_state()[0] == "open"
 
 
 def map_visible():
@@ -2201,9 +2189,6 @@ def open_public_teams_tab():
     return False
 
 
-open_team_tab = open_public_teams_tab   # old name, kept so nothing else breaks
-
-
 def team_check():
     """
     Once after the bot starts, in game: if no team of ANY type is showing (see player_on_team), create one.
@@ -3113,7 +3098,6 @@ SOCIAL_TAB_LABELS = {"recent": "Recent", "friends": "Friends", "team": "Team", "
 # The tabs WRAP (Right on Recent -> Friends, Left on Friends -> Recent), so pressing one way always ends up on any
 # tab. Two full laps of presses cover dropped keys and moments when the selected tab can't be read.
 SOCIAL_TAB_MAX_PRESSES = 2 * len(SOCIAL_TAB_ORDER) + 2
-FRIENDS_TAB_MAX_PRESSES = SOCIAL_TAB_MAX_PRESSES   # old name
 
 
 def social_tab_step(current, target):
@@ -3888,11 +3872,6 @@ def read_image_states(named_pools):
     return states
 
 
-def read_homelander_image_state():
-    """+Homelander by his images: 'online' (in another server), 'visiting' (private), 'same_server', or None."""
-    return read_image_states({"+Homelander": friend_image_pools("+Homelander")}).get("+Homelander")
-
-
 def read_homelander_state():
     """
     State of the starred friends, combined: 'same_server' if ANY starred friend is in our server, else 'online' for
@@ -4006,19 +3985,6 @@ def friend_row_name(pos, half_width):
     names = [norm_friend_name(r) for r in readings]
     best = max(names, key=len) if names else ""
     return best if len(best) >= FRIEND_NAME_MIN_LEN else ""
-
-
-def read_online_friend_names():
-    """Names of every visible friend row that shows '(Online)' (online in another world)."""
-    names = []
-    for icon, half in ((ONLINE_UNSELECTED_ICON, ONLINE_UNSELECTED_HALF_WIDTH),
-                       (ONLINE_SELECTED_ICON, ONLINE_SELECTED_HALF_WIDTH)):
-        for pos in find_icon_positions(icon):
-            n = friend_row_name(pos, half)
-            if n:
-                names.append(n)
-                note_friend_reading(n, "online")
-    return names
 
 
 def wipe_friend_memory(reason):
@@ -4671,11 +4637,6 @@ def greet_names():
     return names
 
 
-def _greet_names_in(tokens, names):
-    toks = [norm_friend_name(t) for t in tokens]
-    return {key for key in names if any(same_friend(t, key) for t in toks if len(t) >= FRIEND_NAME_MIN_LEN)}
-
-
 def _greet_keys_for(raw_names, names):
     """Greeted friends (normalised keys) among names read off the screen."""
     keys = set()
@@ -4818,9 +4779,6 @@ def team_watch(words=None, force=False):
         except Exception as e:
             logger.debug(f"invite read: {e}")
     return greet_pending(words)
-
-
-team_greet_step = team_watch   # old name
 
 
 def map_team_peek():

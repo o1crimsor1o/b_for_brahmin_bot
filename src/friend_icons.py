@@ -154,10 +154,6 @@ def find_icon_box(row_image):
 _learned = {}   # (row width, row height) -> (inset from the row's right edge, top, side): the largest icon box seen
 
 
-def forget_geometry():
-    _learned.clear()
-
-
 def _use_learned(key, box):
     """The game draws every icon at the same size and spot in a row. An icon whose edge happens to match the row's
     brightness is detected a little smaller, so the biggest box seen for this row size is reused for the rest."""

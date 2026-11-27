@@ -12,7 +12,6 @@ import os
 import re
 import shutil
 
-GAME_EXES = ("Fallout76.exe", "Project76_GamePass.exe", "Project76.exe")
 STEAM_APP_ID = "1151340"     # Fallout 76 on Steam (Linux: run through Proton, its files in compatdata/1151340)
 PREFS_NAMES = ("Fallout76Prefs.ini", "Project76Prefs.ini")
 HERE = os.path.dirname(os.path.abspath(__file__))
