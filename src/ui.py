@@ -158,6 +158,28 @@ def load_config():
     return data
 
 
+LEGACY_CONFIG_KEYS = ("background", "highscores_server", "highscores_topic", "update_topic", "shipped_friends_added",
+                      "stats_split")   # Background Mode, the scoreboard, auto-update, shipped friends, the stats divider
+
+
+def drop_legacy_config():
+    """Remove settings of features that are gone (and the scoreboard's john_id on friends). True if it changed."""
+    data = load_config()
+    changed = [k for k in LEGACY_CONFIG_KEYS if k in data]
+    for k in changed:
+        del data[k]
+    friends = data.get("friends")
+    if isinstance(friends, list):
+        for f in friends:
+            if isinstance(f, dict) and "john_id" in f:
+                del f["john_id"]
+                changed.append("john_id")
+    if changed:
+        _write_config(data)
+        log.info(f"Removed old settings from {CACHE_FILE}: {', '.join(sorted(set(changed)))}")
+    return bool(changed)
+
+
 def _write_config(data):
     """config.json, written atomically (the bot reads it while the panel writes)."""
     try:
@@ -1941,6 +1963,7 @@ if __name__ == "__main__":
     setup_panel_logging()
     try:
         copied = paths.migrate()
+        drop_legacy_config()
         if copied:
             print(f"Copied {copied} file(s) from older John76 locations into {paths.state_dir()}.")
     except OSError as e:

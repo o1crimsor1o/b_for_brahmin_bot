@@ -2,6 +2,16 @@
 
 All notable changes to John76 (Linux fork). Newest first.
 
+## Unreleased
+
+### Fixed
+- A typo in a hand-edited Do Not Scrap list no longer replaces the list with an empty one: the file is kept as
+  `do_not_scrap.json.corrupt-<time>`. Its files are written atomically.
+
+### Removed
+- Settings of features that are gone (Background Mode, the scoreboard, auto-update, shipped friends) are removed from
+  `config.json` once.
+
 ## 2.4 - 2026-11-27
 
 ### Changed

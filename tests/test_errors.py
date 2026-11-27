@@ -82,3 +82,31 @@ class UnimapIni(TempStateCase):
             with self.assertRaises(PermissionError):
                 unimap_install.update_ini(ini, names=["UniMap.ba2"])
         self.assertEqual(self.read(ini), "[Archive]\nmine=1\n")
+
+
+class LegacyConfig(TempStateCase):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(ui, "CACHE_FILE", os.path.join(self.home, "config.json"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_dead_settings_are_dropped_once_and_the_rest_kept(self):
+        self.write(ui.CACHE_FILE, json.dumps({"background": {"enabled": False}, "highscores_topic": "x",
+                                              "display_color": "Amber",
+                                              "friends": [{"name": "+A", "star": True, "john_id": "123"}]}))
+        self.assertTrue(ui.drop_legacy_config())
+        self.assertEqual(ui.load_config(), {"display_color": "Amber", "friends": [{"name": "+A", "star": True}]})
+        self.assertFalse(ui.drop_legacy_config())
+
+
+class DoNotScrapList(TempStateCase):
+    def test_a_typo_in_the_hand_edited_list_is_kept_not_replaced(self):
+        import scrap_db
+        path = self.write(scrap_db.user_file_path(), '{"add": ["My Gun",], "remove": []}')
+        with self.assertLogs("Fo76Bot", "WARNING"):
+            self.assertEqual(scrap_db.user_edits(), {"add": [], "remove": []})
+        kept = [f for f in os.listdir(self.home) if f.startswith(scrap_db.USER_FILE + ".corrupt-")]
+        self.assertEqual(len(kept), 1)
+        self.assertIn("My Gun", self.read(os.path.join(self.home, kept[0])))
+        self.assertTrue(os.path.isfile(path))          # a fresh empty list is written next to it

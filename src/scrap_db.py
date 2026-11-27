@@ -20,7 +20,10 @@ around the name don't matter: "Aristocrat's Holy Fire * * *" still matches "Holy
 Legendary stars on their own never protect an item (by request): only names on the list do.
 """
 import json
+import logging
 import paths
+
+log = logging.getLogger("Fo76Bot")
 import re
 import time
 from difflib import SequenceMatcher
@@ -165,19 +168,27 @@ def _path(name):
 
 
 def _read_json(name, default):
+    """The file's JSON, or `default` when it is missing. A file that isn't valid JSON (a typo in a hand-edited list)
+    is moved aside, so the default written next can't replace the player's list."""
     try:
         with open(_path(name), "r", encoding="utf-8") as f:
             return json.load(f)
-    except Exception:
+    except FileNotFoundError:
+        return default
+    except ValueError as e:
+        paths.quarantine(_path(name), log, e)
+        return default
+    except OSError as e:
+        log.warning(f"Couldn't read {_path(name)}: {e}")
         return default
 
 
 def _write_json(name, data):
     try:
-        with open(_path(name), "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        paths.write_atomic(_path(name), json.dumps(data, indent=2))
         return True
-    except Exception:
+    except (OSError, TypeError, ValueError) as e:
+        log.error(f"Couldn't save {_path(name)}: {e}")
         return False
 
 
