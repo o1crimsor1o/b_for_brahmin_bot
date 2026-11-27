@@ -13,6 +13,9 @@ code is ongoing (see the Architecture notes for what is still there and why).
 
 The upstream checkout was a player package, not the full dev tree: there is no `tests/` directory, no Windows
 build, and no release-packaging scripts.
+The upstream checkout was a player package, not the full dev tree. `README.md` mentions files that are **not here**:
+`tests/`, `requirements.txt`, `launcher/make_linux_release.py`, `launcher/make_editions.py`, `launcher/make_release.py`,
+the Windows `John76.exe`/`bootstrap.ps1`. Don't assume they exist.
 
 ## Running
 
@@ -58,9 +61,16 @@ branch and tag, and open a PR `development` → `main` (merge with a merge commi
   `game_io.send_input`, and every screenshot through `game_io.screenshot`. Both wait while paused (F7), so new
   input or capture code must use them rather than `pyautogui`/`SendInput` directly. The cursor can only be moved
   relatively (`inputs.move_mouse`); there is no absolute "cursor to window point" on Linux.
+  Background Mode (`gamewin.py`) is Windows-only, but `press.py`/`readtext.py`/`testmain.py` route all input and
+  capture through `gamewin`, so it can't simply be deleted.
+  Branch on `sys.platform` where behaviour differs; don't import win32 modules without `linux_compat` before them.
+- **Input**: `press.py` (`WindowsInputSimulator`) is the live input helper. `input.py` duplicates it and nothing
+  imports it.
 - **Assets & learned data**: `icons/` (template images) and the `*.json` data files exist both at repo root and in
   `src/`, with different contents. `testmain.resource_path` resolves a relative path against the CWD, then `src/`,
   then the repo root, so which copy wins depends on where the bot was started. JSON files like
   `event_loading_cards.json`, `event_priority.json`, `do_not_scrap*.json` are learned/user state written at runtime.
   `config.json`, `fo76bot.log`, `picture_cache/` and `runtime/` are created at runtime (`config.json` next to `ui.py`).
 - **Version**: `src/version.py` (`VERSION`, shown in the title bar), also in `START HERE.txt`. History in `CHANGELOG.md`.
+- `src/compile.py` is the Windows PyInstaller build script (keeps an explicit `CUSTOM_MODULE_FILES` list; add new
+  modules there if a Windows build is ever made).
