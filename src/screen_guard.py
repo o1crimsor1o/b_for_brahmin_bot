@@ -38,6 +38,7 @@ import time
 import paths
 import game
 import screen_text
+import map_screen
 
 # what a screen can be called (env.classify returns one of these)
 WORLD = "world"                # the normal game view
@@ -212,7 +213,7 @@ class TmEnv:
         try:
             if not game.switch_to_application(open_if_not_found=False):
                 return "unreachable"
-            if tm.caps_prompt_visible():
+            if map_screen.caps_prompt_visible():
                 return "caps"
             game.invalidate_frame()
             words = tm.read_screen_words()
@@ -221,7 +222,7 @@ class TmEnv:
                 return "caps"
             if game.find_icon_positions(tm.OK_ICON):
                 return "ok_popup"
-            if tm.tab_continue_visible():
+            if map_screen.tab_continue_visible():
                 return "tab_continue"
             if game.find_any(tm.MENU_ICONS) or tm.main_menu_visible(words):
                 return "main_menu"
@@ -233,7 +234,7 @@ class TmEnv:
                 return "limbo"
             if screen_text.is_select_respawn_location(words) or screen_text.is_respawn_state(words):
                 return "respawn"
-            wb = tm.workbench_menu(words)
+            wb = map_screen.workbench_menu(words)
             if wb == "scrap menu" and "scrap_menu" in self.allow:
                 return "scrap_menu"
             if wb:
@@ -252,7 +253,7 @@ class TmEnv:
                 return "emote_wheel"
             if self._seasons_open():
                 return "seasons"                  # M there USES a booster: it is closed with Tab, never tested with M
-            if tm.camp_label_found() or tm.map_state()[0] == "open" or screen_text.camp_slots_text(words):
+            if map_screen.camp_label_found() or tm.map_state()[0] == "open" or screen_text.camp_slots_text(words):
                 return "map" if "map" not in self.allow else WORLD
             if pause_menu_words(words):
                 return "pause"
@@ -300,10 +301,10 @@ class TmEnv:
         elif name == "respawn":
             tm.respawn_step(words or [])
         elif name == "workbench":
-            kind = tm.workbench_menu(words) or "workbench menu"
+            kind = map_screen.workbench_menu(words) or "workbench menu"
             tm.leave_workbench(kind)
         elif name == "dialog":
-            if not tm.dialog_step():
+            if not map_screen.dialog_step():
                 self.key("tab")         # an unknown message box: Tab = cancel / back, never Enter
                 time.sleep(1.0)
         elif name == "too_close":
@@ -321,7 +322,7 @@ class TmEnv:
             self.key("tab")             # Tab) CANCEL back to the map; the map is closed next
             time.sleep(1.2)
         elif name == "map":
-            tm.close_map()
+            map_screen.close_map()
         elif name == "pause":
             self.key("esc")
             time.sleep(1.2)

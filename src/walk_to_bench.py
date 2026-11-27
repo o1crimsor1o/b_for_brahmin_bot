@@ -41,6 +41,7 @@ import scrap_vision as sv
 import pause_control
 import game
 import screen_text
+import map_screen
 
 logger = game.logger
 inputs = game.inputs
@@ -311,7 +312,7 @@ def mouse_to_corner():
 
 def caps_prompt(f=None):
     """A Pay Caps / caps prompt is on screen: by image (testmain's checks), or a message box mentioning caps."""
-    if tm.caps_prompt_visible():
+    if map_screen.caps_prompt_visible():
         return True
     f = frame() if f is None else f
     box = sv.popup_box(f)
@@ -479,7 +480,7 @@ class Walker:
                         "then try again.")
             key("TAB", wait=1.0)
             if tm.map_visible():
-                tm.close_map()
+                map_screen.close_map()
             self.run_event()
             self.friend_checkpoint("after running an event")
         raise WalkFailed(f"UniMap's Quick FT panel never opened ({UNIMAP_TRIES} rounds)")
