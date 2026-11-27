@@ -4,7 +4,7 @@ from unittest import mock
 
 import event_stats as es
 import paths
-import ui
+import settings
 import unimap_install
 from tests.helpers import TempStateCase
 
@@ -28,29 +28,29 @@ class Atomic(TempStateCase):
 class Config(TempStateCase):
     def setUp(self):
         super().setUp()
-        patcher = mock.patch.object(ui, "CACHE_FILE", os.path.join(self.home, "config.json"))
+        patcher = mock.patch.object(settings, "CACHE_FILE", os.path.join(self.home, "config.json"))
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def test_corrupt_config_is_kept_not_wiped_by_the_next_save(self):
-        self.write(ui.CACHE_FILE, '{"friends": [1, 2], "game_path": "/g"')         # truncated
+        self.write(settings.CACHE_FILE, '{"friends": [1, 2], "game_path": "/g"')         # truncated
         with self.assertLogs("John76.panel", "WARNING"):
-            self.assertEqual(ui.load_config(), {})
-        ui.save_config_value("display_color", "Amber")
+            self.assertEqual(settings.load_config(), {})
+        settings.save_config_value("display_color", "Amber")
         saved = [f for f in os.listdir(self.home) if f.startswith("config.json.corrupt-")]
         self.assertEqual(len(saved), 1)
         self.assertIn('"game_path": "/g"', self.read(os.path.join(self.home, saved[0])))
-        self.assertEqual(ui.load_config(), {"display_color": "Amber"})
+        self.assertEqual(settings.load_config(), {"display_color": "Amber"})
 
     def test_save_keeps_other_keys(self):
-        ui.save_config_value("a", 1)
-        ui.save_config_value("b", 2)
-        self.assertEqual(json.loads(self.read(ui.CACHE_FILE)), {"a": 1, "b": 2})
+        settings.save_config_value("a", 1)
+        settings.save_config_value("b", 2)
+        self.assertEqual(json.loads(self.read(settings.CACHE_FILE)), {"a": 1, "b": 2})
 
     def test_cached_paths_read_through_load_config(self):
-        ui.save_config_value("game_path", "/g")
-        ui.save_config_value("ini_settings", {"height": 800, "width": 1280})
-        got = ui.get_cached_data()
+        settings.save_config_value("game_path", "/g")
+        settings.save_config_value("ini_settings", {"height": 800, "width": 1280})
+        got = settings.get_cached_data()
         self.assertEqual(got[0], "/g")
         self.assertEqual(got[3][:2], [800, 1280])
 
@@ -87,17 +87,17 @@ class UnimapIni(TempStateCase):
 class LegacyConfig(TempStateCase):
     def setUp(self):
         super().setUp()
-        patcher = mock.patch.object(ui, "CACHE_FILE", os.path.join(self.home, "config.json"))
+        patcher = mock.patch.object(settings, "CACHE_FILE", os.path.join(self.home, "config.json"))
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def test_dead_settings_are_dropped_once_and_the_rest_kept(self):
-        self.write(ui.CACHE_FILE, json.dumps({"background": {"enabled": False}, "highscores_topic": "x",
+        self.write(settings.CACHE_FILE, json.dumps({"background": {"enabled": False}, "highscores_topic": "x",
                                               "display_color": "Amber",
                                               "friends": [{"name": "+A", "star": True, "john_id": "123"}]}))
-        self.assertTrue(ui.drop_legacy_config())
-        self.assertEqual(ui.load_config(), {"display_color": "Amber", "friends": [{"name": "+A", "star": True}]})
-        self.assertFalse(ui.drop_legacy_config())
+        self.assertTrue(settings.drop_legacy_config())
+        self.assertEqual(settings.load_config(), {"display_color": "Amber", "friends": [{"name": "+A", "star": True}]})
+        self.assertFalse(settings.drop_legacy_config())
 
 
 class DoNotScrapList(TempStateCase):
