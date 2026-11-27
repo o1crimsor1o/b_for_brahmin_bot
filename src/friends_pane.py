@@ -554,7 +554,6 @@ class FriendPicturesDialog(tk.Toplevel):
         self.title("Friend pictures")
         self.transient(pane.winfo_toplevel())
         self.resizable(False, False)
-        T.dark_title_bar(self)
         self.on_saved = on_saved
         self.pending = {}      # slot -> [absolute paths]
         self.dirty = set()

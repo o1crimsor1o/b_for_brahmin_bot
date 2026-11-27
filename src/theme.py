@@ -15,7 +15,6 @@ bar, KEY) LABEL hints) under a blue-and-gold product band. Everything visual liv
 Colours and fonts are module-level so every pane shares one palette (P) and one type scale (FONT).
 """
 import math
-import sys
 import tkinter as tk
 from tkinter import font as tkfont, ttk
 
@@ -216,7 +215,6 @@ def init(root):
     root.option_add("*selectBackground", P["gold"])
     root.option_add("*selectForeground", P["ink"])
     _ttk_styles(root)
-    dark_title_bar(root)
     set_icon(root)
 
 
@@ -228,7 +226,6 @@ def restyle(root):
     root.option_add("*selectBackground", P["gold"])
     root.option_add("*selectForeground", P["ink"])
     _ttk_styles(root)
-    dark_title_bar(root)
     set_icon(root)
 
 
@@ -252,28 +249,6 @@ def _ttk_styles(root):
     root.option_add("*TCombobox*Listbox.foreground", P["cream"])
     root.option_add("*TCombobox*Listbox.selectBackground", P["gold"])
     root.option_add("*TCombobox*Listbox.selectForeground", P["ink"])
-
-
-def dark_title_bar(win):
-    """Windows 10/11: dark caption to match (Windows 11 also takes the exact colours). Silently does nothing else."""
-    if sys.platform != "win32":
-        return
-    try:
-        import ctypes
-        win.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
-
-        def attr(key, value):
-            v = ctypes.c_int(value)
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, key, ctypes.byref(v), ctypes.sizeof(v))
-
-        attr(20, 1)                                   # DWMWA_USE_IMMERSIVE_DARK_MODE
-        bgr = lambda h: int(h[5:7] + h[3:5] + h[1:3], 16)
-        attr(35, bgr(P["bg"]))                        # DWMWA_CAPTION_COLOR (Windows 11)
-        attr(36, bgr(P["cream"]))                     # DWMWA_TEXT_COLOR
-        attr(34, bgr(P["line"]))                      # DWMWA_BORDER_COLOR
-    except Exception:
-        pass
 
 
 # ---------------------------------------------------------------- the emblem (gear + bolt, drawn, no image files)
@@ -351,8 +326,6 @@ def _brand_file(name):
     """src/brand/<name>.<png|webp|jpg...> if you put one there (the folder next to ui.py, or the one you run the panel from)."""
     import os
     roots = [os.path.dirname(os.path.abspath(__file__)), os.path.abspath(".")]
-    if getattr(sys, "_MEIPASS", None):
-        roots.insert(0, sys._MEIPASS)
     for root in roots:
         for ext in BRAND_EXTS:
             path = os.path.join(root, BRAND_DIR, name + ext)
@@ -1025,57 +998,20 @@ LIVE_MIN_GAP = 0.033      # slower PCs: laid out at a pace it can keep up with, 
 LIVE_COST_SHARE = 0.6     # ... and never more than 60% of the time (a layout that takes 45 ms runs every 75 ms)
 
 
-class _PaintBatch:
-    """Windows only: switch a window's drawing off (WM_SETREDRAW) while its widgets are moved, then draw it ONCE.
-    Without it each of the ~60 widgets a resize step moves repaints itself and the parts it uncovered, one by one."""
-
-    def __init__(self, widget):
-        self.hwnd = None
-        if sys.platform != "win32":
-            return
-        try:
-            import ctypes
-            u = ctypes.WinDLL("user32")
-            u.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
-            u.RedrawWindow.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint]
-            self.u, self.hwnd = u, widget.winfo_id()
-        except Exception:
-            self.hwnd = None
-
-    def __enter__(self):
-        if self.hwnd:
-            try:
-                self.u.SendMessageW(self.hwnd, 0x000B, 0, 0)          # WM_SETREDRAW off
-            except Exception:
-                self.hwnd = None
-        return self
-
-    def __exit__(self, *exc):
-        if self.hwnd:
-            try:
-                self.u.SendMessageW(self.hwnd, 0x000B, 1, 0)          # WM_SETREDRAW on (always, even after an error)
-                # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME: everything drawn once, by Tk, as usual
-                self.u.RedrawWindow(self.hwnd, None, None, 0x0001 | 0x0004 | 0x0080 | 0x0400)
-            except Exception:
-                pass
-        return False
-
-
-def fit_shell(root, shell, clock=None, batch_paint=True, report=print):
+def fit_shell(root, shell, clock=None, report=print):
     """
     The whole panel lives in one frame (`shell`) laid over the window, and is sized by THIS function, not by Tk on
     every pixel: on Windows every Frame and Label is a window of its own (~400 here) and laying them all out for each
     of the dozens of size events a drag sends a second is what made resizing crawl. While the window is being
     resized the panel is laid out LIVE at a pace it can keep up with: as often as ~30 times a second, but spending at
     most half the time laying out (measured as it goes), so the window edge never waits on the panel. The last size
-    is always laid out. On Windows the panel's drawing is switched off while its widgets move and it is drawn once
-    after (batch_paint). After each resize the bot log gets one line: how many layouts, and how long they took.
+    is always laid out. After each resize the bot log gets one line: how many layouts, and how long they took.
     """
     import time as _t
     now = clock or _t.perf_counter
     root._john76_shell = shell
     shell.place(x=0, y=0, relwidth=1, relheight=1)
-    root._john76_shell_opts = {"batch": batch_paint, "report": report}
+    root._john76_shell_opts = {"report": report}
     if getattr(root, "_john76_shell_watch", False):
         return
     root._john76_shell_watch = True
@@ -1105,15 +1041,8 @@ def fit_shell(root, shell, clock=None, batch_paint=True, report=print):
             return
         w, h = st["size"]
         t0 = now()
-        batch = _PaintBatch(s) if root._john76_shell_opts["batch"] else None
-        try:
-            if batch:
-                batch.__enter__()
-            s.place_configure(relwidth=0, relheight=0, width=w, height=h)
-            root.update_idletasks()
-        finally:
-            if batch:
-                batch.__exit__(None, None, None)
+        s.place_configure(relwidth=0, relheight=0, width=w, height=h)
+        root.update_idletasks()
         t1 = now()
         took = t1 - t0
         st["times"].append(took)
@@ -1714,7 +1643,6 @@ def ask(parent, title, message, options=("OK",), default=0, cancel=None, tone="i
     win.transient(root)
     win.resizable(False, False)
     win.configure(bg=P["gold"] if tone != "error" else P["red"])
-    dark_title_bar(win)
     box = tk.Frame(win, bg=P["panel"], padx=26, pady=18)
     box.pack(padx=2, pady=2)
     tk.Label(box, text=title, font=FONT["dialog_title"], bg=P["panel"],

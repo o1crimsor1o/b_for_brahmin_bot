@@ -56,6 +56,8 @@ branch and tag, and open a PR `development` → `main` (merge with a merge commi
   alone so tests can stub them. Coordinates are relative to the **game window's** top-left, not the screen. All
   screenshot regions, OCR boxes and icon templates assume a 1280x800 borderless game; `resolution.py` resizes the
   live window between this Bot Resolution and the player's own resolution rather than scaling coordinates.
+  The fork is Linux-only: don't add `sys.platform` branches. Don't import win32 modules without `linux_compat`
+  before them.
   Branch on `sys.platform` where behaviour differs; don't import win32 modules without `linux_compat` before them.
 - **Input / capture**: `press.py` (`WindowsInputSimulator`) builds SendInput structs; every one goes out through
   `game_io.send_input`, and every screenshot through `game_io.screenshot`. Both wait while paused (F7), so new
@@ -72,5 +74,3 @@ branch and tag, and open a PR `development` → `main` (merge with a merge commi
   `event_loading_cards.json`, `event_priority.json`, `do_not_scrap*.json` are learned/user state written at runtime.
   `config.json`, `fo76bot.log`, `picture_cache/` and `runtime/` are created at runtime (`config.json` next to `ui.py`).
 - **Version**: `src/version.py` (`VERSION`, shown in the title bar), also in `START HERE.txt`. History in `CHANGELOG.md`.
-- `src/compile.py` is the Windows PyInstaller build script (keeps an explicit `CUSTOM_MODULE_FILES` list; add new
-  modules there if a Windows build is ever made).

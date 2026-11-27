@@ -1,22 +1,19 @@
 """
-Finds Fallout76.exe, Fallout76Prefs.ini and tesseract.exe on their own, so a first-time user only presses Start.
+Finds Fallout76.exe, Fallout76Prefs.ini and Tesseract on their own, so a first-time user only presses Start.
 
-    autodetect.fallout_exe()   -> path or None   (Steam libraries, Game Pass, Bethesda.net, common drives)
-    autodetect.prefs_ini(exe)  -> path or None   (Documents, also when OneDrive moved it)
-    autodetect.tesseract()     -> path or None   (the launcher's own copy first, then the usual installs)
+    autodetect.fallout_exe()   -> path or None   (every Steam library: native, Flatpak, Snap)
+    autodetect.prefs_ini(exe)  -> path or None   (Documents inside the game's Proton prefix)
+    autodetect.tesseract()     -> path or None   (JOHN76_TESSERACT, then the system's tesseract)
 
-Pure path logic + a few registry reads; every candidate list is built by functions that tests can call with fake
-roots (steam_library_paths / exe_candidates / ini_candidates / tesseract_candidates).
+Pure path logic; every candidate list is built by functions that can be called with fake roots
+(steam_library_paths / exe_candidates / ini_candidates / tesseract_candidates).
 """
 import os
 import re
 import shutil
-import string
-import sys
 
 GAME_EXES = ("Fallout76.exe", "Project76_GamePass.exe", "Project76.exe")
 STEAM_APP_ID = "1151340"     # Fallout 76 on Steam (Linux: run through Proton, its files in compatdata/1151340)
-IS_LINUX = sys.platform.startswith("linux")
 PREFS_NAMES = ("Fallout76Prefs.ini", "Project76Prefs.ini")
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
@@ -29,38 +26,10 @@ def _exists(p):
         return False
 
 
-# ---------------------------------------------------------------- registry (Windows only)
-def _reg(root_name, key, value):
-    try:
-        import winreg
-        root = getattr(winreg, root_name)
-        for view in (0, getattr(winreg, "KEY_WOW64_64KEY", 0), getattr(winreg, "KEY_WOW64_32KEY", 0)):
-            try:
-                with winreg.OpenKey(root, key, 0, winreg.KEY_READ | view) as k:
-                    return str(winreg.QueryValueEx(k, value)[0])
-            except OSError:
-                continue
-    except Exception:
-        pass
-    return None
-
-
 def steam_roots():
-    roots = []
-    for root, key, val in (("HKEY_CURRENT_USER", r"Software\Valve\Steam", "SteamPath"),
-                           ("HKEY_LOCAL_MACHINE", r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
-                           ("HKEY_LOCAL_MACHINE", r"SOFTWARE\Valve\Steam", "InstallPath")):
-        p = _reg(root, key, val)
-        if p:
-            roots.append(os.path.normpath(p))
-    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
-        if base:
-            roots.append(os.path.join(base, "Steam"))
-    if IS_LINUX:
-        roots += [r for r in linux_steam_roots() if os.path.isdir(r)]
     out = []
-    for r in roots:
-        if r.lower() not in [o.lower() for o in out]:
+    for r in linux_steam_roots():
+        if os.path.isdir(r) and r not in out:
             out.append(r)
     return out
 
@@ -115,32 +84,15 @@ def steam_library_paths(steam_root, vdf_text=None):
     return out
 
 
-def _drives():
-    if os.name != "nt":
-        return []
-    return [f"{d}:\\" for d in string.ascii_uppercase if os.path.exists(f"{d}:\\")]
-
-
-def exe_candidates(libraries=(), drives=()):
-    c = []
-    for lib in libraries:
-        c.append(os.path.join(lib, "steamapps", "common", "Fallout76", "Fallout76.exe"))
-    for d in drives:
-        c += [os.path.join(d, "SteamLibrary", "steamapps", "common", "Fallout76", "Fallout76.exe"),
-              os.path.join(d, "Steam", "steamapps", "common", "Fallout76", "Fallout76.exe"),
-              os.path.join(d, "Program Files (x86)", "Steam", "steamapps", "common", "Fallout76", "Fallout76.exe"),
-              os.path.join(d, "Games", "Steam", "steamapps", "common", "Fallout76", "Fallout76.exe"),
-              os.path.join(d, "XboxGames", "Fallout 76", "Content", "Project76_GamePass.exe"),
-              os.path.join(d, "Program Files", "Bethesda.net Launcher", "games", "Fallout76", "Fallout76.exe"),
-              os.path.join(d, "Program Files (x86)", "Bethesda.net Launcher", "games", "Fallout76", "Fallout76.exe")]
-    return c
+def exe_candidates(libraries=()):
+    return [os.path.join(lib, "steamapps", "common", "Fallout76", "Fallout76.exe") for lib in libraries]
 
 
 def fallout_exe():
     libs = []
     for root in steam_roots():
         libs += steam_library_paths(root)
-    for p in exe_candidates(libs, _drives()):
+    for p in exe_candidates(libs):
         if _exists(p):
             return p
     return None
@@ -148,25 +100,10 @@ def fallout_exe():
 
 # ---------------------------------------------------------------- Fallout76Prefs.ini
 def documents_dirs():
-    """Documents folders, the real one first (OneDrive often moves it)."""
+    """The game runs in Proton: its Documents folder is inside the Steam prefix of each library."""
     out = []
-    if os.name == "nt":
-        try:
-            import ctypes
-            from ctypes import wintypes
-            buf = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
-            if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0:   # CSIDL_PERSONAL
-                out.append(buf.value)
-        except Exception:
-            pass
-    home = os.path.expanduser("~")
-    if IS_LINUX:                       # the game runs in Proton: its Documents are inside the Steam prefix
-        for p in proton_documents(all_steam_libraries()):
-            if p not in out:
-                out.append(p)
-    for p in (os.path.join(home, "Documents"), os.path.join(home, "OneDrive", "Documents"),
-              os.path.join(os.environ.get("OneDrive", home), "Documents")):
-        if p.lower() not in [o.lower() for o in out]:
+    for p in proton_documents(all_steam_libraries()):
+        if p not in out:
             out.append(p)
     return out
 
@@ -186,23 +123,14 @@ def prefs_ini(exe=None):
 
 
 # ---------------------------------------------------------------- tesseract
-def tesseract_candidates(project=PROJECT, env=None):
+def tesseract_candidates(env=None):
+    """JOHN76_TESSERACT first (John76.sh sets it for its conda-forge copy), then the system's own."""
     env = os.environ if env is None else env
-    c = []
-    if env.get("JOHN76_TESSERACT"):
-        c.append(env["JOHN76_TESSERACT"])
-    c.append(os.path.join(project, "runtime", "tesseract", "tesseract.exe"))      # the launcher's own copy
-    for base in (env.get("ProgramFiles"), env.get("ProgramFiles(x86)"),
-                 os.path.join(env.get("LOCALAPPDATA", ""), "Programs") if env.get("LOCALAPPDATA") else None,
-                 env.get("LOCALAPPDATA")):
-        if base:
-            c.append(os.path.join(base, "Tesseract-OCR", "tesseract.exe"))
-    c.append(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
-    if IS_LINUX or os.name != "nt":      # after an explicit JOHN76_TESSERACT: the system's own tesseract
-        found = shutil.which("tesseract")
-        linux = ([found] if found else []) + ["/usr/bin/tesseract", "/usr/local/bin/tesseract"]
-        at = 2 if env.get("JOHN76_TESSERACT") else 1          # after the launcher's own copy too
-        c = c[:at] + [p for p in linux if p not in c[:at]] + c[at:]
+    c = [env["JOHN76_TESSERACT"]] if env.get("JOHN76_TESSERACT") else []
+    found = shutil.which("tesseract")
+    for p in ([found] if found else []) + ["/usr/bin/tesseract", "/usr/local/bin/tesseract"]:
+        if p not in c:
+            c.append(p)
     return c
 
 

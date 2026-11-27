@@ -3,7 +3,6 @@ import time
 import linux_compat  # noqa: F401  (Linux: stand-ins for win32gui / win32api / SendInput / pyautogui)
 import win32con
 import win32gui
-import pyautogui
 from PIL import Image
 from press import WindowsInputSimulator
 import game_io
@@ -11,7 +10,7 @@ import numpy as np
 import cv2 # Import OpenCV
 
 inputs = WindowsInputSimulator()
-path = r'C:\Program Files\Tesseract-OCR\tesseract.exe'  # Path to Tesseract executable
+path = 'tesseract'  # set by tesseract_path_init()
 
 def tesseract_path_init(input_path):
     global path
@@ -35,9 +34,7 @@ def switch_to_application(window_title):
 def screenshot():
     # Take a screenshot of the window
     if switch_to_application("Fallout76"):
-        # pyautogui is fine, but consider mss for higher performance if needed
-        screenshot_img = pyautogui.screenshot(region=(0, 0, 1280, 800))
-        return screenshot_img
+        return game_io.screenshot(region=(0, 0, 1280, 800))
     return None
 
 def readui(playing, vers):

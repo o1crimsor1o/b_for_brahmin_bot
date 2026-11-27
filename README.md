@@ -69,8 +69,7 @@ so a top panel or a second monitor doesn't shift anything. Fallout76Prefs.ini is
 The Control Panel uses Fallout 76's own menu language: black panels, cream text, the yellow selection bar, and
 `KEY) LABEL` hints. Its settings sit on tabs (Events, Friends, Scrap Bot, Configuration; Z / C switch them, like the
 game), with the Current Action box and Session Stats always in view. Message boxes are drawn like the game's
-(Up / Down, Enter, Tab to cancel). The look lives in `src/theme.py`; on Windows 10/11 it uses Bahnschrift and a
-dark title bar.
+(Up / Down, Enter, Tab to cancel). The look lives in `src/theme.py`.
 
 The window opens big enough for its tallest tab (Configuration, with the second-install section open), kept inside
 the monitor, and back where it was when you last closed or moved it (`window` in config.json). If that monitor is
@@ -171,8 +170,8 @@ each with its date, length and levels made, fading the older they are. The **Sho
 ### Earlier sessions from other opens, folders and versions
 
 Every finished session is also kept in a per-user John76 folder that every install and version shares
-(Windows `%APPDATA%\John76\sessions_archive.json`, Linux `~/.local/share/John76/`). At each start the Control Panel
-reads the `event_stats.json` of other John76 folders on the PC (Desktop, Downloads, Documents, OneDrive, a few levels
+(`~/.local/share/John76/sessions_archive.json`). At each start the Control Panel
+reads the `event_stats.json` of other John76 folders on the PC (Desktop, Downloads, Documents, a few levels
 deep; any version, any folder name) into it, so Session Stats' earlier sessions include runs from older versions
 unpacked elsewhere.
 
@@ -287,7 +286,7 @@ on your wheel is simply not said. The old blind "G, scroll N, click" keys are go
 ## When the game window won't come to the front
 
 An open game is never closed straight away. The bot tries 10 times to bring the Fallout 76 window to the front
-(working round Windows refusing the switch now and then). If it still can't, the **JOHN76 IS SELF DESTRUCTING**
+(working round the window manager refusing the switch now and then). If it still can't, the **JOHN76 IS SELF DESTRUCTING**
 warning pops up on top with a 30 second countdown:
 
 - **NOOOO!** (or Enter / Space / Esc) stops it; then click the game window and the bot carries on (it waits up to

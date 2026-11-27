@@ -72,12 +72,9 @@ def is_top_kind(kind):
 # Paths / logging
 # --------------------------------------------------------------------------
 def resource_path(relative_path):
-    """Works for dev and for PyInstaller. A file that isn't where the bot was started from (icons/ lives next to
-    src/ in some copies of the project and inside it in others) is looked for next to this file and one folder up."""
-    try:
-        base_path = sys._MEIPASS
-    except Exception:
-        base_path = os.path.abspath(".")
+    """Relative to where the bot was started; a file that isn't there (icons/ lives next to src/ in some copies of
+    the project and inside it in others) is looked for next to this file and one folder up."""
+    base_path = os.path.abspath(".")
     relative_path = relative_path.replace('/', os.sep).replace('\\\\', os.sep)
     first = os.path.join(base_path, relative_path)
     if os.path.exists(first):
@@ -124,7 +121,6 @@ def setup_logger():
 # --------------------------------------------------------------------------
 GAME_PROCS = ["Fallout76.exe", "Project76.exe", "Project76_GamePass.exe"]
 
-falloutpath = None
 class _Inputs(WindowsInputSimulator):
     """Same API; every key press marks the cached screenshot stale (the screen is about to change)."""
     LONG_HOLD = 0.6      # a hold this long (the walk's W / D legs) pauses and resumes mid-hold
@@ -735,11 +731,8 @@ def close_exe():
     if killed:
         time.sleep(5)
     while fo76running():
-        logger.info("Game still running, attempting taskkill.")
-        if sys.platform.startswith("linux"):
-            subprocess.call(["pkill", "-9", "-f", "Fallout76.exe"])
-        else:
-            subprocess.call(["taskkill", "/f", "/im", "Fallout76.exe"])
+        logger.info("Game still running, attempting pkill.")
+        subprocess.call(["pkill", "-9", "-f", "Fallout76.exe"])
         time.sleep(2)
     logger.info("Game process closed.")
 
@@ -747,8 +740,8 @@ def close_exe():
 STEAM_APP_ID = "1151340"
 
 
-def launch_game_linux():
-    """Linux: the game runs through Steam (Proton), so Steam starts it by its app id. True if a launch was asked."""
+def launch_game():
+    """The game runs through Steam (Proton), so Steam starts it by its app id. True if a launch was asked."""
     import shutil
     flatpak_steam = os.path.isdir(os.path.expanduser("~/.var/app/com.valvesoftware.Steam"))
     for cmd in (["steam", "-applaunch", STEAM_APP_ID],
@@ -764,15 +757,8 @@ def launch_game_linux():
 
 def open_exe():
     try:
-        if sys.platform.startswith("linux"):
-            if not launch_game_linux():
-                return False
-        elif not falloutpath or not os.path.exists(falloutpath):
-            logger.error(f"Fallout 76 executable path not valid: {falloutpath}")
+        if not launch_game():
             return False
-        else:
-            logger.info(f"Launching game: {falloutpath}")
-            subprocess.Popen(falloutpath)
 
         tries = 0
         while not fo76running() and tries < 6:
@@ -6406,7 +6392,6 @@ def main(tesseract_path, fallout_path, ini_path, height, width, loc_x, loc_y, fu
     star_confirmed = not starred_names()
     post_rabbit("unknown", finding=bool(starred_names()))
     last_star_check = 0.0
-    falloutpath = fallout_path
     tesseract_path_init(tesseract_path)
     sv.tesseract_cmd = tesseract_path
     tv.tesseract_cmd = tesseract_path
