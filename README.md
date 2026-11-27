@@ -465,7 +465,9 @@ full detail is still in `fo76bot.log`. (`src/live_status.py`)
 ## Project Structure
 
 -   `src/ui.py`: Main entry point and configuration UI. The most readable code because AI wrote most of it.
--   `src/testmain.py`: Core bot logic, its highly redundant and unoptimized.
+-   `src/testmain.py`: the event bot's state machine and the steps that need its state. Beside it: `src/game.py`
+    (game process / window, screenshots, icon search), `src/screen_text.py` (what the OCR words say),
+    `src/map_screen.py`, `src/social_menu.py`, `src/friend_rows.py`, `src/emotes.py`.
 -   `src/press.py`: input simulation; `src/game_io.py`: the single, pause-aware path for every screenshot and
     key / mouse event.
 -   `src/readtext.py`: OCR helpers.

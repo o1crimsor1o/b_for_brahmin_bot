@@ -19,8 +19,13 @@ All notable changes to John76 (Linux fork). Newest first.
 ### Removed
 - Dead code (about 420 lines) and four unused pictures.
 
+### Changed (code)
+- `testmain.py` (6,300 lines) is split: the stateless parts now live in `game.py`, `screen_text.py`, `map_screen.py`,
+  `social_menu.py`, `friend_rows.py` and `emotes.py` (moved verbatim; no behaviour change).
+
 ### Added
 - `tools/check.py` (all checks), `tools/release.py` (cut and tag releases) and a pre-commit hook.
+- Unit tests for the OCR-word classifiers (94 tests in all).
 
 ## 2.3 - 2026-11-27
 

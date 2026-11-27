@@ -58,10 +58,17 @@ The pre-commit hook runs `tools/check.py`; install it once per clone with `git c
   `multiprocessing` process running `testmain.main` (event bot), `scrapbot.scrap_main` (Scrap Bot) or
   `testmain.emote_scan_main`. Hotkeys via pynput: F5 stop, F4 swap event/scrap bot, F7 pause (`pause_control.py`).
   Panes (`*_pane.py`) are the UI tabs; the look is all in `theme.py`.
-- **Bot core**: `src/testmain.py` (~6.5k lines) is a loop-driven state machine: read screen → classify state (map
-  open, loading, in event, workbench, dialogs, caps prompt, …) → press keys. The README admits it is redundant and
-  treated as stochastic; change it surgically. Specialised vision lives in `*_vision.py`, `readtext.py` (OCR),
-  `event_context.py`/`event_data.py` (which event is loading), `screen_guard.py`, `walk_to_bench.py`, `score_boost.py`.
+- **Bot core**: `src/testmain.py` (~4.4k lines) is a loop-driven state machine: read screen → classify state (map
+  open, loading, in event, workbench, dialogs, caps prompt, …) → press keys. It owns all mutable bot state (module
+  globals rebound with `global`) and the steps that need it; change it surgically. Stateless parts live beside it:
+  `game.py` (game process/window, shared frame, icon search, `inputs`, logger), `screen_text.py` (pure OCR-word
+  classifiers, unit tested), `map_screen.py` (map, event list, Pay Caps, too-close guard), `social_menu.py` (social
+  tabs, team HUD, Public Teams, main menu), `friend_rows.py` (Friends list rows and name matching), `emotes.py`
+  (emote wheel plumbing). These never import `testmain`. A function may only move out of `testmain` if it uses no
+  `global`, reads no state `testmain` rebinds, and doesn't depend on its module (`settle_to_world` passes
+  `sys.modules[__name__]` to `screen_guard`, so it stays). Other modules reach state through `tm.<name>` (`import
+  testmain as tm`). Specialised vision lives in `*_vision.py`, `readtext.py` (OCR), `event_context.py`/
+  `event_data.py` (which event is loading), `screen_guard.py`, `walk_to_bench.py`, `score_boost.py`.
 - **Desktop layer**: `x11.py` is libX11/libXtst through ctypes (no Python X package). `desktop.py` wraps it in
   what the bot needs: find/activate/move-resize the game window, decorations, screen and work area, capture
   (`grab`), OpenCV template matching (`locate_all`), keys by PC set-1 scan code (X keycode = evdev + 8, extended
