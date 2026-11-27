@@ -18,7 +18,6 @@ import ctypes
 import ctypes.util
 import os
 import threading
-import time
 
 _lock = threading.RLock()
 _x = {"lib": None, "tst": None, "dpy": None, "tried": False, "error": 0, "err_cb": None}

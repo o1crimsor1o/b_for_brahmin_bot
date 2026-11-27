@@ -15,6 +15,7 @@ bar, KEY) LABEL hints) under a blue-and-gold product band. Everything visual liv
 Colours and fonts are module-level so every pane shares one palette (P) and one type scale (FONT).
 """
 import math
+import paths
 import tkinter as tk
 from tkinter import font as tkfont, ttk
 
@@ -323,14 +324,12 @@ def brand_file(name):
 
 
 def _brand_file(name):
-    """src/brand/<name>.<png|webp|jpg...> if you put one there (the folder next to ui.py, or the one you run the panel from)."""
+    """src/brand/<name>.<png|webp|jpg...> if you put one there."""
     import os
-    roots = [os.path.dirname(os.path.abspath(__file__)), os.path.abspath(".")]
-    for root in roots:
-        for ext in BRAND_EXTS:
-            path = os.path.join(root, BRAND_DIR, name + ext)
-            if os.path.isfile(path):
-                return path
+    for ext in BRAND_EXTS:
+        path = paths.assets(BRAND_DIR, name + ext)
+        if os.path.isfile(path):
+            return path
     return None
 
 
@@ -616,7 +615,7 @@ def brand_pil(name, height=None, width=None, pal=None):
 
 # ---------------------------------------------------------------- tab pictures: cut out once, coloured per palette
 # Cutting out an 84-frame GIF is seconds of work, so it is done once: the cut-out frames, already sized, are kept
-# in memory and saved in picture_cache/ (next to config.json), and every later start, tab and display colour just
+# in memory and saved in picture_cache/ (in the state folder, next to config.json), and every later start, tab and display colour just
 # colours them (a lookup table, milliseconds). The cache is redone by itself when the picture file changes.
 PICTURE_CACHE_DIR = "picture_cache"
 _PIPELINE = "cut3"       # bump when the cut-out changes, so old cached pictures are redone
@@ -627,7 +626,6 @@ _base_lock = __import__("threading").Lock()
 def _cache_path(name, height, width, path):
     """picture_cache/<name>-<tag>.npz; the tag is the picture file's content (not its date: a build unpacks its
     files fresh), the size and the cut-out version."""
-    import os
     import hashlib
     h = hashlib.sha1(f"{_PIPELINE}|{height}|{width}|".encode())
     try:
@@ -636,7 +634,7 @@ def _cache_path(name, height, width, path):
     except OSError:
         h.update(repr(_file_stamp(path)).encode())
     tag = h.hexdigest()
-    return os.path.join(os.path.abspath(PICTURE_CACHE_DIR), f"{name}-{tag[:16]}.npz")
+    return paths.state(PICTURE_CACHE_DIR, f"{name}-{tag[:16]}.npz")
 
 
 def _load_base(file):

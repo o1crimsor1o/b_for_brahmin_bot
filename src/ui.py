@@ -1,17 +1,15 @@
 import tkinter as tk
 from tkinter import filedialog
 
-import linux_compat  # noqa: F401  (Linux: stand-ins for win32gui / win32api / SendInput / pyautogui)
 import theme as T
 import live_status
 import multiprocessing
-import requests
 import json
 import time
 import webbrowser
 import threading
-import urllib.parse
 import os
+import paths
 import configparser
 
 # Try importing pynput, handle if missing
@@ -37,7 +35,7 @@ except Exception:
 
 from priority_pane import EventPriorityPane
 from operations_pane import OperationsPane
-from friends_pane import FriendsPane, DEFAULT_FRIENDS
+from friends_pane import FriendsPane
 from emote_pane import EmotesSection              # which emote when (learned off the player's own wheel)
 from stats_pane import StatsPane
 from rabbit_pane import RabbitStatus            # "Rabbit Status": the starred friend's state, in the command bar
@@ -50,8 +48,7 @@ import autodetect                                 # finds Fallout76.exe / Prefs.
 import unimap_install                             # UniMap: needed for "Walk to a scrap bench"
 import console_art                                # "Happy Event Running!" in the launcher's console
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-CACHE_FILE = os.path.join(SCRIPT_DIR, "config.json")
+CACHE_FILE = paths.state("config.json")
 
 # --- Global variables ---
 bot_process = None
@@ -286,7 +283,6 @@ def terminate_bot_process():
 
 
 def on_app_closing():
-    global root_tk_instance, auth_server
     print("Closing app...")
     save_window_place(root_tk_instance)
     stop_global_f5_listener()
@@ -295,7 +291,7 @@ def on_app_closing():
         root_tk_instance.destroy()
 
 def check_bot_status(gen=None):
-    global bot_process, status_label_main, root_tk_instance, bot_mode
+    global bot_mode
     if gen is not None and gen != _ui_gen: return   # an older build of the window
     if not root_tk_instance or not root_tk_instance.winfo_exists(): return
     if not status_label_main or not status_label_main.winfo_exists():
@@ -381,7 +377,6 @@ def focus_control_terminal():
 def _switch_bot_action():
     """F4: event bot <-> Scrap Bot. The running one is stopped and the other started (no questions asked).
     Nothing running: the event bot starts. An Auto Scrap run inside the event bot counts as the event bot."""
-    global status_label_main
     running = bool(bot_process and bot_process.is_alive())
     to_scrap = running and bot_mode != "scrap"
     target = start_scrap_bot_cb if to_scrap else start_event_bot_cb
@@ -397,7 +392,6 @@ def _switch_bot_action():
 
 
 def _kill_bot_on_f5_action():
-    global status_label_main, bot_process
     msg = ""
     if bot_process and bot_process.is_alive():
         terminate_bot_process()
@@ -411,7 +405,6 @@ def _kill_bot_on_f5_action():
 
 def _toggle_pause_action():
     """Pause / Resume (button and F7). Paused: the bot sends no key or mouse press and reads no screen until resumed."""
-    global status_label_main
     if not (bot_process and bot_process.is_alive()):
         pause_control.reset()
         msg = "Status: No bot running to pause."
@@ -472,22 +465,18 @@ def _toggle_resolution_action():
     root_tk_instance.after(60, finish)
 
 def on_global_f6_press():
-    global root_tk_instance
     if root_tk_instance:
         root_tk_instance.after_idle(_toggle_resolution_action)
 
 def on_global_f4_press():
-    global root_tk_instance
     if root_tk_instance:
         root_tk_instance.after_idle(_switch_bot_action)
 
 def on_global_f7_press():
-    global root_tk_instance
     if root_tk_instance:
         root_tk_instance.after_idle(_toggle_pause_action)
 
 def on_global_f5_press():
-    global root_tk_instance
     if root_tk_instance:
         root_tk_instance.after_idle(_kill_bot_on_f5_action)
 
@@ -987,14 +976,13 @@ def _parse_geometry(text):
 
 
 def _work_area_at(root, x, y):
-    """Work area (left, top, right, bottom: the monitor minus its taskbar) of the monitor that has the point
-    (x, y) on it, or None if no monitor does (it was unplugged since). Without Windows: the whole screen."""
+    """Work area (left, top, right, bottom: the screen minus panels) if the point (x, y) is on the screen, or None
+    (a monitor that was unplugged since). Without an X work area: Tk's idea of the screen."""
     try:
-        import win32api, win32con
-        mon = win32api.MonitorFromPoint((int(x), int(y)), getattr(win32con, "MONITOR_DEFAULTTONULL", 0))
-        if not mon:
+        import desktop
+        area = desktop.work_area_at(x, y)
+        if area is None:
             return None
-        area = tuple(int(v) for v in win32api.GetMonitorInfo(mon)["Work"])
         if len(area) == 4 and area[2] > area[0] and area[3] > area[1]:
             return area
     except Exception:
@@ -1159,14 +1147,13 @@ def event_stats_import():
 # --- UI Setup ---
 
 def clear_window():
-    global root_tk_instance
     if root_tk_instance:
         for widget in root_tk_instance.winfo_children():
             widget.destroy()
 
 
 def setup_main_app_window(root_window, start_tab=0):
-    global status_label_main, bot_process, root_tk_instance, player_resolution_var, start_event_bot_cb, \
+    global status_label_main, root_tk_instance, player_resolution_var, start_event_bot_cb, \
         start_scrap_bot_cb, live_settings_cb
     global scrap_pane_ref
     global _ui_gen
@@ -1283,7 +1270,7 @@ def setup_main_app_window(root_window, start_tab=0):
                     "Start again.\n\nIf it's somewhere unusual, pick it on the Configuration tab.")
                 return
 
-        if status_label_main: status_label_main.config(text=f"Status: Starting...")
+        if status_label_main: status_label_main.config(text="Status: Starting...")
         
         if bot_process and bot_process.is_alive():
             terminate_bot_process()
@@ -1354,7 +1341,7 @@ def setup_main_app_window(root_window, start_tab=0):
         # back to the event bot by itself if UniMap still isn't there.
         if not unimap_install.status(filepath1_var.get(), filepath3_var.get()).ok:
             threading.Thread(target=lambda: unimap_install.ensure(filepath1_var.get(), filepath3_var.get(),
-                             log=lambda m: logger.info(m)), daemon=True).start()
+                             log=print), daemon=True).start()
         fp2 = filepath2_var.get()
         if not fp2 or not os.path.exists(fp2):
             messagebox.showerror("File Not Found", f"Tesseract executable not found:\n{fp2}")
@@ -1382,7 +1369,7 @@ def setup_main_app_window(root_window, start_tab=0):
             return
         db_url = scrap_db_url()
         try:
-            os.remove(os.path.join(os.path.abspath("."), "scrap_status.json"))   # no stale result from a past run
+            os.remove(paths.state("scrap_status.json"))   # no stale result from a past run
         except OSError:
             pass
         try:
@@ -1414,7 +1401,7 @@ def setup_main_app_window(root_window, start_tab=0):
             return "Scan emote wheel is off while the bot is paused: Resume first."
         if bot_process and bot_process.is_alive():
             try:
-                with open(os.path.join(os.path.abspath("."), "emote_scan_request.json"), "w") as fh:
+                with open(paths.state("emote_scan_request.json"), "w") as fh:
                     json.dump({"asked": time.time()}, fh)
             except OSError as e:
                 return f"Couldn't ask the bot: {e}"
@@ -1696,7 +1683,7 @@ def setup_main_app_window(root_window, start_tab=0):
             ok, text = unimap_install.ensure(filepath1_var.get(), filepath3_var.get(), log=lambda m: None)
             root_window.after(0, refresh_unimap_status)
             if ok:
-                logger.info("UniMap: " + text)
+                print("UniMap: " + text)
     threading.Thread(target=auto_unimap, daemon=True).start()
 
     T.rule(group, pady=(10, 8))
@@ -1986,6 +1973,12 @@ if __name__ == "__main__":
         multiprocessing.set_start_method("spawn")
     except RuntimeError:
         pass
+    try:
+        copied = paths.migrate()
+        if copied:
+            print(f"Copied {copied} file(s) from older John76 locations into {paths.state_dir()}.")
+    except OSError as e:
+        print(f"Could not set up {paths.state_dir()}: {e}")
     root = tk.Tk()
     root.withdraw()            # shown once it is sized and back where it was last time (no jump on screen)
     T.init(root)

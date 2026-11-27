@@ -1,11 +1,14 @@
 """
 Friend pictures: crops of a friend's row on the Friends list, used like +Homelander's images.
 
-Stored as icons/friends/<name>_<slot>.png (extra variants: <name>_<slot>_2.png, _3 ...), where <name> is the friend's
-name in lowercase letters / digits only ("+Friend_Name" -> "friendname"). The UI writes them; the bot reads them.
+Stored as icons/friends/<name>_<slot>.png in the state folder (extra variants: <name>_<slot>_2.png, _3 ...), where
+<name> is the friend's name in lowercase letters / digits only ("+Friend_Name" -> "friendname"). The UI writes them;
+the bot reads them. +Homelander's built-in pictures ship in src/icons/.
 """
 import os
 import re
+
+import paths
 
 ICON_SUBDIR = "icons/friends"
 
@@ -29,28 +32,23 @@ def norm(name):
     return re.sub(r"[^a-z0-9]", "", str(name).lower())
 
 
-def base_dir():
-    """Same base the bot's resource_path() uses: the working directory."""
-    return os.path.abspath(".")
-
-
 def friend_dir():
-    return os.path.join(base_dir(), *ICON_SUBDIR.split("/"))
+    return paths.state(*ICON_SUBDIR.split("/"))
 
 
 def _pattern(name, slot):
     return re.compile(rf"{re.escape(norm(name))}_{slot}(_\d+)?\.png", re.IGNORECASE)
 
 
-def slot_files(name, slot, absolute=False):
-    """Pictures saved for this friend and slot, as 'icons/friends/x.png' (or absolute paths), first variant first."""
+def slot_files(name, slot):
+    """Absolute paths of the pictures saved for this friend and slot, first variant first."""
     d = friend_dir()
     if not norm(name) or not os.path.isdir(d):
         return []
     rx = _pattern(name, slot)
     files = sorted((f for f in os.listdir(d) if rx.fullmatch(f)),
                    key=lambda f: int(re.search(r"_(\d+)\.png$", f).group(1)) if re.search(r"_(\d+)\.png$", f) else 1)
-    return [os.path.join(d, f) if absolute else f"{ICON_SUBDIR}/{f}" for f in files]
+    return [os.path.join(d, f) for f in files]
 
 
 # +Homelander's own pictures (icons/homelander_*.png): the bot always uses them, the pictures window shows them.
@@ -66,13 +64,13 @@ def built_in_file(name, slot):
     rel = BUILT_IN.get(norm(name), {}).get(slot)
     if not rel:
         return None
-    path = os.path.join(base_dir(), *rel.split("/"))
+    path = paths.assets(*rel.split("/"))
     return path if os.path.isfile(path) else None
 
 
 def shown_files(name, slot):
     """What the pictures window shows for a slot: the saved pictures, else the built-in one. ([paths], built_in)"""
-    files = slot_files(name, slot, absolute=True)
+    files = slot_files(name, slot)
     if files:
         return files, False
     b = built_in_file(name, slot)
@@ -140,7 +138,7 @@ def save_slot(name, slot, sources):
     for src in sources:
         with Image.open(src) as im:
             images.append(im.convert("RGB"))
-    for old in slot_files(name, slot, absolute=True):
+    for old in slot_files(name, slot):
         os.remove(old)
     key = norm(name)
     for i, im in enumerate(images):

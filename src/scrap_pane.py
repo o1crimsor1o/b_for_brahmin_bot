@@ -15,6 +15,7 @@ scrap_status.json while the Scrap Bot runs.
 """
 import json
 import os
+import paths
 import time
 import tkinter as tk
 
@@ -60,7 +61,7 @@ def clean_weight_limit(value):
 
 def _read(name):
     try:
-        with open(os.path.join(os.path.abspath("."), name), "r", encoding="utf-8") as f:
+        with open(paths.state(name), "r", encoding="utf-8") as f:
             return json.load(f)
     except Exception:
         return {}

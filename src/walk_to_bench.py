@@ -23,8 +23,8 @@ Auto Scrap Bot: Walker(checkpoint=fn) calls fn(where) once the Whitespring Mall 
 (hallway, workroom, chemistry station, power armor station) and after an event the walk had to run. fn looks at
 the starred friend and raises (scrapbot.FriendBack) to stop the walk when he is back; otherwise the walk goes on.
 """
-import ctypes
 import os
+import paths
 import re
 import time
 from difflib import SequenceMatcher
@@ -618,9 +618,9 @@ class Walker:
                             "At the bench.")
                 return True
         try:
-            os.makedirs("debug", exist_ok=True)
+            os.makedirs(paths.state("debug"), exist_ok=True)
             from PIL import Image
-            Image.fromarray(frame()).save(os.path.join("debug", "walk_no_prompt.png"))
+            Image.fromarray(frame()).save(os.path.join(paths.state("debug"), "walk_no_prompt.png"))
         except Exception:
             pass
         raise WalkFailed("walked the route but no SCRAP ITEMS prompt appeared (see debug/walk_no_prompt.png)")

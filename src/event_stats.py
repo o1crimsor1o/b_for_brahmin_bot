@@ -9,6 +9,7 @@ of the session and the latest, so the panel can show the level and how many leve
 """
 import json
 import os
+import paths
 import time
 
 STATS_FILE = "event_stats.json"
@@ -18,7 +19,7 @@ HISTORY_MAX = 20
 
 
 def stats_path():
-    return os.path.join(os.path.abspath("."), STATS_FILE)
+    return paths.state(STATS_FILE)
 
 
 def _empty():
@@ -154,7 +155,7 @@ def record(kind, what, label="", detail=""):
 # event_stats.json lives in the John76 folder, so a new folder (an older zip unpacked somewhere else, a fresh
 # download) started with no history. Every finished session is now also kept in a per-user folder that every
 # install and version shares:
-#     ~/.local/share/John76/sessions_archive.json  (or $XDG_DATA_HOME/John76/)
+#     ~/.local/share/John76/sessions_archive.json  (paths.state_dir())
 # and the event_stats.json of other John76 folders on the PC (any version, any folder name) are read into it.
 ARCHIVE_FILE = "sessions_archive.json"
 ARCHIVE_MAX = 500
@@ -165,13 +166,7 @@ SKIP_DIRS = {"node_modules", "runtime", "tesseract", "__pycache__", "icons", "de
 
 def data_dir():
     """The per-user John76 folder (made if missing)."""
-    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    d = os.path.join(base, "John76")
-    try:
-        os.makedirs(d, exist_ok=True)
-    except OSError:
-        pass
-    return d
+    return paths.state_dir()
 
 
 def _archive_path():
@@ -297,7 +292,7 @@ def import_installs(folders=None, here=None):
     changed since the last import is skipped. Returns how many sessions came in. Never raises.
     """
     try:
-        here = os.path.abspath(here or ".")
+        here = os.path.abspath(here or paths.state_dir())
         folders = list(folders) if folders is not None else find_installs()
         if here not in folders:
             folders.insert(0, here)

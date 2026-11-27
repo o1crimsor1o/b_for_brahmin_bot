@@ -49,6 +49,7 @@ scrap run simply carries on. auto_run never exits the process; it returns what h
 """
 import json
 import os
+import paths
 import re
 import sys
 import time
@@ -208,7 +209,7 @@ class Status:
         self.data.update(kw)
         self.data["updated"] = time.time()
         try:
-            with open(os.path.join(os.path.abspath("."), STATUS_FILE), "w", encoding="utf-8") as f:
+            with open(paths.state(STATUS_FILE), "w", encoding="utf-8") as f:
                 json.dump(self.data, f, indent=1)
         except Exception:
             pass
@@ -216,7 +217,7 @@ class Status:
 
 def read_status():
     try:
-        with open(os.path.join(os.path.abspath("."), STATUS_FILE), "r", encoding="utf-8") as f:
+        with open(paths.state(STATUS_FILE), "r", encoding="utf-8") as f:
             return json.load(f)
     except Exception:
         return {}
@@ -562,7 +563,7 @@ class ScrapBot:
         target = self.tab_sort.get(tab)
         if target is None:   # decided once per tab: after a table reopen the weight is lower, don't flip mid-tab
             target = self.tab_sort[tab] = self.choose_sort()
-        sorted_ok = self.ensure_sort(target)
+        self.ensure_sort(target)
         self.status.set(sort=(self.sort_used or "unchanged").upper())
         # Arrived by Z / C and the sort needed no Q: the selection is already on the first row. Anything else (the tab
         # was already selected, or Q moved the highlight): a tab switch puts it back there.
@@ -861,8 +862,8 @@ class ScrapBot:
         saved.add(name)
         try:
             from PIL import Image
-            os.makedirs("debug", exist_ok=True)
-            Image.fromarray(f).save(os.path.join("debug", f"{name}.png"))
+            os.makedirs(paths.state("debug"), exist_ok=True)
+            Image.fromarray(f).save(os.path.join(paths.state("debug"), f"{name}.png"))
             logger.info(f"Saved debug/{name}.png.")
         except Exception:
             pass

@@ -11,6 +11,7 @@ The learned wheel is emote_wheel.json + emote_wheel/<id>.png, written by the bot
 program's working folder). Until it exists the section says so and offers Scan.
 """
 import os
+import paths
 import time
 import tkinter as tk
 
@@ -26,7 +27,7 @@ _photos = {}
 
 
 def wheel_base():
-    return os.path.abspath(".")
+    return paths.state_dir()
 
 
 def load_map():

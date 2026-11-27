@@ -1,5 +1,9 @@
 runtime/
 __pycache__/
+# left behind by versions before 2.3 (state now lives in ~/.local/share/John76/)
 config.json
 fo76bot.log*
 picture_cache/
+debug/
+friend_icons/
+/*.json

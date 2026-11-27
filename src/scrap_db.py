@@ -20,7 +20,7 @@ around the name don't matter: "Aristocrat's Holy Fire * * *" still matches "Holy
 Legendary stars on their own never protect an item (by request): only names on the list do.
 """
 import json
-import os
+import paths
 import re
 import time
 from difflib import SequenceMatcher
@@ -161,7 +161,7 @@ def fetch_url(url):
 
 
 def _path(name):
-    return os.path.join(os.path.abspath("."), name)
+    return paths.state(name)
 
 
 def _read_json(name, default):

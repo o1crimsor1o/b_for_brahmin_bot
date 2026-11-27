@@ -1,15 +1,14 @@
 import pytesseract
 import time
-import linux_compat  # noqa: F401  (Linux: stand-ins for win32gui / win32api / SendInput / pyautogui)
-import win32con
-import win32gui
+import paths
+import desktop
 from PIL import Image
-from press import WindowsInputSimulator
+from press import InputSimulator
 import game_io
 import numpy as np
 import cv2 # Import OpenCV
 
-inputs = WindowsInputSimulator()
+inputs = InputSimulator()
 path = 'tesseract'  # set by tesseract_path_init()
 
 def tesseract_path_init(input_path):
@@ -18,14 +17,11 @@ def tesseract_path_init(input_path):
 
 def switch_to_application(window_title):
     try:
-        hwnd = win32gui.FindWindow(None, window_title)
+        hwnd = desktop.find_window([window_title])
         if hwnd == 0:
             print(f"Window '{window_title}' not found")
             return False
-        
-        # Use SW_SHOW instead of SW_RESTORE for a more reliable activation
-        win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
-        win32gui.SetForegroundWindow(hwnd)
+        desktop.activate(hwnd)
         return True
     except Exception as e:
         print(f"Error occurred while switching to window: {e}")
@@ -38,7 +34,6 @@ def screenshot():
     return None
 
 def readui(playing, vers):
-    global path
     print("Reading text")
     pytesseract.pytesseract.tesseract_cmd = path
 
@@ -115,7 +110,6 @@ def read_region_text(left, top, width, height, as_list=False, accept=None, psm=7
     Selected rows are dark text on a yellow highlight, so this tries both polarities
     and returns both readings joined, lowercased.
     """
-    global path
     pytesseract.pytesseract.tesseract_cmd = path
 
     shot = screenshot()
@@ -131,8 +125,8 @@ def read_region_text(left, top, width, height, as_list=False, accept=None, psm=7
     if save_as:  # debug: keep the crop that was OCR'd (overwritten each time) to check the geometry by eye
         try:
             import os
-            os.makedirs("debug", exist_ok=True)
-            Image.fromarray(crop).save(os.path.join("debug", f"{save_as}.png"))
+            os.makedirs(paths.state("debug"), exist_ok=True)
+            Image.fromarray(crop).save(os.path.join(paths.state("debug"), f"{save_as}.png"))
         except Exception:
             pass
 
@@ -159,7 +153,6 @@ def read_words_fast(shot=None):
     B 0-100 and B 100-203; this is B 0-203). Replaces readui(False, 1) + readui(False, 0), which took two
     screenshots and ran Tesseract twice. Does not re-focus the window (the bot's step() already did).
     """
-    global path
     pytesseract.pytesseract.tesseract_cmd = path
     if shot is None:  # a frame captured earlier can be passed in (OCR it while the screen moves on)
         shot = game_io.screenshot(region=(0, 0, 1280, 800))
@@ -181,7 +174,6 @@ def read_words_fast(shot=None):
 
 def read_block_text(left, top, width, height):
     """OCR a multi-line block (psm 6) of the game window, both polarities, lowercased and joined."""
-    global path
     pytesseract.pytesseract.tesseract_cmd = path
     shot = game_io.screenshot(region=(int(left), int(top), int(width), int(height)))
     gray = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2GRAY)
@@ -204,7 +196,6 @@ WORLD_ACTIVITY_REGION = (30, 585, 215, 118)   # left, top, width, height in the 
 
 def read_world_activity(shot=None):
     """OCR the World Activity panel at 3x. Returns lowercased text, e.g. 'public event 1s ago\nbounty hunting: head hunt'."""
-    global path
     pytesseract.pytesseract.tesseract_cmd = path
     left, top, width, height = WORLD_ACTIVITY_REGION
     if shot is None:
@@ -232,7 +223,6 @@ def read_text_lines(left, top, width, height, scale=3):
     (light text on dark rows, and the dark text of a selected yellow row). One screenshot, two OCR passes.
     Used to read the whole open event list at once and tell which row each line belongs to.
     """
-    global path
     pytesseract.pytesseract.tesseract_cmd = path
     shot = game_io.screenshot(region=(int(left), int(top), int(width), int(height)))
     gray = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2GRAY)

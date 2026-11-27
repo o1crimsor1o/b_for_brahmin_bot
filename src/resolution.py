@@ -7,21 +7,14 @@ Bot Resolution    = borderless 1280x800 at the top-left corner (0, 0): what the 
 Player Resolution = borderless window of the size the player picks in the UI, centred on the primary monitor
                     (at the monitor's full size it covers the whole screen like full screen).
 
-The window is resized live with SetWindowPos. The game must be in windowed or borderless mode for this to work;
-an exclusive full screen game ignores it (toggle() reports that instead of failing silently).
+The window is resized live through the window manager. The game must be in windowed or borderless mode for this to
+work; an exclusive full screen game ignores it (toggle() reports that instead of failing silently).
 """
 import configparser
-import ctypes
 import os
 import time
 
-import linux_compat  # noqa: F401  (Linux: stand-ins for win32gui / win32api / SendInput / pyautogui)
-try:
-    import win32api
-    import win32con
-    import win32gui
-except ImportError:          # lets the UI open (and the module import) on a machine without pywin32
-    win32api = win32con = win32gui = None
+import desktop
 
 
 BOT_RESOLUTION = (1280, 800)
@@ -35,11 +28,6 @@ COMMON_RESOLUTIONS = [
     (1280, 720), (1280, 800), (1366, 768), (1440, 900), (1600, 900), (1680, 1050),
     (1920, 1080), (1920, 1200), (2560, 1080), (2560, 1440), (2560, 1600), (3440, 1440), (3840, 2160),
 ]
-
-_STYLE_BORDERS = 0
-if win32con:
-    _STYLE_BORDERS = (win32con.WS_CAPTION | win32con.WS_THICKFRAME | win32con.WS_MINIMIZEBOX
-                      | win32con.WS_MAXIMIZEBOX | win32con.WS_SYSMENU)
 
 
 # ---------------------------------------------------------------- helpers
@@ -57,17 +45,17 @@ def parse_res(text):
 
 
 def monitor_size():
-    """Size of the primary monitor in physical pixels."""
-    if not win32api:
+    """Size of the screen in pixels (1920x1080 when there is no X display)."""
+    try:
+        return desktop.screen_size()
+    except Exception:
         return 1920, 1080
-    return win32api.GetSystemMetrics(0), win32api.GetSystemMetrics(1)
 
 
 def _work_area():
-    """Primary monitor area minus the taskbar: (left, top, right, bottom)."""
+    """The screen minus panels: (left, top, right, bottom)."""
     try:
-        mon = win32api.MonitorFromPoint((0, 0), win32con.MONITOR_DEFAULTTOPRIMARY)
-        return win32api.GetMonitorInfo(mon)["Work"]
+        return desktop.work_area()
     except Exception:
         w, h = monitor_size()
         return 0, 0, w, h
@@ -94,96 +82,42 @@ def option_for(res):
 
 # ---------------------------------------------------------------- window
 def find_game_window():
-    if not win32gui:
+    try:
+        return desktop.find_window(GAME_WINDOW_TITLES)
+    except Exception:
         return 0
-    for title in GAME_WINDOW_TITLES:
-        hwnd = win32gui.FindWindow(None, title)
-        if hwnd:
-            return hwnd
-    return 0
 
 
 def game_window_rect():
     """(x, y, w, h) of the game window, or None if the game isn't open."""
     hwnd = find_game_window()
-    if not hwnd:
-        return None
-    l, t, r, b = win32gui.GetWindowRect(hwnd)
-    return l, t, r - l, b - t
+    return desktop.geometry(hwnd) if hwnd else None
 
 
-WM_SIZE, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE = 0x0005, 0x0231, 0x0232
-SIZE_RESTORED = 0
-SMTO_ABORTIFHUNG = 0x0002
-MESSAGE_TIMEOUT_MS = 1500
-RESIZE_SETTLE = 0.35        # after the last message: the game redoes its swap chain and HUD layout
-
-
-def _send(hwnd, msg, wparam=0, lparam=0):
-    """SendMessageTimeout: the game handles it now, or we give up after MESSAGE_TIMEOUT_MS (never hangs on it)."""
-    try:
-        res = ctypes.c_size_t(0)
-        ctypes.windll.user32.SendMessageTimeoutW(int(hwnd), int(msg), ctypes.c_size_t(wparam), ctypes.c_ssize_t(lparam),
-                                                 SMTO_ABORTIFHUNG, MESSAGE_TIMEOUT_MS, ctypes.byref(res))
-    except Exception:
-        pass
-
-
-def _client_size(hwnd):
-    try:
-        l, t, r, b = win32gui.GetClientRect(hwnd)
-        return r - l, b - t
-    except Exception:
-        return None
+RESIZE_SETTLE = 0.35        # after the move / resize: the game redoes its swap chain and HUD layout
 
 
 def _place(hwnd, x, y, w, h, focus=False):
     """
     Make the window borderless and put it at x, y with size w x h. Returns True if it ended up there.
 
-    Done the way a hand-resize reaches the game, so its HUD is laid out for the new size: the borders come off on
-    their own first (frame change, no size change), then WM_ENTERSIZEMOVE, the move / resize, a WM_SIZE with the
-    final inside size, and WM_EXITSIZEMOVE. A bare SetWindowPos (the old way) let the game see an in-between size
-    mid-change and keep its HUD laid out for it: after Player Resolution and back, the HUD sat shrunk in part of the
-    window.
+    The borders come off on their own first (no size change in the same step), so the game never lays its HUD out
+    for an in-between size; then the move / resize, waiting for the window to take it (at most SETTLE_MAX).
     """
-    # pywin32's win32gui has IsIconic but no IsZoomed: ask user32 directly
-    if win32gui.IsIconic(hwnd) or ctypes.windll.user32.IsZoomed(hwnd):
-        win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+    if desktop.is_minimized(hwnd) or desktop.is_maximized(hwnd):
+        desktop.activate(hwnd)
         time.sleep(0.15)
-    base = win32con.SWP_NOZORDER | win32con.SWP_NOOWNERZORDER
-    style = win32gui.GetWindowLong(hwnd, win32con.GWL_STYLE)
-    if style & _STYLE_BORDERS:          # 1. borders off on their own (no size change in the same step)
-        win32gui.SetWindowLong(hwnd, win32con.GWL_STYLE, style & ~_STYLE_BORDERS)
-        win32gui.SetWindowPos(hwnd, 0, 0, 0, 0, 0, base | win32con.SWP_FRAMECHANGED | win32con.SWP_NOMOVE
-                              | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE)
+    if desktop.is_decorated(hwnd):
+        desktop.set_decorated(hwnd, False)
         time.sleep(0.1)
-    _send(hwnd, WM_ENTERSIZEMOVE)       # 2. "a resize starts", like grabbing the window's edge
-    flags = base | win32con.SWP_SHOWWINDOW
-    flags |= getattr(win32con, "SWP_ASYNCWINDOWPOS", 0x4000)     # don't wait for the game to finish redrawing
-    if not focus:
-        flags |= win32con.SWP_NOACTIVATE
-    try:
-        win32gui.SetWindowPos(hwnd, 0, x, y, w, h, flags)
-        # the game takes the new size a moment later: look until it has (usually the first look), at most 3 s
-        end = time.time() + SETTLE_MAX
-        while True:
-            l, t, r, b = win32gui.GetWindowRect(hwnd)
-            if (l, t, r - l, b - t) == (x, y, w, h) or time.time() >= end:
-                break
-            time.sleep(0.03)
-        cs = _client_size(hwnd) or (w, h)  # 3. the final inside size, once more, before the resize "ends"
-        _send(hwnd, WM_SIZE, SIZE_RESTORED, (cs[1] & 0xFFFF) << 16 | (cs[0] & 0xFFFF))
-    finally:
-        _send(hwnd, WM_EXITSIZEMOVE)    # 4. "the resize is over": the game lays its HUD out for this size
+    desktop.move_resize(hwnd, x, y, w, h)
+    end = time.time() + SETTLE_MAX
+    while desktop.geometry(hwnd) != (x, y, w, h) and time.time() < end:
+        time.sleep(0.03)
     time.sleep(RESIZE_SETTLE)
     if focus:
-        try:
-            win32gui.SetForegroundWindow(hwnd)
-        except Exception:
-            pass        # Windows sometimes refuses focus changes from a background app; the resize still happened
-    l, t, r, b = win32gui.GetWindowRect(hwnd)
-    return (l, t, r - l, b - t) == (x, y, w, h)
+        desktop.activate(hwnd)
+    return desktop.geometry(hwnd) == (x, y, w, h)
 
 
 def current_mode():
@@ -200,8 +134,6 @@ _FULLSCREEN_HINT = ("The game didn't resize. It is probably in exclusive full sc
 
 def switch_to_bot():
     """Returns (ok, message)."""
-    if not win32gui:
-        return False, "pywin32 isn't installed, so the game window can't be resized."
     hwnd = find_game_window()
     if not hwnd:
         return False, "Fallout 76 isn't open."
@@ -217,8 +149,6 @@ def switch_to_bot():
 
 def switch_to_player(res):
     """res: (w, h) or dropdown text. Returns (ok, message)."""
-    if not win32gui:
-        return False, "pywin32 isn't installed, so the game window can't be resized."
     if not isinstance(res, tuple):
         res = parse_res(res)
     if not res:

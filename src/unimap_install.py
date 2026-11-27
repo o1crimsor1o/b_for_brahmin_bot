@@ -25,10 +25,8 @@ The download itself needs a Nexus login (free accounts download in the browser),
 """
 import glob
 import os
-import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import zipfile
 
@@ -98,7 +96,8 @@ def update_ini(ini, names=BA2S):
     """
     raw = b""
     try:
-        raw = open(ini, "rb").read()
+        with open(ini, "rb") as f:
+            raw = f.read()
     except OSError:
         pass
     bom = raw.startswith(b"\xef\xbb\xbf")
@@ -217,8 +216,8 @@ def _looks_like_unimap(name):
 
 
 def _tar():
-    """bsdtar reads zip, 7z and rar; GNU tar only tar archives (zip is read with zipfile first)."""
-    return shutil.which("tar") or shutil.which("bsdtar")
+    """bsdtar reads zip, 7z and rar; GNU tar only tar archives (zip is read with zipfile first), so bsdtar first."""
+    return shutil.which("bsdtar") or shutil.which("tar")
 
 
 def list_archive(path):

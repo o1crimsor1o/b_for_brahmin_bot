@@ -11,6 +11,7 @@ Loop:
 No mouse clicking anywhere. No server hopping.
 """
 import os
+import paths
 import sys
 import time
 import logging
@@ -18,20 +19,16 @@ import logging.handlers
 import subprocess
 import re
 import difflib
-import ctypes
 import threading
 
 import psutil
-import linux_compat  # noqa: F401  (Linux: stand-ins for win32gui / win32api / SendInput / pyautogui)
-import pyautogui
-import win32con
-import win32gui
+import desktop
 
-from press import WindowsInputSimulator
+from press import InputSimulator
 import pause_control        # F7 / Pause button: the bot sends and reads nothing while paused
 import game_io               # screenshots and key / mouse events, paused-aware
 from difflib import SequenceMatcher
-from readtext import (readui, read_region_text, read_words_fast, read_block_text, read_world_activity,
+from readtext import (read_region_text, read_words_fast, read_block_text, read_world_activity,
                       read_text_lines, tesseract_path_init)
 import friend_images
 import friend_icons          # the small square icon on each friend's row, shown next to the name in the Control Panel
@@ -72,22 +69,13 @@ def is_top_kind(kind):
 # Paths / logging
 # --------------------------------------------------------------------------
 def resource_path(relative_path):
-    """Relative to where the bot was started; a file that isn't there (icons/ lives next to src/ in some copies of
-    the project and inside it in others) is looked for next to this file and one folder up."""
-    base_path = os.path.abspath(".")
-    relative_path = relative_path.replace('/', os.sep).replace('\\\\', os.sep)
-    first = os.path.join(base_path, relative_path)
-    if os.path.exists(first):
-        return first
-    here = os.path.dirname(os.path.abspath(__file__))
-    for root in (here, os.path.dirname(here)):
-        alt = os.path.join(root, relative_path)
-        if os.path.exists(alt):
-            return alt
-    return first
+    """A shipped file (icons/...) by its path inside src/; an absolute path is returned as it is."""
+    if os.path.isabs(relative_path):
+        return relative_path
+    return paths.assets(*relative_path.replace("\\", "/").split("/"))
 
 
-LOG_FILENAME = 'fo76bot.log'
+LOG_FILENAME = paths.state("fo76bot.log")
 logger = logging.getLogger('Fo76Bot')
 
 
@@ -121,7 +109,7 @@ def setup_logger():
 # --------------------------------------------------------------------------
 GAME_PROCS = ["Fallout76.exe", "Project76.exe", "Project76_GamePass.exe"]
 
-class _Inputs(WindowsInputSimulator):
+class _Inputs(InputSimulator):
     """Same API; every key press marks the cached screenshot stale (the screen is about to change)."""
     LONG_HOLD = 0.6      # a hold this long (the walk's W / D legs) pauses and resumes mid-hold
 
@@ -137,24 +125,12 @@ class _Inputs(WindowsInputSimulator):
         super().arrow(key, hold)
         invalidate_frame()
 
-    def _mouse(self, flags, data=0):
-        """One mouse SendInput (wheel / button). press.py's click_mouse hands Windows a Python list of two
-        structs as if it were an array, which is not guaranteed to be contiguous: buttons go one at a time here."""
-        extra = ctypes.c_ulong(0)
-        ii = self.INPUT_I()
-        ii.mi = self.MOUSEINPUT(0, 0, data, flags, 0, ctypes.pointer(extra))
-        x = self.INPUT(type=win32con.INPUT_MOUSE, ii=ii)
-        game_io.send_input(x)
-
     def scroll(self, clicks=-1):
-        """Mouse wheel, in clicks (negative = down). One click = 120 units, just enough to trigger a wheel."""
-        self._mouse(0x0800, (int(clicks) * 120) & 0xFFFFFFFF)  # MOUSEEVENTF_WHEEL
+        super().scroll(clicks)
         invalidate_frame()
 
     def left_click(self, hold=0.06):
-        self._mouse(win32con.MOUSEEVENTF_LEFTDOWN)
-        time.sleep(hold)
-        self._mouse(win32con.MOUSEEVENTF_LEFTUP)
+        super().left_click(hold)
         invalidate_frame()
 
 
@@ -788,62 +764,35 @@ SELF_DESTRUCT_WAIT = 120         # after NOOOO!: how long to wait for the player
 
 
 def find_game_window():
-    """The game's window handle, or 0."""
-    for title in GAME_WINDOW_TITLES:
-        try:
-            hwnd = win32gui.FindWindow(None, title)
-        except Exception:
-            hwnd = 0
-        if hwnd:
-            return hwnd
-    return 0
+    """The game's X window, or 0."""
+    try:
+        return desktop.find_window(GAME_WINDOW_TITLES)
+    except Exception:
+        return 0
 
 
 def game_is_foreground():
     hwnd = find_game_window()
     try:
-        return bool(hwnd) and win32gui.GetForegroundWindow() == hwnd and not win32gui.IsIconic(hwnd)
+        return bool(hwnd) and desktop.active_window() == hwnd and not desktop.is_minimized(hwnd)
     except Exception:
         return False
 
 
+FOCUS_ASKS = 3        # window-manager activation requests per focus_window()
+
+
 def focus_window(hwnd):
-    """
-    One go at putting the window in front. Windows refuses SetForegroundWindow to a background process now and
-    then (it raises instead): borrowing the foreground window's input thread, and a tap of Alt, get round that.
-    True if the window is in front afterwards.
-    """
-    try:
-        if win32gui.IsIconic(hwnd):
-            win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
-            time.sleep(0.2)
-    except Exception:
-        pass
-    user32 = getattr(getattr(ctypes, "windll", None), "user32", None)
-    for how in ("plain", "attach", "alt"):
+    """One go at putting the window in front: ask the window manager to activate it, a few times (a minimized
+    window first has to map again). True if the window is in front afterwards."""
+    for _ in range(FOCUS_ASKS):
         try:
-            if how == "plain":
-                win32gui.SetForegroundWindow(hwnd)
-            elif user32 is not None and how == "attach":
-                fg = user32.GetForegroundWindow()
-                fg_thread = user32.GetWindowThreadProcessId(fg, None)
-                me = ctypes.windll.kernel32.GetCurrentThreadId()
-                attached = fg_thread and fg_thread != me and user32.AttachThreadInput(me, fg_thread, True)
-                try:
-                    user32.BringWindowToTop(hwnd)
-                    user32.SetForegroundWindow(hwnd)
-                finally:
-                    if attached:
-                        user32.AttachThreadInput(me, fg_thread, False)
-            elif user32 is not None and how == "alt":
-                user32.keybd_event(0x12, 0, 0, 0)          # Alt down / up: Windows then allows the switch
-                user32.keybd_event(0x12, 0, 0x0002, 0)
-                user32.SetForegroundWindow(hwnd)
+            desktop.activate(hwnd)
         except Exception:
             pass
         time.sleep(0.1)
         try:
-            if win32gui.GetForegroundWindow() == hwnd:
+            if desktop.active_window() == hwnd:
                 return True
         except Exception:
             pass
@@ -878,7 +827,7 @@ def switch_to_application(open_if_not_found=True, tries=FOCUS_TRIES):
             return False
 
     try:
-        if win32gui.GetForegroundWindow() == hwnd and not win32gui.IsIconic(hwnd):
+        if desktop.active_window() == hwnd and not desktop.is_minimized(hwnd):
             return True   # already focused: skip the 0.1s focus dance every step
     except Exception:
         pass
@@ -962,17 +911,13 @@ def find_icon_positions(icon_image, confidence=0.9, grayscale=False):
         hay = grab_frame()
         ox, oy = GAME_REGION[0], GAME_REGION[1]
         out = []
-        for loc in pyautogui.locateAll(_needle(path), hay, confidence=confidence, grayscale=grayscale):
-            cx, cy = pyautogui.center(loc)
+        for loc in desktop.locate_all(_needle(path), hay, confidence=confidence, grayscale=grayscale):
+            cx, cy = desktop.center(loc)
             out.append((cx + ox, cy + oy))
+        if not out and LOG_ICON_MISSES:
+            logger.debug(f"{icon_image}: not on screen (confidence {confidence})")
         return out
-    except pyautogui.ImageNotFoundException:
-        return []
     except Exception as e:
-        if "ImageNotFound" in type(e).__name__ or "Could not locate" in str(e):
-            if LOG_ICON_MISSES:
-                logger.debug(f"{icon_image}: {e}")
-            return []
         logger.error(f"Icon search error for {icon_image}: {e}")
         return []
 
@@ -2042,8 +1987,8 @@ def note_unknown_screen(words):
     if time.time() - last_unknown_shot >= UNKNOWN_SHOT_COOLDOWN:
         last_unknown_shot = time.time()
         try:
-            os.makedirs("debug", exist_ok=True)
-            path = os.path.join("debug", time.strftime("unknown_screen_%Y%m%d_%H%M%S.png"))
+            os.makedirs(paths.state("debug"), exist_ok=True)
+            path = os.path.join(paths.state("debug"), time.strftime("unknown_screen_%Y%m%d_%H%M%S.png"))
             game_io.screenshot().save(path)
             logger.warning(f"Saved a screenshot of the unrecognised screen to {path}")
         except Exception as e:
@@ -3132,9 +3077,7 @@ def find_friend_tab():
 def stop_bot(message):
     logger.error(message)
     try:
-        import ctypes
-        # MB_ICONINFORMATION | MB_TOPMOST
-        ctypes.windll.user32.MessageBoxW(0, message, "John76 stopped", 0x40 | 0x40000)
+        desktop.message_box(message, "John76 stopped")
     except Exception:
         pass
     sys.exit(0)
@@ -3196,7 +3139,7 @@ def go_to_social_tab(target):
     dropped key is simply pressed again. False only after two full laps without reaching it.
     """
     label = SOCIAL_TAB_LABELS[target]
-    presses, tab, key = 0, None, None
+    presses, tab, key, expected = 0, None, None, None
     while True:
         invalidate_frame()
         tab = selected_social_tab()
@@ -3808,10 +3751,10 @@ def capture_friend_icon(name, box, selected=True):
         if key not in _icon_debug_done:   # the first row cut per friend per run: see what was cropped, and from what
             _icon_debug_done.add(key)
             try:
-                os.makedirs("debug", exist_ok=True)
-                row.save(os.path.join("debug", f"friend_row_{key}.png"))
+                os.makedirs(paths.state("debug"), exist_ok=True)
+                row.save(os.path.join(paths.state("debug"), f"friend_row_{key}.png"))
                 if icon is not None:
-                    icon.save(os.path.join("debug", f"friend_icon_{key}.png"))
+                    icon.save(os.path.join(paths.state("debug"), f"friend_icon_{key}.png"))
             except Exception:
                 pass
         result = friend_icons.update(name, icon)
@@ -4196,7 +4139,7 @@ def friend_join(stop_if_missing=True, hop_if_missing=False):
 
 def join_homelander_from_open_menu(state, stop_if_missing=True, hop_if_missing=False):
     """The social menu is open on the Friends tab and +Homelander's state is known: act on it."""
-    global last_friend_check, fast_travel_friend_checked, homelander_join_pending, last_homelander_state
+    global last_friend_check, fast_travel_friend_checked, last_homelander_state
     global homelander_private
     last_friend_check = time.time()
     fast_travel_friend_checked = True
@@ -4522,7 +4465,7 @@ def party_favor_step(words):
 # Emote wheel: learned emotes (src/emote_wheel.py), picked per trigger. Not learned yet (or changed): emote() learns
 # it first. No blind fixed scroll counts any more.
 # --------------------------------------------------------------------------
-EMOTE_SCAN_REQUEST = "emote_scan_request.json"   # the Control Panel's "Scan emote wheel" button writes this
+EMOTE_SCAN_REQUEST = paths.state("emote_scan_request.json")   # the Control Panel's "Scan emote wheel" button writes this
 EMOTE_LEARN_GAP = 120          # an emote needing an unlearned wheel learns it, but not more often than this
 EMOTE_SCAN_RETRY = 600          # a scan that failed is tried again (in downtime) this much later
 EMOTE_DEFAULTS = {
@@ -4569,7 +4512,7 @@ def friend_emotes(key):
 
 def wheel_map():
     if _wheel["map"] is None:
-        _wheel["map"] = ew.WheelMap.load(".")
+        _wheel["map"] = ew.WheelMap.load(paths.state_dir())
     return _wheel["map"]
 
 
@@ -5375,7 +5318,7 @@ def seed_auto_scrap_from_last_run():
     """A scrap run (manual or auto) finished a moment ago: don't walk back to the bench straight away."""
     try:
         import json
-        with open(os.path.join(os.path.abspath("."), "scrap_status.json"), "r", encoding="utf-8") as f:
+        with open(paths.state("scrap_status.json"), "r", encoding="utf-8") as f:
             st = json.load(f)
         updated = float(st.get("updated", 0))
         if st.get("state") == "done" and time.time() - updated < AUTO_SCRAP_REARM_SECONDS:
@@ -5865,7 +5808,7 @@ def join_current_selection():
 
 
 def do_join(downs, priority):
-    global joined_priority, last_priority_check, fast_travel_friend_checked
+    global fast_travel_friend_checked
     fast_travel_friend_checked = False
 
     if time.time() - last_activity_block < ACTIVITY_COOLDOWN:
@@ -5979,7 +5922,7 @@ def icons_in_frame(frame, icons):
         if not icon_exists(icon):
             continue
         try:
-            for _ in pyautogui.locateAll(_needle(resource_path(icon)), frame, confidence=0.9):
+            if desktop.locate_all(_needle(resource_path(icon)), frame, confidence=0.9, limit=1):
                 return True
         except Exception:
             pass
@@ -6361,11 +6304,11 @@ def emote_scan_main(tesseract_path, live=None):
 # --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
-def main(tesseract_path, fallout_path, ini_path, height, width, loc_x, loc_y, fullscreen, borderless, friends=None,
+def main(tesseract_path, ini_path, height, width, loc_x, loc_y, fullscreen, borderless, friends=None,
          scrap=None, live=None, emotes=None):
     """scrap = the Control Panel's Scrap Bot settings {"tabs", "db_url", "skip_mods"} for the Auto Scrap Bot;
     live = a multiprocessing.Queue for the Control Panel's Current Action box and boost badge."""
-    global falloutpath, last_friend_check, last_priority_check, team_check_pending, team_check_attempts
+    global last_friend_check, last_priority_check, team_check_pending, team_check_attempts
     global in_game_confirmed, unknown_screen_count, team_create_failures
     global startup_star_pending, star_confirmed, last_star_check
     last_friend_check = last_priority_check = time.time()

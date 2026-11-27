@@ -14,7 +14,7 @@ This is the DEFAULT order. The user can reorder the five kinds in the UI's Event
 saved to event_priority.json and classify_event / classify_row return the user's rank (lower still wins).
 """
 import json
-import os
+import paths
 import re
 from difflib import SequenceMatcher
 
@@ -114,7 +114,7 @@ KIND_DESCRIPTIONS = {
     5: "Infestation: the rows in the World Activity panel that say \"Found By <player>\"",
 }
 DEFAULT_ORDER = [0, 1, 2, 3, 4, 5]   # Infestation starts last: drag it up to prefer it
-PRIORITY_FILE = "event_priority.json"   # saved next to fo76bot.log (current working directory)
+PRIORITY_FILE = "event_priority.json"   # in the per-user state folder (paths.state)
 
 _order = list(DEFAULT_ORDER)
 _rank = {}
@@ -139,7 +139,7 @@ def _valid_order(order):
 
 
 def _priority_path(path=None):
-    return path or os.path.join(os.path.abspath("."), PRIORITY_FILE)
+    return path or paths.state(PRIORITY_FILE)
 
 
 def get_ignored():
