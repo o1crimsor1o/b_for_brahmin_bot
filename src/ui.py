@@ -12,7 +12,6 @@ import webbrowser
 import threading
 import urllib.parse
 import os
-import sys
 import configparser
 
 # Try importing pynput, handle if missing
@@ -360,8 +359,7 @@ def _scrap_bot_finished():
 def focus_control_terminal():
     """
     Pause / Stop: take the focus off the game and put it on this window, so the keys you press next go here and not
-    into Fallout 76. Windows only lets the window in front hand the focus over, and after F5 / F7 that is the game:
-    a tap of Alt first is the standard way round that (the same thing Alt+Tab relies on). Falls back to Alt+Tab.
+    into Fallout 76. Asks the X11 window manager (XWayland too) to activate the Control Terminal.
     """
     if root_tk_instance is None:
         return False
@@ -370,38 +368,11 @@ def focus_control_terminal():
         root_tk_instance.lift()
     except Exception:
         pass
-    if sys.platform.startswith("linux"):
-        try:                                    # X11 / XWayland: ask the window manager to activate our window
-            import x11
-            frame = int(root_tk_instance.wm_frame(), 16)
-            x11.activate(frame)
-            root_tk_instance.focus_force()
-            return True
-        except Exception as e:
-            print(f"Could not bring the Control Terminal to the front: {e}")
-            return False
-    if sys.platform != "win32":
-        return False
     try:
-        import ctypes
-        user32 = ctypes.windll.user32
-        hwnd = user32.GetAncestor(root_tk_instance.winfo_id(), 2) or root_tk_instance.winfo_id()   # GA_ROOT
-        VK_MENU, KEYUP = 0x12, 0x0002
-        if user32.IsIconic(hwnd):
-            user32.ShowWindow(hwnd, 9)          # SW_RESTORE
-        user32.keybd_event(VK_MENU, 0, 0, 0)
-        ok = user32.SetForegroundWindow(hwnd)
-        user32.keybd_event(VK_MENU, 0, KEYUP, 0)
-        if not ok or user32.GetForegroundWindow() != hwnd:
-            # Alt+Tab: the window that was in front before the game, usually this one after a click on it
-            VK_TAB = 0x09
-            user32.keybd_event(VK_MENU, 0, 0, 0)
-            user32.keybd_event(VK_TAB, 0, 0, 0)
-            user32.keybd_event(VK_TAB, 0, KEYUP, 0)
-            user32.keybd_event(VK_MENU, 0, KEYUP, 0)
-            user32.SetForegroundWindow(hwnd)
+        import x11
+        x11.activate(int(root_tk_instance.wm_frame(), 16))
         root_tk_instance.focus_force()
-        return user32.GetForegroundWindow() == hwnd
+        return True
     except Exception as e:
         print(f"Could not bring the Control Terminal to the front: {e}")
         return False
@@ -671,7 +642,6 @@ class HintsPanel:
         self.win.transient(self.root)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self.win.bind("<Escape>", lambda e: self.close())
-        T.dark_title_bar(self.win)
         panel = T.Panel(self.win, "Field manual", padx=4, pady=6)
         panel.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
         text = tk.Text(panel.body, wrap="word", relief="flat", bg=T.P["panel"], fg=T.P["cream"],
@@ -1217,10 +1187,9 @@ def setup_main_app_window(root_window, start_tab=0):
     cached_fp1, cached_fp2, cached_fp3, cached_ini, cached_fp1_sec, cached_use_sec, cached_fp3_sec = get_cached_data()
     
     # Defaults
-    fp1_val = cached_fp1 if cached_fp1 else "C:\\Program Files\\Fallout76\\Fallout76.exe"
-    fp2_val = cached_fp2 if cached_fp2 else "C:\\Program Files\\Tesseract-OCR\\tesseract.exe"
-    user_docs = os.path.expanduser("~\\Documents")
-    fp3_val = cached_fp3 if cached_fp3 else os.path.join(user_docs, "My Games", "Fallout 76", "Fallout76Prefs.ini")
+    fp1_val = cached_fp1 or ""
+    fp2_val = cached_fp2 or ""
+    fp3_val = cached_fp3 or ""
     # First run (or a path that moved): find the game, its Prefs.ini and Tesseract by themselves, so a new user
     # only has to press Start. A path that exists is always kept.
     fp1_val = autodetect.pick(fp1_val, autodetect.fallout_exe)
@@ -1688,13 +1657,13 @@ def setup_main_app_window(root_window, start_tab=0):
     # --- Settings page ---
     T.label(group, "Game and tools", role="body_b", anchor="w").pack(fill=tk.X, pady=(0, 6))
     Field(group, "Fallout76.exe", filepath1_var, lambda: browse(filepath1_var),
-          "The game you play. Steam: ...\\steamapps\\common\\Fallout76\\Fallout76.exe").pack(fill=tk.X, pady=3)
-    Field(group, "tesseract.exe", filepath2_var, lambda: browse(filepath2_var),
-          "Tesseract OCR, which reads the screen. Usually C:\\Program Files\\Tesseract-OCR\\tesseract.exe"
-          ).pack(fill=tk.X, pady=3)
+          "The game you play. Steam: .../steamapps/common/Fallout76/Fallout76.exe").pack(fill=tk.X, pady=3)
+    Field(group, "Tesseract", filepath2_var, lambda: browse(filepath2_var, filetypes=(("All", "*"),)),
+          "Tesseract OCR, which reads the screen. Usually /usr/bin/tesseract").pack(fill=tk.X, pady=3)
     ini_types = (("INI", "*.ini"), ("All", "*.*"))
     Field(group, "Fallout76Prefs.ini", filepath3_var, lambda: browse(filepath3_var, filetypes=ini_types),
-          "In Documents\\My Games\\Fallout 76. The bot sets its window size here.").pack(fill=tk.X, pady=3)
+          "In the Proton prefix: .../compatdata/1151340/pfx/drive_c/users/steamuser/Documents/My Games/Fallout 76. "
+          "The bot sets its window size here.").pack(fill=tk.X, pady=3)
 
     # --- UniMap: "Walk to a scrap bench" needs it, so John checks for it and offers to install it ---
     unimap_row = tk.Frame(group, bg=T.P["panel"])
@@ -2020,12 +1989,10 @@ def setup_main_app_window(root_window, start_tab=0):
     root_window.after(150, poll_live)
 
 if __name__ == "__main__":
-    multiprocessing.freeze_support()
-    if sys.platform.startswith("linux"):
-        try:                       # like Windows: the bot process starts fresh (no copy of the panel's X / Tk state)
-            multiprocessing.set_start_method("spawn")
-        except RuntimeError:
-            pass
+    try:                           # the bot process starts fresh (no copy of the panel's X / Tk state)
+        multiprocessing.set_start_method("spawn")
+    except RuntimeError:
+        pass
     root = tk.Tk()
     root.withdraw()            # shown once it is sized and back where it was last time (no jump on screen)
     T.init(root)

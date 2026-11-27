@@ -6,7 +6,6 @@ name in lowercase letters / digits only ("+Friend_Name" -> "friendname"). The UI
 """
 import os
 import re
-import sys
 
 ICON_SUBDIR = "icons/friends"
 
@@ -31,8 +30,8 @@ def norm(name):
 
 
 def base_dir():
-    """Same base the bot's resource_path() uses: the PyInstaller bundle, or the working directory."""
-    return getattr(sys, "_MEIPASS", None) or os.path.abspath(".")
+    """Same base the bot's resource_path() uses: the working directory."""
+    return os.path.abspath(".")
 
 
 def friend_dir():

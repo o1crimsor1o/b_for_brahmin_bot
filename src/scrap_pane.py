@@ -352,7 +352,6 @@ class ScrapAnywayDialog(tk.Toplevel):
         self.on_change = on_change
         self.title("Scrap anyway")
         self.transient(pane.winfo_toplevel())
-        T.dark_title_bar(self)
         self.names = scrap_db.protected_names()
         self.ticked = {scrap_db.norm(n): n for n in scrap_db.scrap_anyway()}
         for k, n in list(self.ticked.items()):              # a ticked name no longer listed still shows

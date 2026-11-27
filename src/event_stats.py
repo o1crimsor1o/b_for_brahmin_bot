@@ -9,7 +9,6 @@ of the session and the latest, so the panel can show the level and how many leve
 """
 import json
 import os
-import sys
 import time
 
 STATS_FILE = "event_stats.json"
@@ -155,7 +154,7 @@ def record(kind, what, label="", detail=""):
 # event_stats.json lives in the John76 folder, so a new folder (an older zip unpacked somewhere else, a fresh
 # download) started with no history. Every finished session is now also kept in a per-user folder that every
 # install and version shares:
-#     Windows: %APPDATA%\John76\sessions_archive.json        Linux: ~/.local/share/John76/sessions_archive.json
+#     ~/.local/share/John76/sessions_archive.json  (or $XDG_DATA_HOME/John76/)
 # and the event_stats.json of other John76 folders on the PC (any version, any folder name) are read into it.
 ARCHIVE_FILE = "sessions_archive.json"
 ARCHIVE_MAX = 500
@@ -167,10 +166,7 @@ SKIP_DIRS = {"windows", "$recycle.bin", "programdata", "appdata", "system volume
 
 def data_dir():
     """The per-user John76 folder (made if missing)."""
-    if sys.platform == "win32":
-        base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
-    else:
-        base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
     d = os.path.join(base, "John76")
     try:
         os.makedirs(d, exist_ok=True)
@@ -265,9 +261,7 @@ def is_install(folder):
 def find_installs(home=None, extra=(), max_visits=SEARCH_VISITS):
     """Other John76 folders on this PC (any version, any folder name): the usual places, a few levels deep."""
     home = home or os.path.expanduser("~")
-    starts = [os.path.join(home, p) for p in ("Desktop", "Downloads", "Documents", "Games", "OneDrive",
-                                               os.path.join("OneDrive", "Desktop"),
-                                               os.path.join("OneDrive", "Documents"))] + [home] + list(extra)
+    starts = [os.path.join(home, p) for p in ("Desktop", "Downloads", "Documents", "Games")] + [home] + list(extra)
     found, seen, visits = [], set(), [0]
 
     def walk(d, depth):

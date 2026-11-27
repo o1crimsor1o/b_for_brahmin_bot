@@ -221,7 +221,7 @@ def _looks_like_unimap(name):
 
 
 def _tar():
-    """Windows 10+ ships bsdtar (tar.exe), which reads zip, 7z and rar."""
+    """bsdtar reads zip, 7z and rar; GNU tar only tar archives (zip is read with zipfile first)."""
     return shutil.which("tar") or shutil.which("bsdtar")
 
 

@@ -11,7 +11,7 @@ import numpy as np
 import cv2 # Import OpenCV
 
 inputs = WindowsInputSimulator()
-path = r'C:\Program Files\Tesseract-OCR\tesseract.exe'  # Path to Tesseract executable
+path = 'tesseract'  # set by tesseract_path_init()
 
 def tesseract_path_init(input_path):
     global path

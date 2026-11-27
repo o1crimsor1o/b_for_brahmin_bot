@@ -24,19 +24,6 @@ except ImportError:          # lets the UI open (and the module import) on a mac
     win32api = win32con = win32gui = None
 
 
-def _make_dpi_aware():
-    """Without this, Windows display scaling (125%, 150% ...) would make every size and position here wrong."""
-    try:
-        ctypes.windll.shcore.SetProcessDpiAwareness(2)      # per-monitor aware
-    except Exception:
-        try:
-            ctypes.windll.user32.SetProcessDPIAware()
-        except Exception:
-            pass
-
-
-_make_dpi_aware()
-
 BOT_RESOLUTION = (1280, 800)
 SETTLE_MAX = 3.0            # seconds to wait for the game window to take its new size
 BOT_POSITION = (0, 0)        # where Bot Resolution puts the window

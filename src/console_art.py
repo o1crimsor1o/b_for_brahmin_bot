@@ -1,5 +1,5 @@
 """
-ASCII art for the launcher's console (John76.exe paints it blue with yellow text). Plain ASCII only, so it shows the
+ASCII art for the launcher's terminal. Plain ASCII only, so it shows the
 same in every Windows console and code page.
 
     console_art.happy_event_running()          # printed when Start event bot is pressed
@@ -38,14 +38,6 @@ def boxed(text, width=62):
     return "\n".join([line, "|" + inner.center(width - 2) + "|", line])
 
 
-def _title(text):
-    try:
-        import ctypes
-        ctypes.windll.kernel32.SetConsoleTitleW(text)
-    except Exception:
-        pass
-
-
 def happy_event_running(text="HAPPY EVENT RUNNING!"):
     """Big friendly banner in the console. Never raises (no console = nothing happens)."""
     try:
@@ -53,7 +45,6 @@ def happy_event_running(text="HAPPY EVENT RUNNING!"):
                          "    The log of what the bot does scrolls below. F5 stops the bot.", ""])
         sys.stdout.write(out + "\n")
         sys.stdout.flush()
-        _title(f"John76 - {text.title()}")
     except Exception:
         pass
 
