@@ -13,8 +13,6 @@ A Python-based event automation bot for Fallout 76 (a fork of Fo76Bot).
     goes back to events (joining him) as soon as he is online again.
 -   **S.C.O.R.E. booster**: uses a booster when the running one has 1 minute left.
 -   **Current Action**: the Control Panel shows what the bot is doing right now.
--   **Background Mode**: the bot plays in the game window while you keep using the PC (other windows on top of
-    the game, the same monitor). See below.
 
 ## Disclaimer
 
@@ -26,46 +24,9 @@ The bot has badly doc'd and unmanaged code. It was written as a personal project
 It's a state machine, effectively just a spaghetti code mealy state machine. When testing and coding it I treated it as if it is stochastic in nature due to how annoying it is to debug its edge cases.
 It does work. If you want new features, fork and make them yourself, I will merge if I approve. I will not be adding new features. 
 
-## For players: one double-click (John76.exe)
-
-Give players **dist/John76.zip** (made by `python launcher/make_release.py`). They extract it and double-click
-**John76.exe**. That's all:
-
-1.  A console opens in blue with yellow text (the bot's log for the whole session) and shows the vault door.
-2.  **First run only**, `launcher/bootstrap.ps1` sets everything up by itself, with a line for each step:
-    -   a private Python 3.12 in `runtime/python` (unpacked from python.org's official packages; nothing is
-        installed on the rest of the PC, nothing is added to PATH),
-    -   the packages in `requirements.txt` (plus `windows-capture` for Background Mode, if it installs),
-    -   Tesseract OCR (the official Windows installer, silent; Windows asks once "allow changes?" -> Yes).
-    Later runs skip all of that and open the Control Panel at once. Packages are installed again only when
-    `requirements.txt` changes.
-3.  The Control Panel opens and finds Fallout76.exe (Steam libraries, Game Pass, Bethesda.net), its
-    Fallout76Prefs.ini (Documents, OneDrive too) and Tesseract by itself. The player presses **Start event bot**
-    and the console shows **HAPPY EVENT RUNNING!**.
-
-QuickEdit is switched off in that console (one stray click there would otherwise pause the log, and the bot with
-it). If a step fails (no internet, say), the console says what to do and waits; running John76.exe again carries on
-where it stopped. Details go to `runtime/setup.log`.
-
-Windows SmartScreen will warn about John76.exe the first time ("Windows protected your PC": More info -> Run
-anyway) because it isn't code-signed. START HERE.txt in the zip says so too.
-
-**Updates: one double-click.** `python launcher/make_update.py` builds `dist/John76_Update_v<version>.exe`
-(build the stub once with `launcher/build_update.sh`). A player downloads it anywhere and double-clicks it: it finds
-their John76 folder by itself (the folder it is in or next to, Desktop / Downloads / Documents / OneDrive, the top of
-every drive; several installs = it asks which; none = drag the folder into its window) and writes only the files
-that changed, like unzipping over the folder. It carries every file of the release, so it brings any older version
-up to date. Never touched: config.json, logs, the learned emote wheel, stats. Kept if the player has them: the Event
-Priority order, the Do Not Scrap lists, the learned loading cards, the friend pictures. A John76.exe that is open is
-renamed to John76.exe.old and replaced.
-
-Rebuilding the exe (only after changing `launcher/John76.c`): `launcher/build_launcher.sh` (clang + lld, Linux or
-Windows; the exe imports kernel32 only, no C runtime).
-
 ## Linux (Steam / Proton)
 
-`python launcher/make_linux_release.py` builds `dist/John76_Linux_v<version>.tar.gz`. Players unpack it and run
-**John76.sh** (in a terminal, or double-click > Run in Terminal). The first run sets up Python 3 with Tk, Tesseract
+Clone or unpack the repository and run **John76.sh** (in a terminal, or double-click > Run in Terminal). The first run sets up Python 3 with Tk, Tesseract
 and the X11 test library (it shows the one `sudo` command it would run for apt / dnf / pacman / zypper and asks
 first; no, or SteamOS / an immutable distro, = a private copy from conda-forge via micromamba inside `runtime/`),
 installs `requirements-linux.txt` into `runtime/`, and adds a John76 app-menu entry. Start Event Bot launches the
@@ -77,35 +38,22 @@ stands in for `win32gui` / `win32api` / `win32con`, `ctypes.windll` (every SendI
 package). Proton gives the game an X11 window, so the same code drives it on an X11 desktop and under XWayland on
 Wayland. On Linux the bot's coordinates are the game window's own (its top-left = 0, 0) wherever the desktop put it,
 so a top panel or a second monitor doesn't shift anything. Fallout76Prefs.ini is found in the Proton prefix
-(`steamapps/compatdata/1151340/pfx/.../Documents/My Games/Fallout 76`). Background Mode is Windows only.
-`tests/test_linux_x11.py` runs the backend against a stand-in game window on Xvfb.
+(`steamapps/compatdata/1151340/pfx/.../Documents/My Games/Fallout 76`).
 
 ## Requirements
 
--   Windows 10/11
--   Python 3.x
--   Tesseract OCR (Installed and added to PATH or configured in UI)
--   Fallout 76 (Steam or Game Pass)
-
-## Installation
-
-1.  Clone this repository.
-2.  Install dependencies:
-    ```bash
-    pip install -r requirements.txt
-    ```
-3.  Ensure Tesseract OCR is installed.
+-   Linux with an X11 desktop, or Wayland with XWayland
+-   Fallout 76 through Steam (Proton), in Borderless / Windowed mode
+-   Python 3 with Tk, Tesseract OCR, libX11 and libXtst (`./John76.sh` checks for these and offers to install them)
 
 ## Usage
 
 1.  Run the control panel:
     ```bash
-    python src/ui.py
+    ./John76.sh
     ```
-2.  **Configuration**:
-    -   Select your `Fallout76.exe` path.
-    -   Select your `tesseract.exe` path.
-    -   Select your `Fallout76Prefs.ini` file.
+2.  **Configuration**: the game, `Fallout76Prefs.ini` and Tesseract are found automatically; set them on the
+    Configuration tab if not.
 3.  Click **Start Bot**.
 4.  Press **F5** to stop the bot.
     Press **F4** to switch between the event bot and the Scrap Bot (the running one stops, the other starts;
@@ -113,7 +61,7 @@ so a top panel or a second monitor doesn't shift anything. Fallout76Prefs.ini is
 5.  Press **F7** (or the **Pause bot** button) to pause the bot, and again to resume. Paused, the bot sends no key or
     mouse press and reads no screen, and a key it was holding (a walk leg) is let go at once; a timed hold picks up
     for the time it had left. It carries on from whatever is on screen when you resume.
-    While paused the settings are unlocked (friends, Event Priority, Scrap Bot box, emotes, Background Mode,
+    While paused the settings are unlocked (friends, Event Priority, Scrap Bot box, emotes,
     Player Resolution): change what you like, and Resume hands the new settings to the running bot (a Scrap Bot
     run picks up new tabs / sort / weight limit / Mods to skip / Lock In from the next row or tab).
 6.  **Hints** (top right, or H) opens the field manual in a side panel docked to the Control Panel.
@@ -336,41 +284,6 @@ wheel: the bot reads where the wheel is, goes the short way to the emote and che
 before it clicks. The wheel not learned yet (or changed since): it is learned first, right then. An emote that isn't
 on your wheel is simply not said. The old blind "G, scroll N, click" keys are gone.
 
-## Background Mode: keep using your PC while the bot plays
-
-Configuration tab > **Background Mode** > *Run in the background*. Off = the classic bot (game at 0,0, the bot owns
-the keyboard and mouse), unchanged.
-
-**Seeing.** The bot captures the game window itself instead of the screen, so your windows can sit on top of the
-game and it still sees it. It tries PrintWindow (full DirectX content) first, then Windows Graphics Capture if the
-optional `windows-capture` package is installed (`pip install windows-capture`), then a plain screen grab (only
-right while nothing covers the game). The 1280x800 game window can be anywhere, on any monitor: **Pick area** shows a
-1280x800 frame you drag to where the game should sit (Enter = OK, arrows nudge it). **Don't minimize the game**: a
-minimized game stops drawing (the bot restores it, without taking focus, if it finds it minimized).
-
-**Pressing.** Windows sends keys to the window that has focus, and Fallout 76 ignores keys posted to its window, so
-Background Mode always works one way (the old "Window messages" and "Auto" choices are gone):
-
--   **Borrow focus when I'm idle**: the game gets focus only after you've left the keyboard and mouse alone for the
-    idle time (1 to 30 s, default 10 s), the bot presses what it needs, and your window (and cursor) get the focus back about
-    1.5 s after the bot's last key. The moment you touch the keyboard or mouse during a borrow, the bot lets go of
-    any keys it holds and gives the focus straight back, and that first key / click of yours is not passed to the
-    game. Sequences (emote wheel, Ctrl+Tab, walking to the bench) keep one borrow from start to end. *Keep the game
-    behind my windows* sends it back under your windows after each borrow; parking it in its own area or on a
-    second monitor means a borrow changes nothing you can see.
-    Whenever the GAME is in front (the bot put it there, or you clicked it) and you move the mouse or press a key,
-    it steps aside like Alt+Tab: keys the bot holds are let go, the cursor is freed (no sticking at the game's
-    border), and the window behind it gets the focus. Once you have been idle for the idle time the game gets the
-    focus back and the bot carries on where it was. Paused (F7) it leaves the game alone, so you can play yourself.
-
-Mouse actions (emote wheel clicks, the UniMap click) always borrow the focus for a moment: games read the mouse as
-raw input. **Pick window** (click the game) is for a game window with another title, e.g. a second install.
-**Test: what the bot sees** shows the captured game window.
-
-The only way to share NOTHING with the bot (not even a borrowed second) is to run the game in its own Windows
-session, e.g. a virtual machine with GPU passthrough or a second user session. In there, run the bot with
-Background Mode off. (`src/gamewin.py`, `src/background_pane.py`)
-
 ## When the game window won't come to the front
 
 An open game is never closed straight away. The bot tries 10 times to bring the Fallout 76 window to the front
@@ -499,8 +412,7 @@ starts even with an event on the map. It stops when nothing unprotected is left.
 Enter; several at once with commas). Any item whose name STARTS with one of them is skipped. Double-click or Delete
 removes one. Saved in config.json (`scrap_skip_mods`), editable only while no bot is running.
 
-Progress is in the Scrap Bot box and `fo76bot.log`. Tests: `python tests/test_scrap_vision.py` (screen reading,
-against the reference screenshots in `tests/screens/`) and `python tests/test_scrapbot_sim.py` (control flow).
+Progress is in the Scrap Bot box and `fo76bot.log`.
 
 ## S.C.O.R.E. booster
 
@@ -547,15 +459,13 @@ full detail is still in `fo76bot.log`. (`src/live_status.py`)
 
 -   `src/ui.py`: Main entry point and configuration UI. The most readable code because AI wrote most of it.
 -   `src/testmain.py`: Core bot logic, its highly redundant and unoptimized.
--   `src/press.py`, `stc/input.py`: Input simulation helpers that do the same thing lol you refactor it.
+-   `src/press.py`: input simulation; `src/game_io.py`: the single, pause-aware path for every screenshot and
+    key / mouse event.
 -   `src/readtext.py`: OCR helpers.
--   `John76.exe`, `launcher/`: the double-click launcher (`John76.c`), its setup script (`bootstrap.ps1`) and
-    `make_release.py` (the player zip). `src/autodetect.py` finds the game / ini / Tesseract, `src/console_art.py`
-    is the console art.
+-   `John76.sh`, `launcher/linux_steam_options.py`: first-run setup and launcher, and the Proton Wayland launch
+    option. `src/autodetect.py` finds the game / ini / Tesseract, `src/console_art.py` is the terminal art.
 -   `src/emote_wheel.py`, `src/emote_pane.py`: the emote wheel (reading, learning, picking) and the Friends tab's
     Emotes box. Named emote pictures: `icons/emotes/`.
--   `src/gamewin.py`, `src/background_pane.py`: Background Mode (window capture, input routing / focus borrowing,
-    and its Control Panel section).
 -   `src/scrapbot.py`, `src/scrap_vision.py`, `src/scrap_db.py`, `src/scrap_pane.py`: the Scrap Bot (loop, screen
     reading, Do Not Scrap list, Control Panel box).
 -   `src/team_vision.py`: HUD team panel names and the "joined the team" notice (team greeting).
@@ -565,7 +475,4 @@ full detail is still in `fo76bot.log`. (`src/live_status.py`)
 -   `src/event_context.py`: which event a loading screen belongs to.
 -   `src/live_status.py`: the Control Panel's Current Action box and boost badge (log lines summarised).
 
-Tests (run from the project root, set `TESSERACT_CMD` if Tesseract isn't on PATH): `tests/test_eventbot_guards.py`,
-`tests/test_team_and_startup.py`, `tests/test_walk_to_bench.py`, `tests/test_scrap_vision.py`,
-`tests/test_scrapbot_sim.py`, `tests/test_auto_scrap.py`, `tests/test_score_boost.py`, `tests/test_live_status.py`, `tests/test_event_context.py`.
 

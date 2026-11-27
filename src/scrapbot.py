@@ -55,10 +55,7 @@ import time
 from collections import defaultdict
 from difflib import SequenceMatcher
 
-try:
-    import testmain as tm
-except ImportError:          # compile.py renames testmain.py to fo76_bot_module.py in the build
-    import fo76_bot_module as tm
+import testmain as tm
 import live_status
 import readtext
 import scrap_db
@@ -1265,11 +1262,10 @@ def _leave_menus(bot):
         logger.exception("Could not close the menus cleanly; the event bot will deal with the screen.")
 
 
-def scrap_main(tesseract_path, tabs=None, db_url=None, skip_mods=None, friends=None, live=None, background=None,
+def scrap_main(tesseract_path, tabs=None, db_url=None, skip_mods=None, friends=None, live=None,
                sort=DEFAULT_SORT, weight_limit=DEFAULT_WEIGHT_LIMIT, lock_in=False):
     tm.setup_logger()
     live_status.attach(live, logger)
-    tm.gamewin.configure(background)   # Background Mode (Control Panel > Configuration), None = off
     readtext.tesseract_path_init(tesseract_path)
     sv.tesseract_cmd = tesseract_path
     tm.tv.tesseract_cmd = tesseract_path

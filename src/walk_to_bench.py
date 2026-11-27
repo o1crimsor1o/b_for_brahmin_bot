@@ -36,12 +36,8 @@ try:
 except ImportError:
     cv2 = None
 
-try:
-    import testmain as tm
-except ImportError:          # compile.py renames testmain.py to fo76_bot_module.py in the build
-    import fo76_bot_module as tm
+import testmain as tm
 import scrap_vision as sv
-import gamewin
 import pause_control
 
 logger = tm.logger
@@ -298,29 +294,16 @@ def log_checkpoint(name, label):
 
 
 # ---------------------------------------------------------------- input
-CORNER = (1276, 796)        # just inside the game window's bottom-right corner (client coordinates)
 CORNER_PUSHES = 10          # relative moves that push the game's own map cursor into that corner
 CORNER_PUSH = 60            # px per push
 
 
 def mouse_to_corner():
-    """
-    Cursor to the bottom-right corner of the game window. MUST be called inside gamewin.cursor_in_game() (the
-    clip that keeps the Windows cursor in the window), with the click in the same block.
-    The old way (SetCursorPos(1279, 799) assuming the game at 0,0, then a +1 px nudge) put the cursor one pixel
-    PAST the window, or anywhere at all with the game somewhere else: the click went to the desktop, so UniMap
-    never opened (it only worked while Steam streaming captured the cursor). Now: a point a few pixels inside,
-    measured from wherever the window really is, then relative pushes toward the corner, which move the game's
-    own cursor too and can't leave the window while the clip is on.
-    """
+    """Push the game's own map cursor into the bottom-right corner with relative moves (UniMap's Quick FT spot)."""
     try:
-        gamewin.set_cursor_client(*CORNER)
         for _ in range(CORNER_PUSHES):
             inputs.move_mouse(CORNER_PUSH, CORNER_PUSH)
             time.sleep(0.02)
-        if not gamewin.cursor_inside_game():
-            logger.warning("Mouse ended outside the game window: putting it back inside.")
-            gamewin.set_cursor_client(*CORNER)
     except Exception as e:
         logger.warning(f"Could not move the mouse: {e}")
 
@@ -479,13 +462,9 @@ class Walker:
                 if not tm.open_map():
                     raise WalkFailed("the map would not open")
             tm.switch_to_application(open_if_not_found=False)   # the click must land in the game
-            with gamewin.hold_focus(), gamewin.cursor_in_game():   # cursor can't leave the window till the click
-                mouse_to_corner()
-                time.sleep(0.3)
-                if gamewin.cursor_inside_game():
-                    inputs.left_click()  # UniMap's Quick FT panel only opens on a left click there
-                else:
-                    logger.warning("Mouse isn't over the game window: not clicking (it would hit the desktop).")
+            mouse_to_corner()
+            time.sleep(0.3)
+            inputs.left_click()  # UniMap's Quick FT panel only opens on a left click there
             end = time.time() + UNIMAP_OPEN_WAIT
             while time.time() < end:
                 time.sleep(0.4)
@@ -604,41 +583,40 @@ class Walker:
     # -- the walk
     def walk(self):
         tm.switch_to_application(open_if_not_found=False)
-        with gamewin.hold_focus():     # Background Mode: keep one borrowed focus for the whole route
-            tm.stand_up()              # crouched ([ HIDDEN ]) the timed legs fall short and the bench is missed
-            for i, (k, secs, ref, label) in enumerate(WALK):
-                logger.info(f"Walking: {k} for {secs}s (to the {label}).")
-                if i >= len(WALK) - PROMPT_WATCH_LEGS:
-                    # the bench is close: watch for its prompt while walking, and stop the moment it is up
-                    if self.walk_watching(k, secs):
-                        logger.info(f"WalkToScrapBench: SCRAP ITEMS prompt came up while walking to the {label}. "
-                                    "Stopped there: at the bench.")
-                        return True
-                else:
-                    inputs.press(k, secs)
-                time.sleep(0.5)
-                if ref == "ws_hallway" and HALLWAY_SEEK:
-                    self.finish_hallway()              # on to the exact spot opposite Artisan's Corner
-                    log_checkpoint(ref, label)
-                elif ref == "ws_hallway" and HALLWAY_SETTLE:
-                    self.settle_on_hallway_mark()      # walked past it? back up until the view matches
-                else:
-                    log_checkpoint(ref, label)         # logged only: the leg's time places the bot
-                self.friend_checkpoint(f"walk checkpoint: {label}")
-            if self.prompt_soon():
+        tm.stand_up()              # crouched ([ HIDDEN ]) the timed legs fall short and the bench is missed
+        for i, (k, secs, ref, label) in enumerate(WALK):
+            logger.info(f"Walking: {k} for {secs}s (to the {label}).")
+            if i >= len(WALK) - PROMPT_WATCH_LEGS:
+                # the bench is close: watch for its prompt while walking, and stop the moment it is up
+                if self.walk_watching(k, secs):
+                    logger.info(f"WalkToScrapBench: SCRAP ITEMS prompt came up while walking to the {label}. "
+                                "Stopped there: at the bench.")
+                    return True
+            else:
+                inputs.press(k, secs)
+            time.sleep(0.5)
+            if ref == "ws_hallway" and HALLWAY_SEEK:
+                self.finish_hallway()              # on to the exact spot opposite Artisan's Corner
+                log_checkpoint(ref, label)
+            elif ref == "ws_hallway" and HALLWAY_SETTLE:
+                self.settle_on_hallway_mark()      # walked past it? back up until the view matches
+            else:
+                log_checkpoint(ref, label)         # logged only: the leg's time places the bot
+            self.friend_checkpoint(f"walk checkpoint: {label}")
+        if self.prompt_soon():
+            logger.info("WalkToScrapBench: SCRAP ITEMS prompt on screen. At the bench.")
+            return True
+        logger.info("No SCRAP ITEMS prompt yet: small steps around the station.")
+        for k, secs in NUDGES:
+            if bench_prompt():             # it may come up late: never step away from a prompt that is there
                 logger.info("WalkToScrapBench: SCRAP ITEMS prompt on screen. At the bench.")
                 return True
-            logger.info("No SCRAP ITEMS prompt yet: small steps around the station.")
-            for k, secs in NUDGES:
-                if bench_prompt():             # it may come up late: never step away from a prompt that is there
-                    logger.info("WalkToScrapBench: SCRAP ITEMS prompt on screen. At the bench.")
-                    return True
-                inputs.press(k, secs)
-                time.sleep(0.5)
-                if self.prompt_soon(PROMPT_NUDGE_WAIT):
-                    logger.info(f"WalkToScrapBench: SCRAP ITEMS prompt on screen after a small step ({k}). "
-                                "At the bench.")
-                    return True
+            inputs.press(k, secs)
+            time.sleep(0.5)
+            if self.prompt_soon(PROMPT_NUDGE_WAIT):
+                logger.info(f"WalkToScrapBench: SCRAP ITEMS prompt on screen after a small step ({k}). "
+                            "At the bench.")
+                return True
         try:
             os.makedirs("debug", exist_ok=True)
             from PIL import Image
