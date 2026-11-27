@@ -65,4 +65,4 @@ class Migrate(TempStateCase):
         cards = json.loads(self.read(paths.state("event_loading_cards.json")))
         self.assertGreater(len(cards["events"]), 0)
         self.assertIn("add", json.loads(self.read(paths.state("do_not_scrap.json"))))
-        self.assertTrue(os.listdir(paths.state("icons", "friends")))
+        self.assertFalse(os.path.exists(paths.state("icons", "friends")))     # no friend's pictures ship

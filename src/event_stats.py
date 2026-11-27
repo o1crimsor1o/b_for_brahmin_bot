@@ -8,9 +8,13 @@ The S.C.O.R.E. level is read off the map ("RANK 188/100", "S.C.O.R.E. 2631/3500"
 of the session and the latest, so the panel can show the level and how many levels this session made.
 """
 import json
+import logging
 import os
-import paths
 import time
+
+import paths
+
+log = logging.getLogger("Fo76Bot")
 
 STATS_FILE = "event_stats.json"
 KINDS = (0, 1, 2, 3, 4, 5)   # event kinds, same ids as event_data.KIND_LABELS
@@ -33,9 +37,15 @@ def load():
     try:
         with open(stats_path(), encoding="utf-8") as f:
             data = json.load(f)
-        return data if isinstance(data, dict) and "kinds" in data else None
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return None
+    except ValueError as e:
+        paths.quarantine(stats_path(), log, e)
+        return None
+    except OSError as e:
+        log.warning(f"Couldn't read {stats_path()}: {e}")
+        return None
+    return data if isinstance(data, dict) and "kinds" in data else None
 
 
 def _write(data):
@@ -122,7 +132,8 @@ def note_score(rank, points=None, needed=None):
         if (rank, sc.get("points")) != old:
             data["updated"] = time.time()
         return _write(data)
-    except Exception:
+    except Exception as e:
+        log.warning(f"Session Stats: couldn't note the S.C.O.R.E. level: {e}", exc_info=True)
         return False
 
 
@@ -146,9 +157,9 @@ def record(kind, what, label="", detail=""):
         extra = f" ({detail})" if detail else ""
         data["last"] = f"{what.title()}: {label or 'event'}{extra} at {time.strftime('%H:%M')}"
         return _write(data)
-    except Exception:
+    except Exception as e:
+        log.warning(f"Session Stats: couldn't record {what}: {e}", exc_info=True)
         return False
-
 
 
 # ---------------------------------------------------------------- every session, whatever folder / version ran it
@@ -194,8 +205,13 @@ def load_archive():
             data.setdefault("imported", {})
             _archive_cache.update(key=key, data=data)
             return {"sessions": list(data["sessions"]), "imported": dict(data["imported"])}
-    except (OSError, ValueError):
+        paths.quarantine(path, log, "not a sessions archive")
+    except FileNotFoundError:
         pass
+    except ValueError as e:
+        paths.quarantine(path, log, e)          # never let the next archive() save over earlier sessions
+    except OSError as e:
+        log.warning(f"Couldn't read {path}: {e}")
     return {"sessions": [], "imported": {}}
 
 
@@ -232,7 +248,8 @@ def archive(sessions, imported=None):
             json.dump(data, f, indent=1)
         os.replace(tmp, path)
         return True
-    except Exception:
+    except Exception as e:
+        log.warning(f"Session Stats: couldn't save the sessions archive: {e}", exc_info=True)
         return False
 
 
@@ -318,7 +335,8 @@ def import_installs(folders=None, here=None):
         if sessions or marks:
             archive(sessions, imported=marks)
         return len(sessions)
-    except Exception:
+    except Exception as e:
+        log.warning(f"Session Stats: couldn't read other John76 folders: {e}", exc_info=True)
         return 0
 
 
@@ -330,18 +348,3 @@ def all_history(data=None):
     return [s for s in merged if _key(s) != current][:HISTORY_MAX]
 
 
-def all_time(data=None):
-    """Totals over every session known (the archive + this one): for the High Scores."""
-    sessions = _merge(list(load_archive()["sessions"]) + list(history_of(data))
-                      + ([session_summary(data)] if isinstance(data, dict) else []))
-    sessions = [s for s in sessions if _had_activity(s)]      # a session that did nothing doesn't count
-    t = dict.fromkeys(FIELDS, 0)
-    best = 0.0
-    for s in sessions:
-        for f, v in totals(s.get("kinds")).items():
-            t[f] += v
-        g = levels_gained(s.get("score"))
-        if g and g > best:
-            best = g
-    return {"sessions": len(sessions), "joined": t["joined"], "completed": t["completed"], "failed": t["failed"],
-            "best_levels": round(best, 2)}

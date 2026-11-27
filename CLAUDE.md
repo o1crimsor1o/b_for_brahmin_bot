@@ -26,6 +26,7 @@ Dependencies: `requirements-linux.txt` (re-installed whenever its hash changes) 
 `JOHN76_TESSERACT` / `TESSDATA_PREFIX` override the Tesseract location. The game must be an X11/XWayland window.
 
 ```bash
+tools/check.py                                                           # everything: compile, pyflakes, tests
 runtime/venv/bin/python -m unittest discover -s tests -t .              # all unit tests (stdlib unittest)
 runtime/venv/bin/python -m unittest tests.test_event_data                # one module
 runtime/venv/bin/python -m unittest tests.test_paths.Migrate.test_runs_once_per_state_folder   # one test
@@ -39,10 +40,17 @@ touches state. Screen reading and input can only be checked against the running 
 
 ## Release workflow
 
-Work on `development`; `main` only receives PRs from it. Each release: add an entry at the top of `CHANGELOG.md`,
-bump `VERSION` in `src/version.py` and the version in the `START HERE.txt` title, commit, tag `v<version>`, push the
-branch and tag, and open a PR `development` → `main` (merge with a merge commit, not squash, so the tag stays on
-`main`'s history).
+Work on `development`; `main` only receives PRs from it. Note every user-visible change under `## Unreleased` at
+the top of `CHANGELOG.md` as you go. Then:
+
+1. `tools/release.py X.Y` on a clean `development`: runs `tools/check.py`, turns `## Unreleased` into
+   `## X.Y - <date>`, bumps `src/version.py` and the `START HERE.txt` title, commits `Release X.Y`.
+2. Push, open the PR `development` → `main`, merge with **Create a merge commit** (squash cuts `main` off from
+   `development`'s history and every later back-merge conflicts).
+3. `tools/release.py --tag`: tags `origin/main` as `vX.Y` and pushes the tag. Then `git merge --ff-only origin/main`
+   on `development`.
+
+The pre-commit hook runs `tools/check.py`; install it once per clone with `git config core.hooksPath tools/hooks`.
 
 ## Architecture
 
@@ -50,10 +58,17 @@ branch and tag, and open a PR `development` → `main` (merge with a merge commi
   `multiprocessing` process running `testmain.main` (event bot), `scrapbot.scrap_main` (Scrap Bot) or
   `testmain.emote_scan_main`. Hotkeys via pynput: F5 stop, F4 swap event/scrap bot, F7 pause (`pause_control.py`).
   Panes (`*_pane.py`) are the UI tabs; the look is all in `theme.py`.
-- **Bot core**: `src/testmain.py` (~6.5k lines) is a loop-driven state machine: read screen → classify state (map
-  open, loading, in event, workbench, dialogs, caps prompt, …) → press keys. The README admits it is redundant and
-  treated as stochastic; change it surgically. Specialised vision lives in `*_vision.py`, `readtext.py` (OCR),
-  `event_context.py`/`event_data.py` (which event is loading), `screen_guard.py`, `walk_to_bench.py`, `score_boost.py`.
+- **Bot core**: `src/testmain.py` (~4.4k lines) is a loop-driven state machine: read screen → classify state (map
+  open, loading, in event, workbench, dialogs, caps prompt, …) → press keys. It owns all mutable bot state (module
+  globals rebound with `global`) and the steps that need it; change it surgically. Stateless parts live beside it:
+  `game.py` (game process/window, shared frame, icon search, `inputs`, logger), `screen_text.py` (pure OCR-word
+  classifiers, unit tested), `map_screen.py` (map, event list, Pay Caps, too-close guard), `social_menu.py` (social
+  tabs, team HUD, Public Teams, main menu), `friend_rows.py` (Friends list rows and name matching), `emotes.py`
+  (emote wheel plumbing). These never import `testmain`. A function may only move out of `testmain` if it uses no
+  `global`, reads no state `testmain` rebinds, and doesn't depend on its module (`settle_to_world` passes
+  `sys.modules[__name__]` to `screen_guard`, so it stays). Other modules reach state through `tm.<name>` (`import
+  testmain as tm`). Specialised vision lives in `*_vision.py`, `readtext.py` (OCR), `event_context.py`/
+  `event_data.py` (which event is loading), `screen_guard.py`, `walk_to_bench.py`, `score_boost.py`.
 - **Desktop layer**: `x11.py` is libX11/libXtst through ctypes (no Python X package). `desktop.py` wraps it in
   what the bot needs: find/activate/move-resize the game window, decorations, screen and work area, capture
   (`grab`), OpenCV template matching (`locate_all`), keys by PC set-1 scan code (X keycode = evdev + 8, extended
@@ -71,5 +86,8 @@ branch and tag, and open a PR `development` → `main` (merge with a merge commi
   `paths.state(...)` = everything written at runtime (`config.json`, `fo76bot.log`, learned JSON, friend pictures,
   `picture_cache/`, `debug/`), in `~/.local/share/John76/` or `$JOHN76_HOME`. Never write into the repo or rely on
   the working directory. `paths.migrate()` (run by `ui.py` at start, once per state folder, marked by `.migrated`)
-  copies older versions' files in and seeds from `src/data/`.
+  copies older versions' files in and seeds from `src/data/`. Files the panel and the bot hand each other while running (pause flag,
+  resume settings) go in `paths.runtime(...)`: `$XDG_RUNTIME_DIR/john76` or `<state>/run`, checked to be a real
+  0700 folder owned by the user, written with `paths.write_private` (0600, atomic, no symlink following). Never
+  use the shared `/tmp`.
 - **Version**: `src/version.py` (`VERSION`, shown in the title bar), also in `START HERE.txt`. History in `CHANGELOG.md`.

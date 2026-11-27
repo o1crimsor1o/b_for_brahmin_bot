@@ -14,23 +14,12 @@ import os
 import paths
 import sys
 import time
-import logging
-import logging.handlers
-import subprocess
-import re
 import difflib
-import threading
 
-import psutil
-import desktop
 
-from press import InputSimulator
 import pause_control        # F7 / Pause button: the bot sends and reads nothing while paused
 import game_io               # screenshots and key / mouse events, paused-aware
-from difflib import SequenceMatcher
-from readtext import (read_region_text, read_words_fast, read_block_text, read_world_activity,
-                      read_text_lines, tesseract_path_init)
-import friend_images
+from readtext import read_region_text, read_words_fast, read_world_activity, tesseract_path_init
 import friend_icons          # the small square icon on each friend's row, shown next to the name in the Control Panel
 import event_stats
 import live_status          # current action + boost state for the Control Panel
@@ -39,7 +28,6 @@ import event_context        # which event a loading screen belongs to (EVENT DET
 import score_boost          # S.C.O.R.E. booster timer + "use a booster" sequence
 import scrap_vision as sv   # scrap / workbench menu reading (shared with the Scrap Bot)
 import team_vision as tv    # HUD team panel names + "<name> joined the team." notice
-import caps_vision as cvis   # the Pay Caps box read from its pixels: which button (Yes / No) is selected
 import menu_vision as mv    # main menu (which item is highlighted) + play select screen, without the INFO badge
 import emote_wheel as ew    # the emote wheel: which emotes the player owns, and picking one by mouse wheel
 import random
@@ -47,135 +35,51 @@ import random
 # positions, the seasonal followthrough and the tier-4 logic. The user's Event Priority order is applied only where
 # two events are compared (better(), best_kind()).
 from event_data import (classify_event_kind as classify_event, classify_row_kind as classify_row, norm_text,
-                        seasonal_names, KIND_LABELS as PRIORITY_LABELS, kind_rank)
-
-
-def better(a, b):
-    """True if event kind a is preferred over kind b (Event Priority order). None never wins; anything beats None."""
-    return a is not None and (b is None or kind_rank(a) < kind_rank(b))
-
-
-def best_kind(kinds):
-    kinds = [k for k in kinds if k is not None]
-    return min(kinds, key=kind_rank) if kinds else None
-
-
-def is_top_kind(kind):
-    """Nothing can beat this kind (it is first in the Event Priority order)."""
-    return kind is not None and kind_rank(kind) == 0
-
-
-# --------------------------------------------------------------------------
-# Paths / logging
-# --------------------------------------------------------------------------
-def resource_path(relative_path):
-    """A shipped file (icons/...) by its path inside src/; an absolute path is returned as it is."""
-    if os.path.isabs(relative_path):
-        return relative_path
-    return paths.assets(*relative_path.replace("\\", "/").split("/"))
-
-
-LOG_FILENAME = paths.state("fo76bot.log")
-logger = logging.getLogger('Fo76Bot')
-
-
-def setup_logger():
-    if logger.hasHandlers():
-        logger.handlers.clear()
-    logger.setLevel(logging.DEBUG)
-    fmt = logging.Formatter(
-        '%(asctime)s - %(levelname)s - %(funcName)s:%(lineno)d - %(message)s')
-
-    fh = logging.handlers.RotatingFileHandler(
-        LOG_FILENAME, maxBytes=5 * 1024 * 1024, backupCount=3,
-        mode='a', encoding='utf-8')
-    fh.setLevel(logging.INFO)
-    fh.setFormatter(fmt)
-    logger.addHandler(fh)
-
-    ch = logging.StreamHandler(sys.stdout)
-    ch.setLevel(logging.DEBUG)
-    ch.setFormatter(fmt)
-    logger.addHandler(ch)
-
-    logger.propagate = False
-    import todd
-    todd.install(logger, ch)       # "It just works." on an error or a loop over 4 passes
-    logger.info("Fo76Bot logger setup complete.")
+                        seasonal_names, KIND_LABELS as PRIORITY_LABELS)
+from game import (GAME_REGION, _menu_frame, close_exe, find_any, find_icon_positions, game_unreachable, grab_frame,
+                  icon_exists, inputs, invalidate_frame, logger, press_chord, screen_is_dark, setup_logger,
+                  stop_bot, switch_to_application)
+from screen_text import (SEASONAL_REJOIN_BLOCK, _clean, best_kind, better, camp_slots_text, challenges_screen_text,
+                         completion_banner, completion_kind, current_event, current_event_suffix,
+                         head_hunt_completed, in_limbo, is_caps_prompt_text, is_completed, is_failed,
+                         is_fast_travelling, is_head_hunt, is_loading, is_respawn_state, is_select_respawn_location,
+                         is_tab_continue_text, is_too_close_text, is_top_kind, known_dialog_in_words,
+                         map_list_words, panel_public_title, respawn_signals, seasonal_done, seasonal_outcome,
+                         star_state_label, strip_blocked_seasonals, strip_team_labels, weapon_wheel_text,
+                         workbench_text)
+from friend_rows import (FRIEND_NAME_MIN_LEN, LISTED_SAME, _friend_list_cache, _icon_noted, _parse_ok,
+                         capture_friend_icon, forget_friend_list, friend_image_pools, friend_in, friend_memory,
+                         is_homelander_name, norm_friend_name, parse_friend_row, parse_row_status, pools_complete,
+                         read_image_states, row_picture, same_friend, same_listed, selected_row_box,
+                         wipe_friend_memory)
+from map_screen import (EVENT_ICONS, MAP_OPS_ICONS, PLAYER_ON_TEAM_ICON, PLAYER_TEAM_BONUS_ICON, RESET_UP_GAP,
+                        RESET_UP_PRESSES, TOO_CLOSE_MEMORY, TOO_CLOSE_MEMORY_SEASONAL, _same_event, _scan_cache,
+                        analyze_map_async, better_event_on_screen, boost, boost_attention_due, boost_note_frame,
+                        cached_map_words, camp_label_found, caps_icons_found, caps_prompt_visible, caps_state,
+                        clear_scan_cache, close_map, dialog_step, enter_is_safe, find_map_icons, forget_too_close,
+                        kind_from_bar, last_list_names, loading_icon_present, map_evidence, map_open_quick,
+                        pane_bar_box, party_favor_visible, pick_from_list, read_event_list, reset_list_position,
+                        selected_row_type, tab_continue_visible, too_close_blocked, too_close_events,
+                        too_close_visible, workbench_menu)
+from social_menu import (FRIEND_ROW_STEP_WAIT, MENU_GUESS_MAX, MENU_GUESS_PAUSE, MENU_ICONS, _menu_guess,
+                         find_friend_tab, friend_board, go_to_friends_tab, go_to_social_tab, join_team_click,
+                         main_menu_guess_allowed, main_menu_visible, play_select_visible, player_on_team,
+                         queue_greet, read_team_hud, select_adventure, select_play, select_visible_friend_row,
+                         selected_social_tab, team_greet, wait_for_screen, walk_team_cards)
+from emotes import (EMOTE_SCAN_REQUEST, _wheel, emote_scan_requested, park_mouse_for_social_menu,
+                    park_mouse_top_left, wheel_driver, wheel_map)
 
 
 # --------------------------------------------------------------------------
 # Globals / icon sets
 # --------------------------------------------------------------------------
-GAME_PROCS = ["Fallout76.exe", "Project76.exe", "Project76_GamePass.exe"]
-
-class _Inputs(InputSimulator):
-    """Same API; every key press marks the cached screenshot stale (the screen is about to change)."""
-    LONG_HOLD = 0.6      # a hold this long (the walk's W / D legs) pauses and resumes mid-hold
-
-    def press(self, key, time2):
-        if time2 > self.LONG_HOLD:
-            code = self.scan_codes[key.upper()]
-            pause_control.hold(lambda: self.press_key(code), lambda: self.release_key(code), time2)
-        else:
-            super().press(key, time2)
-        invalidate_frame()
-
-    def arrow(self, key, hold=0.05):
-        super().arrow(key, hold)
-        invalidate_frame()
-
-    def scroll(self, clicks=-1):
-        super().scroll(clicks)
-        invalidate_frame()
-
-    def left_click(self, hold=0.06):
-        super().left_click(hold)
-        invalidate_frame()
 
 
-inputs = _Inputs()
 empty_map_scans = 0
 
-EVENT_ICONS = ["icons/lowresicon.png", "icons/mutieevent.png", "icons/lowresicon1.png"]
-MAP_SCORE_ICON = "icons/scoreicon.png"
-MAP_OPS_ICONS = ["icons/tester.png", "icons/tester1.png", "icons/tester2.png"]
-MENU_ICONS = ["icons/menuicon.png", "icons/fo1menuicon.png"]
-TAB_CONTINUE_ICONS = ["icons/tab_continue.png", "icons/tab_continue_selected.png"]  # "Tab) CONTINUE" prompt before the main menu
 
-# HUD team panel ("CASUAL TEAM ... X1 BONUS!", bottom-left of your sample, 263x61 for one member).
-# Its two labels are used to (a) tell whether the player is on a team and (b) find the panel so it can be
-# ignored by the map detection: some map icon template false-matches inside it.
-PLAYER_ON_TEAM_ICON = "icons/player_on_team.png"        # the word TEAM in the panel title (31x12)
-PLAYER_TEAM_BONUS_ICON = "icons/player_team_bonus.png"  # the word BONUS! in the panel (36x11)
-TEAM_PANEL_W, TEAM_PANEL_H = 263, 61                    # one member's panel
-TEAM_LABEL_OFFSET, TEAM_LABEL_SIZE = (58, 2), (31, 12)  # top-left of TEAM inside the panel, and its size
-TEAM_BONUS_OFFSET, TEAM_BONUS_SIZE = (224, 1), (36, 11)
-TEAM_PANEL_MEMBER_ROW_H = 39                            # extra height per additional member (measured: 38.5 px)
-TEAM_PANEL_MAX_MEMBERS = 4
-# Text that only the map's event list shows (corroborates a lone icon match; the HUD never shows these)
-MAP_LIST_MARKERS = ("public events", "head hunts", "mutated events", "nuke events", "seasonal events")
-
-# Team types vary (Casual, plus legacy ones such as Roleplay), and the bonus runs X1..X4. So "on a team" must not
-# depend on the type name or the multiplier: the labels are matched loosely (grayscale) and an OCR fallback
-# reads "X1".."X4 BONUS" from the HUD corner. ESTIMATE: bottom-left HUD block, confirm with a screenshot.
-TEAM_LABEL_CONFIDENCE = 0.8
-TEAM_HUD_OCR_REGION = (0, 520, 360, 280)   # left, top, width, height in the 1280x800 window
-TEAM_BONUS_RE = re.compile(r"\bx ?([1-4li]) ?bonus")
-TEAM_TAB_MAX_PRESSES = 3
 friends_list_at_top = False   # Right, Left reset already done in the open social menu
-# "Pay N Caps to travel to this location?" (Yes / No) and "It costs N Caps. You do not have enough Caps..." (OK):
-# the bot is fast travelling to a wrong (paid) location. NEVER pay: No (Down, Enter) or OK (Enter, Up x10).
-PAY_CAPS_YESNO_ICON = "icons/PayCapsYesNo.png"      # Yes (highlighted) over No
-PAY_CAPS_OK_ICON = "icons/PayCapsOk.png"            # the OK button
-NOT_ENOUGH_CAPS_ICON = "icons/NotEnoughCaps.png"    # "You do not have enough"
-PAY_CAPS_PROMPT_ICON = "icons/PayCapsPrompt.png"    # "Caps to travel to this location?"
-CAPS_ICONS = (PAY_CAPS_YESNO_ICON, PAY_CAPS_OK_ICON, NOT_ENOUGH_CAPS_ICON, PAY_CAPS_PROMPT_ICON)
-CAPS_CONFIDENCE = 0.8      # grayscale: these crops include the dim map behind the dialog
 wrong_travel_times = []    # timestamps of caps prompts, to spot a loop
-_scan_cache = {"t": 0.0, "words": None, "panel": None}   # words of the last map scan (re-used instead of a second OCR)
-SCAN_CACHE_MAX_AGE = 20
-RESET_UP_GAP = 0.07            # seconds between the Up presses of the list reset (was 0.15)
 caps_interrupt = False     # press_join_enters stopped early because of a caps prompt
 team_check_pending = False     # set by main(): check once, in game, that the player is on a team
 team_check_attempts = 0
@@ -187,18 +91,9 @@ UNKNOWN_SCREEN_LOOPS = 3       # consecutive loops where the map will not open b
 UNKNOWN_SHOT_COOLDOWN = 120    # seconds between debug screenshots
 unknown_screen_count = 0
 last_unknown_shot = 0.0
-_panel_cache = {"t": 0.0, "origin": None}
 
-# The "C.A.M.P. SLOTS" label of the map menu: it only exists on the map screen, so it is strong evidence by itself.
-CAMP_SLOTS_ICON = "icons/camp_slots.png"
-CAMP_SLOTS_CONFIDENCE = 0.8   # looser than the 0.9 default, matched in grayscale
-LOG_ICON_MISSES = False       # True = log every "image not found" (with its best confidence) at DEBUG level
 OK_ICON = "icons/ok.png"
 OVERWEIGHT_ICON = "icons/overweight.png"
-LOADING_ICON = "icons/loading.png"
-ACTIVITY_SELECTED_ICON = "icons/event_selected_is_activity.png"  # the selected list row is an Activity
-PUBLIC_SELECTED_ICON = "icons/event_selected_is_public.png"      # the selected list row is a Public event
-NUKE_ZONE_SELECTED_ICON = "icons/nuke_zone_selected.png"         # the selected list row is a Nuke Blast Zone (treated like an Activity)
 ACTIVITY_COOLDOWN = 20   # seconds to leave the event list alone after blocking an Activity
 last_activity_block = 0.0
 
@@ -208,57 +103,28 @@ title_join_pending = False
 # Set by scan_map: a seasonal name was read ONLY inside quotes (tracked-challenges list), never unquoted
 last_seasonal_quoted_only = False
 
-# Friend-follow feature. Each entry is a pool: drop extra variants in here if a match is flaky.
-FRIEND_TAB_ICONS = {  # checked in this order
-    "friends": ["icons/friends_tab.png"],
-    "public": ["icons/PublicTeamTab.png"],   # PUBLIC TEAMS tab, SELECTED look (framed). Tab order: Recent, Friends, Team, Public Teams
-    "team": ["icons/team_tab.png"],
-    "recent": ["icons/recent_tab.png"],
-}
-HOMELANDER_ONLINE = ["icons/homelander_online.png", "icons/homelander_online_selected.png"]
-HOMELANDER_SELECTED = ["icons/homelander_online_selected.png"]
-HOMELANDER_VISITING = ["icons/homelander_visiting.png"]
-# Plain "+Homelander" row (no status text) = he is in OUR server, selected or not.
-HOMELANDER_SAME_SERVER = ["icons/homelander_in_server.png", "icons/homelander_in_server_selected.png"]
 # ---- Starred / hearted friends (set from the UI) ----
 # Starred = "+Homelander" role: joined first, in list order. Hearted = preferred by the friend world join protocol
 # when no starred friend is online. Everything below still says "+Homelander": it now means "the starred friend(s)".
 # "+Homelander" itself keeps the image checks above; any other name is read from the selected list row by OCR.
-DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False},
-                   {"name": "+LuxDafuqs", "star": True, "heart": True}]
+DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False}]
 friends_config = [dict(f) for f in DEFAULT_FRIENDS]
 star_target = None   # starred friend the last state read acted on: {"name", "kind": "image" | "ocr" | "icon", "index"}
-# Selected list row = a filled yellow bar. Its colour pulses between ~(180,157,82) and ~(254,215,100) (RGB).
-HIGHLIGHT_LO, HIGHLIGHT_HI = (140, 115, 45), (255, 235, 130)
-HIGHLIGHT_MIN_ROW_PX = 150          # a bar row has at least this many highlight pixels (tab frames / text have fewer)
-HIGHLIGHT_MIN_H, HIGHLIGHT_MAX_H = 14, 45
-FRIEND_ROW_STEP_WAIT = 0.4          # seconds after a Down before reading the newly selected row
 
 # +Homelander is checked when the event map comes up empty this many scans in a row
 EMPTY_SCANS_BEFORE_FRIEND_CHECK = 4
 
-# ---- Friend world join protocol (when +Homelander is offline / private) ----
-ONLINE_SELECTED_ICON = "icons/online_selected.png"          # selected friend row showing "(Online)" = in ANOTHER world
-ONLINE_UNSELECTED_ICON = "icons/online_not_selected.png"    # same label on an unselected row
-ONLINE_SELECTED_HALF_WIDTH = 31     # px, half the width of online_selected.png (62 px)
-ONLINE_UNSELECTED_HALF_WIDTH = 27   # px, half the width of online_not_selected.png (54 px)
-FRIEND_NAME_WIDTH = 280             # px of the row, left of the "(Online)" label, that holds the name
-FRIEND_NAME_MATCH = 0.85            # fuzzy name match (OCR slips); 1.0 = exact only
-FRIEND_NAME_MIN_LEN = 3             # an OCR reading shorter than this is noise: use the list position instead
 FRIEND_HOP_AFTER_SECONDS = 180      # after the first hop: stay this long with no events before hopping again (0 = hop at every check)
 MAX_FRIEND_DOWN_PRESSES = 40
 
 last_friend_check = time.time()  # time of the last +Homelander check (informational)
 
-# Friend hopping memory (wiped when +Homelander's server is reached)
-friend_memory = {"joined": [], "seen": []}   # normalised names: friends joined this session / friends noted on the list
 server_since = time.time()                    # when we arrived in the current server
 last_event_activity = time.time()             # last time we joined, or were inside, an event
 homelander_join_pending = False               # we joined +Homelander and still have to confirm it worked
 
 # Event priority: 1 Head Hunt, 2 Mutated, 3 Nuke, 4 Other public event
 PRIORITY_CHECK_INTERVAL = 60   # seconds between "is something better running?" map checks while in an event
-RESET_UP_PRESSES = 10          # Up presses to guarantee the list selection is back on Daily Op
 last_priority_check = time.time()
 joined_priority = None         # priority of the event we last joined (HUD text may not show "mutated")
 
@@ -274,19 +140,12 @@ COMPLETED_COOLDOWN = 20   # seconds between "completed" reactions (the banner li
 last_completed_handled = 0.0
 events_finished = 0             # completed / failed banners handled (the Scrap Bot's "run one event" waits on it)
 open_map_after_completion = True   # False while the Scrap Bot runs one event: stop at the banner, don't join the next
-EMOTE_KEY = "g"          # opens the emote wheel
 EMOTE_WAIT = 2.0         # seconds to let the salute play before looking for the next event
-# "Your Party Favor:" on screen (seen by image or read by OCR) -> heart emote (G, wheel UP 1, left click), then carry on.
-PARTY_FAVOR_ICON = "icons/YourPartyFavor.png"
-PARTY_FAVOR_CONFIDENCE = 0.8     # grayscale
 PARTY_FAVOR_REARM = 20           # seconds the text must be gone before it can trigger another heart (one heart per sighting)
 party_favor_last_seen = 0.0
 # The "Event Completed: Head Hunt" banner is only on screen for a few seconds, so the waits that watch for it must not
 # sleep through it (they used to sleep 10s between screen reads).
 COMPLETION_POLL_SECONDS = 3
-# Banner read without its verb ("Event ... Head Hunt", the word 'completed' not read): still counts, as long as the live
-# tracker words (bounty / hunting) are gone. False = require a completed / complete word.
-HEAD_HUNT_BANNER_LOOSE = True
 _last_near_miss_log = 0.0
 
 # Team greeting (greet protocol): a greeted friend joins the team -> heart emote, then robot emote.
@@ -296,15 +155,10 @@ _last_near_miss_log = 0.0
 GREET_ALWAYS = []   # names greeted even when not on the Friends tab (none by default)
 TEAM_GREET_READ_SECONDS = 4     # the HUD team panel is read at most this often (unchanged rows reuse their last read)
 TEAM_GREET_ABSENT_READS = 3     # gone from the panel this many reads in a row = left the team (a rejoin greets again)
-TEAM_GREET_COOLDOWN = 180       # seconds before the same friend can be greeted again (safety net; was 600, which
                                 # also swallowed a real leave + rejoin within 10 minutes)
 TEAM_GREET_PENDING_MAX = 120    # a greet that could not be played (loading, fast travel) is dropped after this long
 TEAM_MAP_PEEK_SECONDS = 15      # map open and the team panel not seen for this long: close the map to look at it
 TEAM_MAP_PEEK_BACKOFF = 60      # ...but only this often once a few peeks found no panel (labels not matching)
-team_greet = {"present": {}, "greeted": {}, "last_read": 0.0, "seeded": False,
-              "pending": {},        # normalised name -> when the join was seen (greeted as soon as the screen allows)
-              "panel_seen": 0.0,    # last time the HUD team panel was on screen and read
-              "last_peek": 0.0, "peek_misses": 0}
 
 # Start-up: the starred friend (+Homelander) is checked BEFORE a team is created. If he is online in another
 # world we join him first; the team is only created once he is confirmed in OUR world (or no friend is starred).
@@ -352,9 +206,7 @@ loading_seen = False
 SEASONAL_REPEAT_SECONDS = 20
 SEASONAL_MAX_MISSES = 3         # map scans in a row where the event is not listed any more -> it is over
 SEASONAL_MAX_SECONDS = 1500     # safety net: give up following after this long, whatever the banner did
-SEASONAL_REJOIN_BLOCK = 600     # an event that completed / failed is not joined again for this long
 seasonal_active = None          # {"name", "started", "last_travel", "misses"} while following one
-seasonal_done = {}              # seasonal name -> when it completed / failed
 last_scan_seasonal_name = None  # the seasonal event the last map scan found
 
 # Auto Scrap Bot: a starred friend read as anything but Online / In our server (private, offline) starts the Scrap Bot
@@ -371,49 +223,13 @@ auto_scrap = {"armed": True, "pending": None, "active": False, "finished": 0.0, 
 # Which event are we loading into? (event_context.py) The EVENT DETAILS loading card names it; with no card, it is the
 # event the bot was joining; no join = not an event. current_event is the latest answer.
 loading_ctx = event_context.LoadingContext()
-current_event = {"name": None, "kind": None, "how": None, "t": 0.0}
-
-# S.C.O.R.E. booster (see score_boost.py). The tracker posts its state to the Control Panel.
-boost = score_boost.BoostTracker(on_change=live_status.post_boost, on_timer=live_status.post_boost_timer)
 
 
 # --------------------------------------------------------------------------
 # Workbench menus: the event bot must never sit in one (left open by the player or the Scrap Bot)
 # --------------------------------------------------------------------------
-WORKBENCH_HINT_WORDS = ("inspect", "extract", "craft", "modify", "repair", "scrap", "lock all", "junk")
 # ("sort" is left out on purpose: the map's event list has "R) SORT" and "TAB) EXIT" too)
 WORKBENCH_EXIT_KEYS = ("tab", "esc", "esc")   # TAB) EXIT first; Esc only while a menu is still detected
-
-
-# Text only the map (normal or SELECT RESPAWN LOCATION) shows. The map's Challenges panel lists "Scrap junk to produce
-# ..." challenges and its hint bar has "TAB) EXIT", which used to read as a workbench menu: Tab then closed the respawn
-# map, Space respawned, and round it went.
-MAP_ONLY_WORDS = ("respawn", "photomode", "place marker", "zoom", "challenges", "mapbook", "expeditions",
-                  "campslots", "c.a.m.p")
-CHALLENGE_SCRAP_RE = re.compile(r"scrap\s+\S*\s*to\s+produce|ultracite\s+scrap")
-
-
-def workbench_text(words):
-    """Hint-bar words of a workbench menu (scrap / craft / modify): 'exit' plus two more of its prompts.
-    Never on the map: its challenge list ("Scrap junk to produce ...") and TAB) EXIT look the same to this test."""
-    t = " ".join(words).lower() if words else ""
-    if not t or "exit" not in t:
-        return False
-    if any(m in t for m in MAP_ONLY_WORDS) or camp_slots_text(words):
-        return False
-    t = CHALLENGE_SCRAP_RE.sub(" ", t)   # challenge / tracker lines naming scrap are not the hint bar
-    return sum(w in t for w in WORKBENCH_HINT_WORDS) >= 2
-
-
-def workbench_menu(words=None):
-    """'scrap menu' / 'workbench menu' if one is open, else None. The pixel check is ~free; OCR only if it hits."""
-    invalidate_frame()
-    f = sv.to_frame(grab_frame())
-    if sv.selected_tab_box(f) is not None and sv.parse_hint(sv.hint_text(f))["in_menu"]:
-        return "scrap menu"
-    if words is not None and workbench_text(words):
-        return "workbench menu"
-    return None
 
 
 def leave_workbench(kind):
@@ -441,13 +257,6 @@ def leave_workbench(kind):
 WHEEL_EXIT_TRIES = 3
 
 
-def weapon_wheel_text(words):
-    """The wheel's bottom hint bar: 'FAVORITES ... Mousewheel) SCROLL  Space) SELECT ... C) CHANGE  X) INSPECT/REPAIR'."""
-    t = " ".join(words).lower() if words else ""
-    hits = sum(k in t for k in ("favorites", "mousewheel", "scroll", "select", "change", "inspect/repair"))
-    return "favorites" in t and hits >= 3
-
-
 def close_weapon_wheel(words=None):
     """Tab (only while the wheel text is still read), re-reading after every press. True if it was open."""
     if words is None:
@@ -472,10 +281,6 @@ def close_weapon_wheel(words=None):
 CHALLENGES_EXIT_KEYS = ("tab", "tab", "esc")   # one at a time, a look after each. Never X (GO TO SEASON), Enter, Space, R
 
 
-def challenges_screen_text(words):
-    return mv.challenges_screen_hint(words)
-
-
 def leave_challenges_screen(words=None):
     """Tab) BACK (then Tab, then Esc if it is still up), re-reading the screen after every key. True if it was open."""
     if words is None:
@@ -497,116 +302,17 @@ def leave_challenges_screen(words=None):
 
 
 # --------------------------------------------------------------------------
-# Known Yes/No style message boxes: pick the right choice, Enter, carry on
-# --------------------------------------------------------------------------
-# (name, test on the box text, word the highlighted choice must contain before Enter)
-KNOWN_DIALOGS = [
-    ("Survival Tent could not be placed",
-     lambda n: "survival tent" in n or "stay on this world" in n or ("tent" in n.split() and "placed" in n),
-     "stay"),            # Stay On This World (NOT "Try to Find Another World", which would leave the server)
-    ("Leave your current team?",
-     lambda n: "leave your current team" in n or "leave your team" in n or "leave team" in n,
-     "yes"),
-]
-
-
-def dialog_step():
-    """
-    A gold-bordered message box we know is up: make sure the right choice is highlighted (Up moves to it, the
-    wanted one is the top choice in both), press Enter, check it closed. False if no known box is on screen.
-    The box itself must be found (pixels) before its text counts, so a 'Leave Team' button elsewhere (social menu)
-    is never mistaken for it.
-    """
-    invalidate_frame()
-    f = sv.to_frame(grab_frame())
-    box = sv.popup_box(f)
-    if box is None:
-        return False
-    text = norm_text(sv.ocr(f, box, psm=6, scale=2))
-    match = next(((name, want) for name, test, want in KNOWN_DIALOGS if test(text)), None)
-    if match is None:
-        return False
-    name, want = match
-    logger.info(f"'{name}' box on screen: choosing '{want}' and pressing Enter.")
-    for _ in range(3):
-        opt_box = sv.highlighted_option(f, box)
-        opt = sv.ocr(f, opt_box, psm=7, scale=3, accept=lambda t: len(t) >= 2) if opt_box else ""
-        if not opt or want in opt:
-            break
-        logger.info(f"Highlighted choice is {opt!r}, not '{want}': Up.")
-        inputs.arrow("up")
-        time.sleep(0.4)
-        invalidate_frame()
-        f = sv.to_frame(grab_frame())
-        box = sv.popup_box(f) or box
-    else:
-        logger.warning(f"Could not get '{want}' highlighted in the '{name}' box. Not pressing Enter.")
-        return True
-    inputs.press("enter", 0.1)
-    time.sleep(1.5)
-    invalidate_frame()
-    still = sv.popup_box(sv.to_frame(grab_frame()))
-    logger.info(f"'{name}' box {'still up, will look again next loop' if still else 'closed'}. Carrying on.")
-    return True
-
-
-def known_dialog_in_words(words):
-    """Name of a KNOWN_DIALOGS message box whose text is in these OCR words (text only), else None."""
-    if weapon_wheel_text(words):   # its "T) SURVIVAL TENT" hint is not the Survival Tent box
-        return None
-    n = norm_text(" ".join(words)) if words else ""
-    return next((name for name, test, want in KNOWN_DIALOGS if test(n)), None)
-
-
-# --------------------------------------------------------------------------
 # "You are too close to fast travel." [OK]: we are already at that event
 # --------------------------------------------------------------------------
-TOO_CLOSE_REGION = (240, 200, 800, 400)   # middle of the 1280x800 window, where the game's message boxes sit
-TOO_CLOSE_MEMORY = 900                    # seconds an event stays "we are already here" (cleared on any loading)
-TOO_CLOSE_MEMORY_SEASONAL = 120           # the seasonal followthrough re-travels on purpose: shorter memory
-too_close_events = []                     # [{"kind", "name", "t"}]
 last_join_attempt = {"kind": None, "name": None, "t": 0.0}
 last_selected_public_name = None          # event name read off the selected list row (selected_public_kind)
 last_scan_name = None                     # event name behind scan_map's best priority
-last_list_names = {}                      # row index -> event name, from the last one-pass list read
 too_close_interrupt = False               # press_join_enters hit the message (finish_join then stays put)
-
-
-def is_too_close_text(text):
-    n = norm_text(text)
-    return "too close" in n or ("close" in n.split() and "fast travel" in n)
-
-
-def too_close_visible(words=None):
-    """The 'too close to fast travel' box is on screen (from words already read, else one OCR of the middle)."""
-    if words and is_too_close_text(" ".join(words)):
-        return True
-    invalidate_frame()
-    f = sv.to_frame(grab_frame())
-    return is_too_close_text(sv.ocr(f, TOO_CLOSE_REGION, psm=6, scale=2, accept=is_too_close_text))
 
 
 def note_join_attempt(kind, name=None):
     last_join_attempt.update(kind=kind, name=name, t=time.time())
     loading_ctx.note_intent(kind, name, "event")
-
-
-def _same_event(a, b):
-    return bool(a and b) and SequenceMatcher(None, norm_text(a), norm_text(b)).ratio() >= 0.85
-
-
-def too_close_blocked(kind=None, name=None):
-    """True if we were told we are too close to this event (by name; by kind when either name is unknown)."""
-    now = time.time()
-    too_close_events[:] = [e for e in too_close_events if now - e["t"] < (
-        TOO_CLOSE_MEMORY_SEASONAL if e["kind"] == 0 else TOO_CLOSE_MEMORY)]
-    for e in too_close_events:
-        if name and e["name"]:
-            if _same_event(name, e["name"]):
-                return True
-        elif kind is not None and e["kind"] == kind:
-            return True
-    return False
 
 
 JOIN_STUCK_LIMIT = 3            # the map stays open after the join keys this many times for one event...
@@ -628,12 +334,6 @@ def note_join_stuck(kind):
     too_close_events.append({"kind": kind, "name": name, "t": now})
     at_event_already(kind, name, "the join keeps failing")
     return True
-
-
-def forget_too_close(reason):
-    if too_close_events:
-        logger.info(f"Forgetting 'too close to fast travel' events ({reason}).")
-        too_close_events.clear()
 
 
 def at_event_already(kind, name, why):
@@ -682,320 +382,8 @@ def handle_too_close(where):
 
 
 # --------------------------------------------------------------------------
-# Game process / window management
-# --------------------------------------------------------------------------
-def fo76running():
-    for process in psutil.process_iter(['pid', 'name']):
-        try:
-            if process.info['name'] in GAME_PROCS:
-                return True
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            pass
-    return False
-
-
-def close_exe():
-    killed = False
-    for proc in psutil.process_iter(['pid', 'name']):
-        try:
-            if proc.info['name'] in GAME_PROCS:
-                proc.kill()
-                killed = True
-                logger.info("Game process killed via psutil.")
-        except (psutil.NoSuchProcess, psutil.AccessDenied) as e:
-            logger.warning(f"Could not kill game process: {e}")
-    if killed:
-        time.sleep(5)
-    while fo76running():
-        logger.info("Game still running, attempting pkill.")
-        subprocess.call(["pkill", "-9", "-f", "Fallout76.exe"])
-        time.sleep(2)
-    logger.info("Game process closed.")
-
-
-STEAM_APP_ID = "1151340"
-
-
-def launch_game():
-    """The game runs through Steam (Proton), so Steam starts it by its app id. True if a launch was asked."""
-    import shutil
-    flatpak_steam = os.path.isdir(os.path.expanduser("~/.var/app/com.valvesoftware.Steam"))
-    for cmd in (["steam", "-applaunch", STEAM_APP_ID],
-                ["flatpak", "run", "com.valvesoftware.Steam", "-applaunch", STEAM_APP_ID] if flatpak_steam else None,
-                ["xdg-open", f"steam://rungameid/{STEAM_APP_ID}"]):
-        if cmd and shutil.which(cmd[0]):
-            logger.info(f"Launching game through Steam: {' '.join(cmd)}")
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-            return True
-    logger.error("Could not start Fallout 76: no Steam found (steam, the Steam Flatpak or xdg-open).")
-    return False
-
-
-def open_exe():
-    try:
-        if not launch_game():
-            return False
-
-        tries = 0
-        while not fo76running() and tries < 6:
-            time.sleep(10)
-            tries += 1
-        if not fo76running():
-            logger.warning("Game did not start after 60 seconds.")
-            return False
-
-        for i in range(10):
-            if switch_to_application(open_if_not_found=False, tries=1):
-                return True
-            logger.warning(f"Failed to switch window, attempt {i + 1}. Retrying in 5s.")
-            time.sleep(5)
-        logger.error("Failed to switch to game window after multiple tries.")
-        return False
-    except Exception:
-        logger.exception("Exception during open_exe:")
-        return False
-
-
-GAME_WINDOW_TITLES = ("Fallout76", "Project76")
-FOCUS_TRIES = 10                 # tries to bring the game window to the front before the self-destruct warning
-FOCUS_RETRY_WAIT = 2.0
-SELF_DESTRUCT_SECONDS = 30       # the warning's countdown before the game client is restarted
-SELF_DESTRUCT_WAIT = 120         # after NOOOO!: how long to wait for the player to click the game window
-
-
-def find_game_window():
-    """The game's X window, or 0."""
-    try:
-        return desktop.find_window(GAME_WINDOW_TITLES)
-    except Exception:
-        return 0
-
-
-def game_is_foreground():
-    hwnd = find_game_window()
-    try:
-        return bool(hwnd) and desktop.active_window() == hwnd and not desktop.is_minimized(hwnd)
-    except Exception:
-        return False
-
-
-FOCUS_ASKS = 3        # window-manager activation requests per focus_window()
-
-
-def focus_window(hwnd):
-    """One go at putting the window in front: ask the window manager to activate it, a few times (a minimized
-    window first has to map again). True if the window is in front afterwards."""
-    for _ in range(FOCUS_ASKS):
-        try:
-            desktop.activate(hwnd)
-        except Exception:
-            pass
-        time.sleep(0.1)
-        try:
-            if desktop.active_window() == hwnd:
-                return True
-        except Exception:
-            pass
-    return False
-
-
-def switch_to_application(open_if_not_found=True, tries=FOCUS_TRIES):
-    """
-    Bring the game window to the front. Not running at all: start it (open_if_not_found). Running: up to `tries`
-    goes at focusing its window (waiting for the window if the game is still starting). False if it never came to
-    the front: the caller decides (the event bot asks before restarting it: game_unreachable).
-    """
-    pause_control.wait_if_paused()     # F7: the game is never brought back to the front while paused
-    hwnd = find_game_window()
-    if not hwnd:
-        if fo76running():
-            logger.warning("Fallout 76 is running but its window isn't there (yet). Waiting for it.")
-            for _ in range(tries):
-                time.sleep(FOCUS_RETRY_WAIT)
-                hwnd = find_game_window()
-                if hwnd:
-                    break
-            else:
-                logger.error(f"Fallout 76 is running but no game window appeared in "
-                             f"{int(tries * FOCUS_RETRY_WAIT)}s.")
-                return False
-        else:
-            logger.warning("Fallout 76 window not found (the game isn't running).")
-            if open_if_not_found:
-                time.sleep(5)
-                return open_exe()
-            return False
-
-    try:
-        if desktop.active_window() == hwnd and not desktop.is_minimized(hwnd):
-            return True   # already focused: skip the 0.1s focus dance every step
-    except Exception:
-        pass
-    for attempt in range(tries):
-        if focus_window(hwnd):
-            if attempt:
-                logger.info(f"Game window in front (attempt {attempt + 1}/{tries}).")
-            return True
-        logger.warning(f"Game window not in front yet (attempt {attempt + 1}/{tries}).")
-        time.sleep(FOCUS_RETRY_WAIT)
-        hwnd = find_game_window() or hwnd
-    logger.error(f"Could not bring Fallout 76 to the front after {tries} tries.")
-    return False
-
-
-def game_unreachable():
-    """
-    The game window wouldn't come to the front. Not running: False (the main loop starts it). Running: never
-    killed straight away. The self-destruct warning counts down first: NOOOO! stops it (then the player clicks the
-    game window), clicking the game window stops it too, and only a countdown that runs out restarts the game.
-    Returns False = restart the game client, True = carry on.
-    """
-    if not fo76running():
-        return False
-    logger.warning(f"Fallout 76 is open but won't come to the front. Self-destruct warning: "
-                   f"{SELF_DESTRUCT_SECONDS}s to stop it (NOOOO!) or click the game window.")
-    import self_destruct
-    answer = self_destruct.countdown(SELF_DESTRUCT_SECONDS, focused=game_is_foreground)
-    if answer == "focused":
-        logger.info("Self-destruct stopped: the game window is in front again. Carrying on.")
-        return True
-    if answer == "stopped":
-        logger.info(f"Self-destruct stopped (NOOOO!). Waiting up to {SELF_DESTRUCT_WAIT}s for you to click the "
-                    "game window.")
-        end = time.time() + SELF_DESTRUCT_WAIT
-        while time.time() < end:
-            if game_is_foreground():
-                logger.info("Game window in front. Carrying on.")
-                return True
-            time.sleep(1)
-        logger.info("The game window still isn't in front. Trying again (the warning comes back if it can't).")
-        return True
-    logger.warning("Self-destruct countdown ran out: restarting the game client.")
-    return False
-
-
-# --------------------------------------------------------------------------
 # Image helpers
 # --------------------------------------------------------------------------
-GAME_REGION = (0, 0, 1280, 800)   # the game is forced to 1280x800 at 0,0 by main(); no need to scan the whole monitor
-FRAME_MAX_AGE = 0.35              # seconds a screenshot may be shared between icon searches
-_frame = {"t": 0.0, "img": None}
-_needles = {}
-
-
-def invalidate_frame():
-    _frame["t"] = 0.0
-
-
-def grab_frame():
-    """One shared screenshot for all icon searches in the same moment (was: one full-screen grab PER icon)."""
-    now = time.time()
-    if _frame["img"] is None or now - _frame["t"] > FRAME_MAX_AGE:
-        _frame["img"] = game_io.screenshot(region=GAME_REGION)
-        _frame["t"] = time.time()
-    return _frame["img"]
-
-
-def _needle(path):
-    img = _needles.get(path)
-    if img is None:
-        from PIL import Image
-        img = Image.open(path).convert("RGB")
-        _needles[path] = img
-    return img
-
-
-def find_icon_positions(icon_image, confidence=0.9, grayscale=False):
-    try:
-        path = resource_path(icon_image)
-        hay = grab_frame()
-        ox, oy = GAME_REGION[0], GAME_REGION[1]
-        out = []
-        for loc in desktop.locate_all(_needle(path), hay, confidence=confidence, grayscale=grayscale):
-            cx, cy = desktop.center(loc)
-            out.append((cx + ox, cy + oy))
-        if not out and LOG_ICON_MISSES:
-            logger.debug(f"{icon_image}: not on screen (confidence {confidence})")
-        return out
-    except Exception as e:
-        logger.error(f"Icon search error for {icon_image}: {e}")
-        return []
-
-
-def find_any(icon_list, **kw):
-    found = []
-    for icon in icon_list:
-        found += find_icon_positions(icon, **kw)
-    return found
-
-
-def icon_exists(icon):
-    return os.path.exists(resource_path(icon))
-
-
-def team_panel_rect():
-    """
-    (left, top, right, bottom) of the HUD team panel on screen, or None when not on a team.
-    Found from the TEAM / BONUS! labels and their known position inside the panel. Cached for 3s.
-    """
-    origin = team_panel_origin()
-    if origin is None:
-        return None
-    left, top = origin
-    extra = TEAM_PANEL_MEMBER_ROW_H * (TEAM_PANEL_MAX_MEMBERS - 1)
-    return left - 6, top - 6, left + TEAM_PANEL_W + 6, top + TEAM_PANEL_H + extra + 6
-
-
-def team_panel_origin(max_age=3.0):
-    """(left, top) of the HUD team panel, from its TEAM / BONUS! labels, or None when it isn't on screen."""
-    now = time.time()
-    if now - _panel_cache["t"] < max_age:
-        return _panel_cache["origin"]
-    origin = None
-    # BONUS! first: it is right-aligned, so its offset is the same for every team type. The TEAM word moves
-    # with the type name (CASUAL TEAM vs a longer legacy name), so it is only a fallback.
-    for icon, off, size in ((PLAYER_TEAM_BONUS_ICON, TEAM_BONUS_OFFSET, TEAM_BONUS_SIZE),
-                            (PLAYER_ON_TEAM_ICON, TEAM_LABEL_OFFSET, TEAM_LABEL_SIZE)):
-        if not icon_exists(icon):
-            continue
-        pos = find_icon_positions(icon, confidence=TEAM_LABEL_CONFIDENCE, grayscale=True)
-        if pos:
-            cx, cy = pos[0]
-            origin = (cx - size[0] // 2 - off[0], cy - size[1] // 2 - off[1])
-            break
-    _panel_cache["t"] = now
-    _panel_cache["origin"] = origin
-    return origin
-
-
-def find_map_icons(icons, **kw):
-    """Map icon matches, minus any inside the HUD team panel (a known false-match zone)."""
-    found = find_icon_positions(icons, **kw) if isinstance(icons, str) else find_any(icons, **kw)
-    rect = team_panel_rect()
-    if rect and found:
-        found = [p for p in found if not (rect[0] <= p[0] <= rect[2] and rect[1] <= p[1] <= rect[3])]
-    return found
-
-
-def map_evidence():
-    camp = []
-    if icon_exists(CAMP_SLOTS_ICON):
-        camp = find_map_icons(CAMP_SLOTS_ICON, confidence=CAMP_SLOTS_CONFIDENCE, grayscale=True)
-    return {"score": find_map_icons(MAP_SCORE_ICON),
-            "ops": find_map_icons(MAP_OPS_ICONS),
-            "events": find_map_icons(EVENT_ICONS),
-            "camp": camp}
-
-
-def camp_slots_text(words):
-    """'C.A.M.P. SLOTS' read by OCR ('c.a.m.p. slots' -> 'c a m p slots' -> 'campslots')."""
-    return "campslots" in norm_text(" ".join(words)).replace(" ", "")
-
-
-def map_list_words(words):
-    """Map-only text is on screen: the C.A.M.P. SLOTS label, or the event list headers."""
-    norm = norm_text(" ".join(words))
-    return camp_slots_text(words) or "activities" in norm.split() or any(m in norm for m in MAP_LIST_MARKERS)
 
 
 def map_state():
@@ -1021,10 +409,6 @@ def map_state():
     return state, ev, words
 
 
-def map_is_open():
-    return map_state()[0] == "open"
-
-
 def map_visible():
     """True only when the map is really open (see map_state). The label alone is enough, so check it first."""
     if camp_label_found():
@@ -1047,23 +431,6 @@ def okcheck():
     return False
 
 
-def camp_label_found():
-    """
-    The C.A.M.P. SLOTS label (one grayscale search, ~30 ms). On its own it means the map is open, so it is checked
-    first: the full map check is about 8 colour searches (~1.5 s) and was being run even when the label was right there.
-    """
-    return icon_exists(CAMP_SLOTS_ICON) and bool(
-        find_map_icons(CAMP_SLOTS_ICON, confidence=CAMP_SLOTS_CONFIDENCE, grayscale=True))
-
-
-def map_open_quick():
-    """Cheap map check for polling: C.A.M.P. SLOTS label, or two kinds of map icon. No OCR."""
-    if camp_label_found():
-        return True
-    ev = map_evidence()
-    return bool(ev["camp"]) or sum(bool(v) for v in ev.values()) >= 2
-
-
 def open_map():
     logger.info("Pressing M to open map.")
     clear_scan_cache()
@@ -1084,73 +451,6 @@ def open_map():
             return True
     logger.warning("Map did not appear within 12s of pressing M.")
     return False
-
-
-def close_map():
-    logger.info("Pressing M to close map.")
-    clear_scan_cache()
-    labelled = camp_label_found()   # was the label on screen? then it is the cheap thing to wait on
-    inputs.press("m", 0.1)
-    end = time.time() + 2
-    while time.time() < end:   # leave as soon as the map is gone (was a blind 2s)
-        time.sleep(0.25)
-        invalidate_frame()
-        if labelled:
-            if not camp_label_found():   # one 30 ms search instead of the full 8-search check
-                return
-            continue
-        ev = map_evidence()
-        if not any(ev.values()):
-            return
-    time.sleep(0.2)
-
-
-def cached_map_words():
-    """Words from the scan made when the map opened, if fresh; else None (scan_map then reads the screen)."""
-    if _scan_cache["words"] is not None and time.time() - _scan_cache["t"] < SCAN_CACHE_MAX_AGE:
-        return _scan_cache["words"]
-    return None
-
-
-def clear_scan_cache():
-    _scan_cache["words"] = None
-    _scan_cache["panel"] = None
-
-
-def caps_icons_found():
-    """{'yesno','ok','notenough','prompt'} -> bool, by image (cheap: shares one screenshot)."""
-    def seen(icon):
-        return icon_exists(icon) and bool(find_icon_positions(icon, confidence=CAPS_CONFIDENCE, grayscale=True))
-    return {"yesno": seen(PAY_CAPS_YESNO_ICON), "ok": seen(PAY_CAPS_OK_ICON),
-            "notenough": seen(NOT_ENOUGH_CAPS_ICON), "prompt": seen(PAY_CAPS_PROMPT_ICON)}
-
-
-def caps_state(fresh=True):
-    """caps_vision.state of a fresh look: {"box", "selected": yes / no / None, "caps", "title"}."""
-    if fresh:
-        invalidate_frame()
-    return cvis.state(sv.to_frame(grab_frame()))
-
-
-def caps_prompt_visible():
-    """A Pay Caps prompt is up: by its pixels (the box + its Yes / No block), or by the old icon pictures."""
-    try:
-        if cvis.visible(sv.to_frame(grab_frame())):
-            return True
-    except Exception:
-        logger.exception("Pay Caps check failed (falling back to the icon check):")
-    return any(caps_icons_found().values())
-
-
-def is_caps_prompt_text(words):
-    """
-    'Pay N Caps to travel to this location?' / 'It costs N Caps. You do not have enough Caps...' read by OCR.
-    Any two of pay / caps / travel, or caps with costs / enough. ('travel' alone is the normal Fast Travel banner.)
-    """
-    toks = {_clean(w) for w in words}
-    if len(toks & {"pay", "caps", "travel"}) >= 2:
-        return True
-    return "caps" in toks and bool(toks & {"cost", "costs", "enough"})
 
 
 def caps_step_dismissed_on_map():
@@ -1265,12 +565,6 @@ def caps_prompt_step(words=None):
 JOIN_ENTER_SETTLE = 0.9      # looked at this long after every Enter before the next one (a prompt can draw late)
 
 
-def enter_is_safe():
-    """A fresh look right before an Enter: no Pay Caps box (or lookalike) is up, and no 'too close' / OK box."""
-    invalidate_frame()
-    return not caps_prompt_visible()
-
-
 def press_join_enters():
     """
     Enter x4 to join the event - but never blind. If the event ended just before the row was picked, the game
@@ -1311,24 +605,6 @@ def press_join_enters():
         caps_prompt_step()
 
 
-def selected_row_type():
-    """
-    What kind of row is selected in the event list, by its icon.
-    Returns ('public', (x, y)), ('activity', (x, y)), ('nuke_zone', (x, y)) or (None, None).
-    Public is checked FIRST: it is the more specific icon, so a Public row can never be mistaken for an Activity.
-    """
-    pub = find_icon_positions(PUBLIC_SELECTED_ICON)
-    if pub:
-        return "public", pub[0]
-    act = find_icon_positions(ACTIVITY_SELECTED_ICON)
-    if act:
-        return "activity", act[0]
-    nuke = find_icon_positions(NUKE_ZONE_SELECTED_ICON)
-    if nuke:
-        return "nuke_zone", nuke[0]
-    return None, None
-
-
 # Geometry of a World Activity row, from the centre of its (matched) icon: a big type label ("Public Event") sits
 # ~5px ABOVE the centre and the event name ("Bounty Hunting: Head Hunt") in small text ~10px BELOW it. The old crop
 # (x+16, y-14, 340x28) covered only the type label and ran off the panel onto the map: it could never read the title.
@@ -1355,49 +631,11 @@ def selected_public_kind(pos):
     return p
 
 
-# The open event list is NOT grouped by type: it can be sorted alphabetically ("R) SORT (ALPHABETICAL)"), so
-# "Beasts of Burden" sits above "Bounty Hunting: Head Hunt". Row positions can't be predicted from event types:
-# every join reads the whole list first, then goes to the best row and reads it again before Enter.
-EVENT_PANE_X = (35, 245)       # x range of the World Activity pane (1280x800), where the selected row's bar is
-PANE_BAR_MIN_PX = 100          # a bar row is mostly highlight colour across the pane (its dark text lowers the count)
-PANE_BAR_MIN_H = 20            # the selected row bar is ~34 px tall (a map tooltip bar is ~13)
 MAX_LIST_ROWS = 14             # Downs while reading the list (stops earlier at the end of the list)
-LIST_ROW_PITCH = 37            # px from one row's top to the next (bar 441-475, separators at 476 / 513 / 550)
-LIST_READ_ROWS = 8             # rows below the top one that one read covers
 LIST_VERIFY_RETRIES = 2        # selected row isn't the intended event: Left, Up x10, read the list again (this often)
 LIST_CONFLICT_LIMIT = 2        # map scan and list disagree this many times in a row -> trust the list
 list_conflicts = 0
 last_joined_kind = None        # kind of the row join_event_keyboard actually joined
-
-
-def pane_bar_box():
-    """(left, top, width, height) of the selected row's yellow bar in the open event pane, or None."""
-    import numpy as np
-    x0, x1 = EVENT_PANE_X
-    frame = np.asarray(grab_frame().convert("RGB")).astype(np.int16)[:, x0:x1]
-    mask = (np.all((frame >= np.array(HIGHLIGHT_LO)) & (frame <= np.array(HIGHLIGHT_HI)), axis=2)
-            & (frame[:, :, 0] - frame[:, :, 2] > 60))
-    rows = mask.sum(axis=1) >= PANE_BAR_MIN_PX
-    best, y = None, 0
-    while y < len(rows):
-        if not rows[y]:
-            y += 1
-            continue
-        top = y
-        while y < len(rows) and rows[y]:
-            y += 1
-        if y - top >= PANE_BAR_MIN_H and (best is None or y - top > best[1]):
-            best = (top, y - top)
-    if best is None:
-        return None
-    return x0 + GAME_REGION[0], best[0] + GAME_REGION[1], x1 - x0, best[1]
-
-
-def kind_from_bar(box):
-    """Kind of the selected row read straight off its bar (rows whose icon isn't one of the known ones)."""
-    left, top, w, h = box
-    text = read_region_text(left, top, w, h, accept=lambda t: classify_row(t)[0] is not None, psm=6)
-    return classify_row(text)[0]
 
 
 def read_list_row():
@@ -1449,79 +687,6 @@ def survey_event_list():
     summary = ", ".join(f"{i}:{PRIORITY_LABELS.get(k, r or 'other')}" for i, r, k in rows)
     logger.info(f"Event list read ({len(rows)} rows): {summary}")
     return rows
-
-
-def row_from_text(text):
-    """(row type, kind) of one event-list row from all the text OCR'd in it."""
-    norm = norm_text(text)
-    toks = norm.split()
-    fuzzy = lambda word: any(SequenceMatcher(None, t, word).ratio() >= 0.8 for t in toks)
-    if "blast zone" in norm:
-        return "nuke_zone", None
-    if fuzzy("daily") and not fuzzy("public"):
-        return "daily", None
-    if fuzzy("activity") and not fuzzy("public"):
-        return "activity", None
-    kind = classify_row(text)[0]
-    if kind is not None:
-        return "public", kind
-    if fuzzy("public") or fuzzy("event"):
-        return "public", None   # a public event whose name couldn't be read
-    return None, None
-
-
-def read_event_list():
-    """
-    Read the WHOLE open event list in one OCR pass. The selection must be on the top row (after Up x10): its bar
-    marks where row 0 starts, and every text line is put in the row it sits in (rows are LIST_ROW_PITCH apart).
-    Returns [(downs, row type, kind)] for rows with text, or None if the selected bar isn't visible.
-    """
-    invalidate_frame()
-    bar = pane_bar_box()
-    if not bar:
-        return None
-    left, top, w, _ = bar
-    height = min(LIST_ROW_PITCH * (LIST_READ_ROWS + 1), GAME_REGION[1] + GAME_REGION[3] - top)
-    texts = {}
-    for y, line in read_text_lines(left, top, w, height):
-        i = int((y - top) // LIST_ROW_PITCH)
-        texts.setdefault(i, []).append(line)
-    rows = []
-    last_list_names.clear()
-    for i in sorted(texts):
-        row, kind = row_from_text(" ".join(texts[i]))
-        rows.append((i, row, kind))
-        if row == "public":
-            last_list_names[i] = classify_row(" ".join(texts[i]))[1]
-    summary = ", ".join(f"{i}:{PRIORITY_LABELS.get(k, r or '?')}" for i, r, k in rows)
-    logger.info(f"Event list read in one pass ({len(rows)} rows): {summary}")
-    return rows
-
-
-def pick_from_list(rows):
-    """(downs, kind) of the best joinable row: never Activities / Nuke Blast Zones / Daily Op. Unreadable public = 4."""
-    options = []
-    for i, row, kind in rows:
-        if row in ("activity", "nuke_zone"):
-            continue
-        if kind is None and row == "public":
-            kind = 4
-        if kind is not None and last_list_names.get(i) and too_close_blocked(kind, last_list_names[i]):
-            logger.info(f"Row {i} ({last_list_names[i]}) is an event we are already at (too close): not joining it.")
-            continue
-        if kind is not None:
-            options.append((i, kind))
-    if not options:
-        return None, None
-    top = best_kind([k for _, k in options])
-    return next((i, k) for i, k in options if k == top)
-
-
-def reset_list_position():
-    for _ in range(RESET_UP_PRESSES):
-        inputs.arrow("up")
-        time.sleep(RESET_UP_GAP)
-    time.sleep(0.25)
 
 
 def join_event_keyboard(downs=1, redo_allowed=True):
@@ -1675,11 +840,6 @@ def head_hunt_in_progress():
     return head_hunt_open and (time.time() - head_hunt_seen_at) < HEAD_HUNT_OPEN_TIMEOUT
 
 
-def is_failed(words):
-    """'Failed' on screen (a Head Hunt / seasonal event was lost). Words are already lowercase."""
-    return any("fail" in w for w in words)
-
-
 # --------------------------------------------------------------------------
 # +Homelander in a private world
 # --------------------------------------------------------------------------
@@ -1715,15 +875,6 @@ def loading_just_cleared(loading):
 # --------------------------------------------------------------------------
 # Seasonal event followthrough
 # --------------------------------------------------------------------------
-def strip_blocked_seasonals(text):
-    """Remove the names of seasonal events that already completed / failed: the map may keep listing them for a while."""
-    now = time.time()
-    for name, done_at in list(seasonal_done.items()):
-        if now - done_at >= SEASONAL_REJOIN_BLOCK:
-            del seasonal_done[name]
-            continue
-        text = re.sub(r"(?i)" + r"[^a-z0-9]+".join(re.escape(w) for w in name.split()), " ", text)
-    return text
 
 
 def seasonal_start(name):
@@ -1746,17 +897,6 @@ def seasonal_end(reason):
         seasonal_done[st["name"]] = time.time()
         logger.info(f"Seasonal followthrough over: '{st['name']}' {reason}. Not joining it again for {SEASONAL_REJOIN_BLOCK}s.")
     seasonal_active = None
-
-
-def seasonal_outcome(words):
-    """'completed' / 'failed' next to a seasonal event name (unquoted: quoted names are the challenge list). Else None."""
-    completed, failed = is_completed(words), is_failed(words)
-    if not (completed or failed):
-        return None
-    unquoted, _quoted_only = seasonal_names(" ".join(words))
-    if not unquoted:
-        return None  # a "completed" toast for something else
-    return "completed" if completed else "failed"
 
 
 def seasonal_map_step(words):
@@ -1961,15 +1101,15 @@ def reset_unknown_screen():
     unknown_screen_count = 0
 
 
+UNKNOWN_SCREEN_GUARD_AT = 1   # unrecognised screens in a row (the map would not open) before the screen guard steps in
+
+
 def settle_to_world(purpose, allow=(), timeout=None):
     """screen_guard: get out of whatever is on screen (loading, title screen, menus, prompts ...) to the normal game
     view. True when there. Never raises, never hangs; see screen_guard.py."""
     import screen_guard
     kw = {} if timeout is None else {"timeout": timeout}
     return screen_guard.settle(sys.modules[__name__], purpose, allow=allow, **kw)
-
-
-UNKNOWN_SCREEN_GUARD_AT = 1   # unrecognised screens in a row (the map would not open) before the screen guard steps in
 
 
 def note_unknown_screen(words):
@@ -1995,20 +1135,6 @@ def note_unknown_screen(words):
             logger.error(f"Could not save the debug screenshot: {e}")
 
 
-def tab_continue_visible():
-    """'Tab) CONTINUE' by image. Looser than the other icons (0.8, grayscale), but still scale-sensitive."""
-    return bool(find_any(TAB_CONTINUE_ICONS, confidence=0.8, grayscale=True))
-
-
-def is_tab_continue_text(words):
-    """
-    'Tab) CONTINUE' read by OCR, independent of screen scale. The first letter is often misread
-    (the selected state reads as '‘ab) continue'), so any word ending in 'ab' plus 'continue'.
-    """
-    tokens = norm_text(" ".join(words)).split()
-    return "continue" in tokens and any(tok.endswith("ab") for tok in tokens)
-
-
 def tab_continue_step():
     """'Tab) CONTINUE' (selected or not): press Tab, assume the next screen is the main menu, and treat it as such."""
     logger.info("Tab) CONTINUE on screen. Pressing Tab and treating the next screen as the main menu.")
@@ -2017,128 +1143,7 @@ def tab_continue_step():
     return title_screen_join()
 
 
-def team_bonus_multiplier(text):
-    """The N of 'X<N> BONUS' (1-4) in OCR text, or None. OCR often reads the 1 as l or i."""
-    m = TEAM_BONUS_RE.search(norm_text(text))
-    if not m:
-        return None
-    return {"l": 1, "i": 1}.get(m.group(1)) or int(m.group(1))
-
-
-def player_on_team():
-    """
-    True if the HUD shows ANY team: TEAM label, BONUS! label (both matched loosely, so the type name and the
-    X1-X4 multiplier do not matter), or 'X1'..'X4 BONUS' read from the HUD corner by OCR.
-    """
-    labels = [i for i in (PLAYER_ON_TEAM_ICON, PLAYER_TEAM_BONUS_ICON) if icon_exists(i)]
-    if labels and find_any(labels, confidence=TEAM_LABEL_CONFIDENCE, grayscale=True):
-        return True
-    mult = team_bonus_multiplier(read_block_text(*TEAM_HUD_OCR_REGION))
-    if mult:
-        logger.info(f"Team bonus X{mult} read from the HUD by OCR: on a team.")
-        return True
-    return False
-
-
-def social_tab_from_matches(friends, team, recent, public=False):
-    """
-    Which social tab is SELECTED, from which tab images matched. friends_tab.png and PublicTeamTab.png are the
-    SELECTED look (framed); team_tab.png / recent_tab.png are the UNSELECTED look, so a visible TEAM / RECENT image
-    means that tab is NOT selected. Tab order: Friends, Team, Public Teams, Recent (it wraps).
-      friends image                    -> Friends        public image (framed)          -> Public Teams
-      Team image, no Recent image      -> Recent         Recent image, no Team image    -> Team
-      both or neither (Friends / Public selected but not matched, or mid-animation)   -> None (unknown)
-    """
-    if friends:
-        return "friends"
-    if public:
-        return "public"
-    if team and not recent:
-        return "recent"
-    if recent and not team:
-        return "team"
-    return None
-
-
-def tab_is_framed(icon, pos, need=0.5):
-    """
-    A match of a SELECTED-look tab image (friends_tab.png / PublicTeamTab.png) really is the selected tab: the
-    yellow frame lines of the image are on screen there too. The tab's plain (unselected) label can match the
-    image on its text alone; then those lines are dark. True if it can't be checked (no screenshot).
-    """
-    try:
-        import numpy as np
-        needle = np.asarray(_needle(resource_path(icon))).astype(np.int16)
-        hay = np.asarray(grab_frame().convert("RGB")).astype(np.int16)
-        h, w = needle.shape[:2]
-        x0, y0 = int(pos[0] - GAME_REGION[0] - w // 2), int(pos[1] - GAME_REGION[1] - h // 2)
-
-        def yellow(a):
-            return (a[..., 0] > 140) & (a[..., 1] > 110) & (a[..., 2] < 120) & (a[..., 0] - a[..., 2] > 60)
-        rows = [r for r in range(h) if yellow(needle[r]).mean() > 0.6]     # the frame's top / bottom lines
-        if not rows:
-            return True
-        hits = []
-        for r in rows:
-            best = 0.0
-            for dy in (-1, 0, 1):          # a pixel of slack for the match position
-                y = y0 + r + dy
-                if 0 <= y < hay.shape[0]:
-                    seg = hay[y, max(0, x0):max(0, x0 + w)]
-                    if len(seg):
-                        best = max(best, float(yellow(seg).mean()))
-            hits.append(best)
-        return float(np.mean(hits)) >= need * 0.6     # the image's lines are >60% yellow: half of that
-    except Exception:
-        return True
-
-
-def selected_social_tab():
-    """The selected social menu tab: read off its box label (exact), else from the tab icons (the old way)."""
-    try:
-        label = tv.social_tab_label(sv.to_frame(grab_frame()))
-        if label:
-            return label
-    except Exception as e:
-        logger.debug(f"social tab label read: {e}")
-    public = [p for p in find_any(FRIEND_TAB_ICONS["public"])
-              if tab_is_framed(FRIEND_TAB_ICONS["public"][0], p)]
-    return social_tab_from_matches(bool(find_any(FRIEND_TAB_ICONS["friends"])),
-                                   bool(find_any(FRIEND_TAB_ICONS["team"])),
-                                   bool(find_any(FRIEND_TAB_ICONS["recent"])),
-                                   bool(public))
-
-
 _social = {"via_map": False}
-
-
-CROUCH_TRIES = 3
-
-
-def crouching():
-    """True while the character is crouching: the [ HIDDEN ] brackets are up top."""
-    try:
-        return bool(mv.is_crouched(menu_frame()))
-    except Exception as e:
-        logger.warning(f"Could not check for crouching: {e}")
-        return False
-
-
-def stand_up():
-    """
-    Crouching ([ HIDDEN ]) makes the Whitespring walk fall short of the bench every time, so before walking the bot
-    looks, and a crouching character presses Ctrl (the crouch toggle) and looks again. True once standing.
-    """
-    for attempt in range(1, CROUCH_TRIES + 1):
-        if not crouching():
-            return True
-        logger.info(f"Crouching ([ HIDDEN ]): pressing Ctrl to stand up (try {attempt}/{CROUCH_TRIES}).")
-        inputs.press("LEFT_CTRL", 0.1)
-        time.sleep(1.0)
-    standing = not crouching()
-    if not standing:
-        logger.warning("Still crouching after trying to stand up.")
-    return standing
 
 
 def open_social_menu(over_menu=False):
@@ -2200,9 +1205,6 @@ def open_public_teams_tab():
         return True
     logger.warning("Could not reach the Public Teams page.")
     return False
-
-
-open_team_tab = open_public_teams_tab   # old name, kept so nothing else breaks
 
 
 def team_check():
@@ -2271,105 +1273,8 @@ def team_check():
     return True
 
 
-MAIN_MENU_UP_PRESSES = 10   # Up x10 from anywhere in the main menu lands on PLAY (the top)
 MAIN_MENU_WAIT = 6           # seconds to wait for the main menu to come up (after Tab) CONTINUE)
 PLAY_SELECT_WAIT = 8         # seconds to wait for the play select screen after Enter on PLAY
-
-
-def menu_frame():
-    """A fresh screenshot of the game window as an RGB array, for menu_vision."""
-    invalidate_frame()
-    return sv.to_frame(grab_frame())
-
-
-def main_menu_visible(words=None):
-    """
-    The main menu (PLAY / CHARACTER / ATOMIC SHOP ...). The old "V) INFO" badge template first, then the yellow
-    highlight bar + the menu column read on its own (menu_vision): the badge now reads "R) INFO", and the
-    full-screen OCR of the menu is mostly noise. Cheap when it's not the menu: no bar, no OCR.
-    """
-    if find_any(MENU_ICONS):
-        return True
-    return mv.is_main_menu(menu_frame(), words)
-
-
-def play_select_visible():
-    """The play select screen: ADVENTURE / PRIVATE ADVENTURE / HIGH RISK / CUSTOM WORLD."""
-    return mv.is_play_select(menu_frame())
-
-
-def wait_for_screen(check, seconds, label, poll=0.5):
-    """Poll check() until it's True or `seconds` have passed."""
-    end = time.time() + seconds
-    while True:
-        if check():
-            return True
-        if time.time() >= end:
-            logger.info(f"{label} did not show up within {seconds}s.")
-            return False
-        time.sleep(poll)
-
-
-def select_play():
-    """
-    Main menu: log which item is highlighted, Up x10 to the top, then make sure PLAY is the one highlighted.
-    If the menu wraps around (Up x10 over 10 items = back where it started), the item read after the presses
-    says how many more Ups PLAY is away. False if PLAY could not be selected.
-    """
-    sel = mv.selected_item(menu_frame())
-    logger.info(f"Main menu: {mv.selected_label(sel)} is selected. Up x{MAIN_MENU_UP_PRESSES} to PLAY.")
-    for _ in range(MAIN_MENU_UP_PRESSES):
-        inputs.arrow("up")
-        time.sleep(0.15)
-    time.sleep(0.4)
-    for _ in range(3):
-        now = mv.selected_item(menu_frame())
-        if now == 0:
-            return True
-        if now is None:
-            # Highlight not readable (a small item's bar, or a frame mid-animation): Up x10 from anywhere is PLAY.
-            logger.info("Main menu: highlight not readable after the Up presses. Taking PLAY (the top) as selected.")
-            return True
-        logger.info(f"Main menu: {mv.selected_label(now)} still selected. Up x{now} more.")
-        for _ in range(now):
-            inputs.arrow("up")
-            time.sleep(0.15)
-        time.sleep(0.4)
-    return False
-
-
-def select_adventure():
-    """Play select: make sure ADVENTURE (the first card) has the yellow frame. False if it could not be selected."""
-    for _ in range(3):
-        card = mv.selected_card(menu_frame())
-        if card == 0:
-            return True
-        presses = card if card is not None else len(mv.PLAY_SELECT_CARDS)
-        logger.info(f"Play select: {mv.PLAY_SELECT_CARDS[card] if card is not None else 'no card'} selected. "
-                    f"Left x{presses} to ADVENTURE.")
-        for _ in range(presses):
-            inputs.arrow("left")
-            time.sleep(0.25)
-        time.sleep(0.4)
-        if card is None and mv.selected_card(menu_frame()) is None:
-            logger.info("Play select: card frame not readable. Taking ADVENTURE (the far left) as selected.")
-            return True
-    return False
-
-
-MENU_GUESS_MAX = 2          # main menu guesses from full-screen words that didn't confirm, in a row
-MENU_GUESS_PAUSE = 120      # then no such guess for this long (the real main menu is still found by its bar / badge)
-_menu_guess = {"fails": 0, "t": 0.0}
-
-
-def main_menu_guess_allowed():
-    """step()'s main menu guess from the full-screen words: off for a while after it kept being wrong."""
-    if _menu_guess["fails"] < MENU_GUESS_MAX:
-        return True
-    if time.time() - _menu_guess["t"] >= MENU_GUESS_PAUSE:
-        _menu_guess["fails"] = 0
-        return True
-    return False
 
 
 def title_screen_join():
@@ -2708,7 +1613,6 @@ def startup_step(words, only=None):
 # --------------------------------------------------------------------------
 # Screen text
 # --------------------------------------------------------------------------
-HEAD_HUNT_WORDS = {"bounty", "hunting", "head", "hunt"}
 POST_JOIN_WAIT = 20  # seconds
 
 
@@ -2724,22 +1628,6 @@ def read_screen_words():
 # loop (stats, the completed emote, the map for the next event), even if the banner has gone by then.
 pending_completion = None          # {"t": when seen, "words": [...]}
 PENDING_COMPLETION_MAX_AGE = 90     # older than this: the moment has passed, dropped
-
-
-def completion_banner(words):
-    """An event / Head Hunt completed banner in these words (stricter than the main loop's check: this runs on every
-    screen read, so it also wants an event word or a known event name next to 'completed')."""
-    try:
-        if not words or map_list_words(words) or camp_slots_text(words) or is_loading(words):
-            return False          # the map's lists and loading screen tips talk about events too
-        if head_hunt_completed(words):
-            return True
-        if not is_completed(words):
-            return False
-        toks = norm_text(" ".join(words)).split()
-        return "event" in toks or classify_event(" ".join(words))[0] is not None
-    except Exception:
-        return False
 
 
 def note_completion_seen(words):
@@ -2760,35 +1648,6 @@ def take_pending_completion():
     return None
 
 
-def _clean(word):
-    return word.strip().lower().strip(".:;,!?()[]")
-
-
-LOADING_LOOKALIKES = {"looking", "lodging", "loving", "locking", "logging", "lowing", "loaded", "loader", "lobbing",
-                      "lofting", "lording", "lowering"}
-
-
-def is_loading(words):
-    """
-    Any OCR word that STARTS with 'loading' after stray punctuation ('loading', 'loading...', "'loading"), or an OCR
-    slip of it ('loboing..', 'loadinq'). Words that merely contain it (reloading, downloading) are not the loading
-    screen. Seasonal events have their own loading card ("EVENT DETAILS" + description), which counts too.
-    """
-    for w in words:
-        t = re.sub(r"[^a-z]", "", w.lower().replace("0", "o").replace("1", "l"))   # OCR digit slips
-        if t.startswith("loading"):
-            return True
-        if (t.startswith("lo") and 6 <= len(t) <= 9 and t not in LOADING_LOOKALIKES
-                and SequenceMatcher(None, t[:7], "loading").ratio() >= 0.7):
-            return True
-    return "event details" in norm_text(" ".join(words))
-
-
-def loading_icon_present():
-    """Template match on the LOADING banner (works even if OCR misses it)."""
-    return bool(find_icon_positions(LOADING_ICON))
-
-
 def loading_now(words=None):
     """Loading screen detected by image first, then by OCR text."""
     if loading_icon_present():
@@ -2796,51 +1655,6 @@ def loading_now(words=None):
     if words is None:
         words = read_screen_words()
     return is_loading(words)
-
-
-TEAM_TYPE_WORDS = {"hunting", "casual", "building", "event", "exploration", "roleplay", "pvp"}
-
-
-def strip_team_labels(words):
-    """
-    Drop the HUD team panel's title ("HUNTING TEAM", "CASUAL TEAM" ...) from the screen words. A Hunting Team's
-    title has the word 'hunting' in it, which used to make the bot think a Head Hunt was on screen.
-    'team' is matched loosely (OCR: 'tean', 'teah', 'team:').
-    """
-    out, skip = [], False
-    cleaned = [_clean(w) for w in words]
-    for i, w in enumerate(words):
-        if skip:
-            skip = False
-            continue
-        nxt = cleaned[i + 1] if i + 1 < len(cleaned) else ""
-        if cleaned[i] in TEAM_TYPE_WORDS and (nxt.startswith("tea") or SequenceMatcher(None, nxt, "team").ratio() >= 0.75):
-            skip = True        # drop "hunting" AND "team"
-            continue
-        out.append(w)
-    return out
-
-
-def is_head_hunt(words):
-    """
-    'Bounty Hunting: Head Hunt' (the event tracker / banner) on screen. Needs the phrase 'head hunt' /
-    'bounty hunting', or two different words of it ('hunt down ... head honchos' in the tracker counts),
-    after the team panel title is removed: 'HUNTING TEAM' alone is a team type, not a Head Hunt.
-    """
-    words = strip_team_labels(words)
-    norm = norm_text(" ".join(words))
-    if "head hunt" in norm or "bounty hunting" in norm or "headhunt" in norm:
-        return True
-    return len({_clean(w) for w in words} & HEAD_HUNT_WORDS) >= 2
-
-
-LIMBO_PHRASES = ("world full", "found world")
-
-
-def in_limbo(words):
-    """'World Full' / 'Found World' on screen."""
-    text = " ".join(words).lower()
-    return any(phrase in text for phrase in LIMBO_PHRASES)
 
 
 def wait_in_limbo():
@@ -2873,15 +1687,6 @@ def world_ready(action):
         return True
     logger.info(f"Not {action}: on {where}. Will try again once in the world.")
     return False
-
-
-def screen_is_dark(threshold=18):
-    """A (nearly) black frame: the gap between the fast travel text and the loading screen, not a game view."""
-    try:
-        import numpy as np
-        return float(np.asarray(grab_frame().convert("L")).mean()) < threshold
-    except Exception:
-        return False
 
 
 POST_JOIN_DETECT_TRIES = 8
@@ -3051,36 +1856,6 @@ def wait_after_join(target_priority=None):
 # --------------------------------------------------------------------------
 # Friend follow (+Homelander)
 # --------------------------------------------------------------------------
-def press_chord(*keys, hold=0.1):
-    """Hold several keys together (e.g. LEFT_CTRL + TAB)."""
-    codes = [inputs.scan_codes[k] for k in keys]
-    for c in codes:
-        inputs.press_key(c)
-        time.sleep(0.05)
-    time.sleep(hold)
-    for c in reversed(codes):
-        inputs.release_key(c)
-        time.sleep(0.05)
-
-
-def find_friend_tab():
-    """
-    Is the social menu open? Returns the name of the first tab IMAGE that matched, or None. This is NOT the
-    selected tab (team_tab.png / recent_tab.png are the unselected look): use selected_social_tab() for that.
-    """
-    for name, icons in FRIEND_TAB_ICONS.items():
-        if find_any(icons):
-            return name
-    return None
-
-
-def stop_bot(message):
-    logger.error(message)
-    try:
-        desktop.message_box(message, "John76 stopped")
-    except Exception:
-        pass
-    sys.exit(0)
 
 
 def close_friends_menu():
@@ -3107,80 +1882,6 @@ def close_friends_menu():
         if map_visible():       # the social menu was opened from the map: put the map away too
             close_map()
     return closed
-
-
-SOCIAL_TAB_ORDER = ["friends", "team", "public", "recent"]   # left to right in the social menu
-SOCIAL_TAB_LABELS = {"recent": "Recent", "friends": "Friends", "team": "Team", "public": "Public Teams"}
-# The tabs WRAP (Right on Recent -> Friends, Left on Friends -> Recent), so pressing one way always ends up on any
-# tab. Two full laps of presses cover dropped keys and moments when the selected tab can't be read.
-SOCIAL_TAB_MAX_PRESSES = 2 * len(SOCIAL_TAB_ORDER) + 2
-FRIENDS_TAB_MAX_PRESSES = SOCIAL_TAB_MAX_PRESSES   # old name
-
-
-def social_tab_step(current, target):
-    """
-    Which arrow takes `current` to `target` soonest, the tabs wrapping round: ('left' | 'right', presses).
-    A tie (two tabs away) goes Left. Unknown current tab: Right (it wraps, so it gets there anyway).
-    """
-    n = len(SOCIAL_TAB_ORDER)
-    if current not in SOCIAL_TAB_ORDER:
-        return "right", None
-    right = (SOCIAL_TAB_ORDER.index(target) - SOCIAL_TAB_ORDER.index(current)) % n
-    left = (n - right) % n
-    return ("right", right) if right < left else ("left", left)
-
-
-def go_to_social_tab(target):
-    """
-    Social menu is open: get onto the `target` tab ('friends' | 'team' | 'public' | 'recent') and CONFIRM it is the
-    selected one. True once confirmed. One arrow press at a time, re-reading the selected tab after each. The
-    direction is the short way round from the first tab read, and then it is KEPT: the tabs wrap, so one direction
-    always reaches every tab, while turning round on a misread tab could swing between two tabs for ever. A
-    dropped key is simply pressed again. False only after two full laps without reaching it.
-    """
-    label = SOCIAL_TAB_LABELS[target]
-    presses, tab, key, expected = 0, None, None, None
-    while True:
-        invalidate_frame()
-        tab = selected_social_tab()
-        if tab == target:
-            if presses:
-                logger.info(f"Confirmed on the {label} tab.")
-            return True
-        if presses >= SOCIAL_TAB_MAX_PRESSES:
-            break
-        if key is None:
-            key, n = social_tab_step(tab, target)
-            if tab is None:
-                logger.info(f"Social menu: can't tell which tab is selected. {key.capitalize()} until {label} "
-                            "(the tabs wrap).")
-            else:
-                logger.info(f"Social menu is on {SOCIAL_TAB_LABELS[tab]}. {key.capitalize()} x{n} to {label} "
-                            "(the tabs wrap).")
-        elif tab is not None and tab != expected:
-            logger.info(f"Social menu reads {SOCIAL_TAB_LABELS[tab]} (expected "
-                        f"{SOCIAL_TAB_LABELS.get(expected, 'another tab')}). Still {key.capitalize()}: the tabs "
-                        "wrap, it gets there.")
-        start = tab
-        inputs.arrow(key)
-        time.sleep(0.7)
-        presses += 1
-        expected = None
-        if start in SOCIAL_TAB_ORDER:
-            expected = SOCIAL_TAB_ORDER[(SOCIAL_TAB_ORDER.index(start) + (1 if key == "right" else -1))
-                                        % len(SOCIAL_TAB_ORDER)]
-    logger.warning(f"Could not confirm the {label} tab after {presses} presses "
-                   f"(selected tab: {SOCIAL_TAB_LABELS.get(tab, 'unknown')}).")
-    return False
-
-
-def go_to_friends_tab(tab=None):
-    """Social menu is open: get onto the Friends tab and confirm it (go_to_social_tab). `tab` is ignored (old
-    callers pass it): the screen is always read again. False = Friends not confirmed: don't read the list."""
-    if go_to_social_tab("friends"):
-        return True
-    logger.warning("Not reading the Friends list.")
-    return False
 
 
 def reset_friends_selection():
@@ -3232,9 +1933,6 @@ def starred_on_screen():
         if icons and find_any(icons):
             return name
     return None
-
-
-friend_board = friend_status.Board(on_change=lambda snap: live_status.post("friends", snap))
 
 
 def note_friend_reading(raw_name, state):
@@ -3315,77 +2013,6 @@ def hearted_norms():
     return [norm_friend_name(f["name"]) for f in friends_config if f["heart"]]
 
 
-def is_homelander_name(name):
-    return norm_friend_name(name) == "homelander"
-
-
-def selected_row_box():
-    """(left, top, width, height) of the yellow selected-row bar in the game window, or None."""
-    import numpy as np
-    frame = np.asarray(grab_frame().convert("RGB")).astype(np.int16)
-    lo, hi = np.array(HIGHLIGHT_LO), np.array(HIGHLIGHT_HI)
-    mask = np.all((frame >= lo) & (frame <= hi), axis=2) & (frame[:, :, 0] - frame[:, :, 2] > 60)
-    rows = mask.sum(axis=1) >= HIGHLIGHT_MIN_ROW_PX
-    best, y = None, 0
-    while y < len(rows):
-        if not rows[y]:
-            y += 1
-            continue
-        top = y
-        while y < len(rows) and rows[y]:
-            y += 1
-        h = y - top
-        if HIGHLIGHT_MIN_H <= h <= HIGHLIGHT_MAX_H:
-            cols = np.where(mask[top:y].sum(axis=0) >= h // 2)[0]
-            if len(cols) and (best is None or len(cols) * h > best[4]):
-                best = (int(cols[0]), top, int(cols[-1] - cols[0] + 1), h, len(cols) * h)
-    if best is None:
-        return None
-    left, top, w, h, _ = best
-    return left + GAME_REGION[0], top + GAME_REGION[1], w, h
-
-
-def _state_of(words):
-    """Row status words -> 'same_server' (none) / 'online' / 'visiting' / 'other'."""
-    joined = " ".join(words)
-    if not words:
-        return "same_server"
-    if any(SequenceMatcher(None, w, "online").ratio() >= 0.75 for w in words):
-        return "online"
-    if "visit" in joined or "priv" in joined:
-        return "visiting"
-    return "other"
-
-
-def parse_friend_row(text):
-    """'+Name (Online)' -> ('name', 'online'). States: online / visiting / same_server (no status) / other."""
-    text = text.strip()
-    if "(" in text:
-        name, _, status = text.partition("(")
-        words = norm_text(status).split()
-    else:   # OCR dropped the bracket: the status words are the last ones
-        words = norm_text(text).split()
-        status_words = []
-        while words and any(SequenceMatcher(None, words[-1], s).ratio() >= 0.75
-                            for s in ("online", "visiting", "private")):
-            status_words.insert(0, words.pop())
-        name, words = "".join(words), status_words
-    name = norm_friend_name(name)
-    if len(name) < FRIEND_NAME_MIN_LEN:
-        return None
-    return name, _state_of(words)
-
-
-def parse_row_status(text):
-    """Only the status of a row's text: 'online' / 'visiting' when the words are really there (after the bracket, or
-    the last two words when OCR dropped it), else None. A row with NO status (= in our server) is never reported
-    from here: an empty or garbled reading looks the same."""
-    text = text.strip()
-    words = norm_text(text.partition("(")[2] if "(" in text else " ".join(text.split()[-2:])).split()
-    state = _state_of([w for w in words if len(w) >= 4])
-    return state if state in ("online", "visiting") else None
-
-
 def read_selected_friend_row():
     """[(name, state), ...] read from the selected Friends row (both OCR polarities), or [] if no row is selected."""
     global last_row_box
@@ -3411,19 +2038,6 @@ def read_selected_friend_row():
 FRIEND_PAGE_MAX = 12                 # pages at most (180 friends)
 FRIEND_PAGE_KEY_WAIT = 0.22          # after each Down while paging (the selection / scroll redraw)
 FRIEND_LIST_CACHE_SECONDS = 25       # a list read this recently, menu still open: used again (no second scan)
-_friend_list_cache = {"t": 0.0, "rows": None}
-
-
-def _parse_ok(text):
-    return parse_friend_row(text) is not None
-
-
-LISTED_SAME = 0.92   # two list rows are the same friend read twice only when this alike (friends' names can be close)
-
-
-def same_listed(a, b):
-    """The same row read again on another page (the OCR can differ by a stray character), not just a similar name."""
-    return a == b or (len(a) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= LISTED_SAME)
 
 
 def scan_friend_list(force=False):
@@ -3490,10 +2104,6 @@ def scan_friend_list(force=False):
                 f"{sum(1 for r in rows if r[2] == 'online')} online in other worlds, "
                 f"{sum(1 for r in rows if r[2] == 'same_server')} in our server.")
     return rows
-
-
-def forget_friend_list():
-    _friend_list_cache["rows"] = None
 
 
 def friend_list_states(targets):
@@ -3704,8 +2314,6 @@ last_friend_icon_pass = 0.0
 _in_icon_pass = False
 last_row_box = None                  # (left, top, w, h), screen coordinates, of the selected row bar last read
 row_geometry = None                  # (left, w, h) of a list row: for rows that are not selected (no bar to measure)
-_icon_noted = {}                     # normalised friend name -> when their icon was last cut out
-_icon_debug_done = set()
 
 
 def tracked_friends():
@@ -3725,46 +2333,6 @@ def friend_icon_pass_due():
     missing = any(friend_icons.icon_path(n) is None for n, _ in tracked_friends())
     wait = FRIEND_ICON_RETRY_SECONDS if missing else FRIEND_ICON_RECHECK_SECONDS
     return time.time() - last_friend_icon_pass >= wait
-
-
-def row_picture(box):
-    """The part of the game screen inside box = (left, top, w, h) in screen coordinates, as an image."""
-    frame = grab_frame()
-    left, top, w, h = box
-    x, y = left - GAME_REGION[0], top - GAME_REGION[1]
-    x0, y0 = max(0, x), max(0, y)
-    x1, y1 = min(frame.size[0], x + w), min(frame.size[1], y + h)
-    if x1 - x0 < 20 or y1 - y0 < 8:
-        return None
-    return frame.crop((x0, y0, x1, y1))
-
-
-def capture_friend_icon(name, box, selected=True):
-    """Cut `name`'s icon out of their row (box = the row in screen coordinates) and keep it if it is new or has
-    changed. Returns 'new' / 'updated' / 'same' / 'rejected'. Never raises: the icon is a nicety."""
-    try:
-        row = row_picture(box)
-        if row is None:
-            return "rejected"
-        icon = friend_icons.extract_icon(row, use_learned=selected)
-        key = norm_friend_name(name)
-        if key not in _icon_debug_done:   # the first row cut per friend per run: see what was cropped, and from what
-            _icon_debug_done.add(key)
-            try:
-                os.makedirs(paths.state("debug"), exist_ok=True)
-                row.save(os.path.join(paths.state("debug"), f"friend_row_{key}.png"))
-                if icon is not None:
-                    icon.save(os.path.join(paths.state("debug"), f"friend_icon_{key}.png"))
-            except Exception:
-                pass
-        result = friend_icons.update(name, icon)
-        _icon_noted[key] = time.time()
-        if result in ("new", "updated"):
-            logger.info(f"Friend icon {result}: {name}.")
-        return result
-    except Exception as e:
-        logger.debug(f"Friend icon for {name!r} skipped: {e}")
-        return "rejected"
 
 
 def note_friend_icons(rows, done):
@@ -3844,54 +2412,6 @@ def select_friend_row(index, name):
     forget_friend_list()
     hit = find_and_select_friend(norm)          # leaves them selected
     return bool(hit and hit[0] == "online")
-
-
-def friend_image_pools(name):
-    """
-    Image pools for a friend, shaped like +Homelander's: {"online", "selected", "visiting", "same_server"}.
-    +Homelander = his built-in images plus any added in the UI. Others = pictures added in the UI (icons/friends).
-    """
-    f = {s: friend_images.slot_files(name, s) for s in friend_images.SLOT_KEYS}
-    pools = {"online": f["online"] + f["online_selected"], "selected": list(f["online_selected"]),
-             "visiting": list(f["visiting"]), "same_server": f["in_server"] + f["in_server_selected"]}
-    if is_homelander_name(name):
-        pools = {"online": HOMELANDER_ONLINE + pools["online"], "selected": HOMELANDER_SELECTED + pools["selected"],
-                 "visiting": HOMELANDER_VISITING + pools["visiting"],
-                 "same_server": HOMELANDER_SAME_SERVER + pools["same_server"]}
-    return pools
-
-
-def pools_complete(pools):
-    """True if every state can be seen by image (otherwise a miss is double-checked by reading the list)."""
-    return all(pools[k] for k in ("online", "visiting", "same_server"))
-
-
-def read_image_states(named_pools):
-    """
-    {name: state} for friends checked by image. Up to 3 looks, 1s apart, until all are found or one is in our server.
-    Order matters: the plain name image also scores ~0.88 inside the "(Online)" row, so Online / Visiting go first.
-    """
-    states = {}
-    for attempt in range(3):
-        for name, pools in named_pools.items():
-            if name in states:
-                continue
-            if pools["online"] and find_any(pools["online"]):
-                states[name] = "online"
-            elif pools["visiting"] and find_any(pools["visiting"]):
-                states[name] = "visiting"
-            elif pools["same_server"] and find_any(pools["same_server"]):
-                states[name] = "same_server"
-        if len(states) == len(named_pools) or "same_server" in states.values():
-            break
-        if attempt < 2:
-            time.sleep(1)
-    return states
-
-
-def read_homelander_image_state():
-    """+Homelander by his images: 'online' (in another server), 'visiting' (private), 'same_server', or None."""
-    return read_image_states({"+Homelander": friend_image_pools("+Homelander")}).get("+Homelander")
 
 
 def read_homelander_state():
@@ -3977,57 +2497,6 @@ def note_event_activity():
     global last_event_activity, in_game_confirmed
     last_event_activity = time.time()
     in_game_confirmed = True  # inside / joining an event: definitely in the game world
-
-
-def norm_friend_name(text):
-    """lowercase letters/digits only ('+Tex_Ranger99' -> 'texranger99')."""
-    return re.sub(r"[^a-z0-9]", "", text.lower())
-
-
-def same_friend(a, b):
-    """Fuzzy name match, tolerant of OCR slips. Unreadable (empty) names never match."""
-    if not a or not b:
-        return False
-    if a == b:
-        return True
-    if len(a) >= 8 and len(b) >= 8 and (a in b or b in a):  # long distinctive names with stray edge characters
-        return True
-    return difflib.SequenceMatcher(None, a, b).ratio() >= FRIEND_NAME_MATCH
-
-
-def friend_in(names, name):
-    return any(same_friend(n, name) for n in names)
-
-
-def friend_row_name(pos, half_width):
-    """Name on the friend row whose '(Online)' label is centred at pos (the name sits to its left)."""
-    x, y = pos
-    right = x - half_width - 4
-    readings = read_region_text(right - FRIEND_NAME_WIDTH, y - 14, FRIEND_NAME_WIDTH, 28, as_list=True)
-    names = [norm_friend_name(r) for r in readings]
-    best = max(names, key=len) if names else ""
-    return best if len(best) >= FRIEND_NAME_MIN_LEN else ""
-
-
-def read_online_friend_names():
-    """Names of every visible friend row that shows '(Online)' (online in another world)."""
-    names = []
-    for icon, half in ((ONLINE_UNSELECTED_ICON, ONLINE_UNSELECTED_HALF_WIDTH),
-                       (ONLINE_SELECTED_ICON, ONLINE_SELECTED_HALF_WIDTH)):
-        for pos in find_icon_positions(icon):
-            n = friend_row_name(pos, half)
-            if n:
-                names.append(n)
-                note_friend_reading(n, "online")
-    return names
-
-
-def wipe_friend_memory(reason):
-    had = bool(friend_memory["joined"] or friend_memory["seen"])
-    friend_memory["joined"].clear()
-    friend_memory["seen"].clear()
-    if had:
-        logger.info(f"Friend join memory wiped ({reason}).")
 
 
 def friend_hop_allowed():
@@ -4250,26 +2719,6 @@ def select_and_join_star():
     return False
 
 
-def respawn_signals(words):
-    """(give_up, respawn, select_location, dying) from the screen text."""
-    norm = norm_text(" ".join(words))
-    tokens = norm.split()
-    respawn = any("respawn" in tok for tok in tokens)
-    give_up = "give up" in norm
-    select_loc = "select respawn location" in norm or (
-        respawn and "select" in tokens and "location" in tokens)
-    dying = "critically" in tokens or "injured" in tokens
-    return give_up, respawn, select_loc, dying
-
-
-def is_respawn_state(words):
-    return any(respawn_signals(words))
-
-
-def is_select_respawn_location(words):
-    return respawn_signals(words)[2]
-
-
 def reset_respawn_state():
     global respawn_active, dying_only_loops
     respawn_active = False
@@ -4358,52 +2807,6 @@ def respawn_step(words):
     return True
 
 
-def completion_kind(tok):
-    """
-    'strong' = completed, including OCR slips ('compieted', 'completd'); 'weak' = a bare 'complete'; else None.
-    A bare 'complete' is everywhere in the tracked challenge text ("Complete 3 Daily Ops"), so it never counts alone.
-    """
-    if len(tok) < 6 or tok.startswith(("completel", "completi", "complex", "compliment")):
-        return None
-    if tok == "complete":
-        return "weak"
-    if difflib.SequenceMatcher(None, tok, "completed").ratio() >= 0.82:
-        return "strong"
-    return None
-
-
-def is_completed(words):
-    """'Completed' on screen (event / head hunt finished), tolerant of OCR slips. Words are already lowercase."""
-    if any("completed" in w for w in words):
-        return True
-    return any(completion_kind(tok) == "strong" for tok in norm_text(" ".join(words)).split())
-
-
-def head_hunt_completed(words):
-    """
-    The "Event Completed: Head Hunt" banner, even when OCR only gets some of it. One of the banner words
-    (completed / complete / event) together with a Head Hunt word (head / hunt):
-        completed + head/hunt                 -> yes
-        complete  + event + head/hunt         -> yes ('d' lost)
-        event + head/hunt, no 'bounty' or 'hunting' on screen -> yes (verb not read; the live tracker text is gone)
-    Not a banner: the live tracker ("Bounty Hunting: Head Hunt"), a challenge ("Complete 1 Head Hunt", no event word)
-    or anything that says failed.
-    """
-    toks = norm_text(" ".join(strip_team_labels(words))).split()   # "HUNTING TEAM" is not the Head Hunt tracker
-    if not any(tok in ("head", "hunt") for tok in toks):
-        return False
-    if any("fail" in tok for tok in toks):
-        return False
-    kinds = {completion_kind(tok) for tok in toks}
-    event = "event" in toks
-    tracker = any(tok in ("bounty", "hunting") for tok in toks)
-    if "strong" in kinds:
-        return True
-    if "weak" in kinds and event:
-        return True
-    return HEAD_HUNT_BANNER_LOOSE and event and not tracker
-
-
 def log_completion_near_miss(words):
     """While waiting in a Head Hunt: say so (at most every 30s) if completion-like words are on screen but did not match."""
     global _last_near_miss_log
@@ -4431,20 +2834,6 @@ def celebrate(words=None, event=None):
         logger.info("Event completed: no 'Event completed' emote chosen (Control Panel > Emotes), so no emote.")
 
 
-def _has_word(tokens, word, cutoff=0.8):
-    """OCR-tolerant word match ('favor' also matches 'favar', 'fav0r')."""
-    return any(t == word or SequenceMatcher(None, t, word).ratio() >= cutoff for t in tokens)
-
-
-def party_favor_visible(words):
-    """'Your Party Favor' on screen: the image matches, or OCR read the party and favor words."""
-    if icon_exists(PARTY_FAVOR_ICON) and find_icon_positions(PARTY_FAVOR_ICON, confidence=PARTY_FAVOR_CONFIDENCE,
-                                                            grayscale=True):
-        return True
-    toks = norm_text(" ".join(words)).split()
-    return _has_word(toks, "party") and (_has_word(toks, "favor") or _has_word(toks, "favour"))
-
-
 def party_favor_step(words):
     """
     'Your Party Favor' seen: heart emote (G, mouse wheel UP 1, left click). The text lingers, so it fires once per sighting:
@@ -4465,7 +2854,6 @@ def party_favor_step(words):
 # Emote wheel: learned emotes (src/emote_wheel.py), picked per trigger. Not learned yet (or changed): emote() learns
 # it first. No blind fixed scroll counts any more.
 # --------------------------------------------------------------------------
-EMOTE_SCAN_REQUEST = paths.state("emote_scan_request.json")   # the Control Panel's "Scan emote wheel" button writes this
 EMOTE_LEARN_GAP = 120          # an emote needing an unlearned wheel learns it, but not more often than this
 EMOTE_SCAN_RETRY = 600          # a scan that failed is tried again (in downtime) this much later
 EMOTE_DEFAULTS = {
@@ -4475,7 +2863,6 @@ EMOTE_DEFAULTS = {
     "greet": ["love", "robot"],                                  # heart, then robot (in this order)
 }
 emote_settings = {}             # filled from EMOTE_DEFAULTS just below, and from the Control Panel by main()
-_wheel = {"map": None, "known": None, "last_try": 0.0}
 
 
 def set_emote_settings(cfg):
@@ -4508,67 +2895,6 @@ def friend_emotes(key):
         if same_friend(norm_friend_name(f["name"]), key):
             return list(f.get("emotes") or [])
     return []
-
-
-def wheel_map():
-    if _wheel["map"] is None:
-        _wheel["map"] = ew.WheelMap.load(paths.state_dir())
-    return _wheel["map"]
-
-
-def park_mouse_top_left():
-    """Emote wheel open: cursor to the game window's top-left corner, so it hovers over no emote (a hovered emote
-    steals the selection). Relative pushes move the game's own cursor."""
-    try:
-        for _ in range(8):
-            inputs.move_mouse(-80, -80)
-            time.sleep(0.02)
-    except Exception as e:
-        logger.warning(f"Could not park the mouse: {e}")
-
-
-def park_mouse_for_social_menu():
-    """Social menu just opened: cursor to the top-left corner of the game window, so it can't sit on a friend's row
-    (a hovered row takes the selection and can hide the friend's name / icon the bot reads). Never raises."""
-    try:
-        park_mouse_top_left()
-    except Exception as e:
-        logger.warning(f"Could not move the mouse out of the social menu's way: {e}")
-
-
-class _WheelIO:
-    """emote_wheel.Driver's way to the game."""
-    @staticmethod
-    def key(name, hold=0.08):
-        inputs.press(name, hold)
-
-    @staticmethod
-    def scroll(clicks):
-        inputs.scroll(clicks)
-
-    @staticmethod
-    def click():
-        inputs.left_click()
-
-    park = staticmethod(park_mouse_top_left)
-
-    @staticmethod
-    def frame():
-        invalidate_frame()
-        return sv.to_frame(grab_frame())
-
-    sleep = staticmethod(time.sleep)
-    log = staticmethod(logger.info)
-
-
-def wheel_driver():
-    if _wheel["known"] is None:
-        _wheel["known"] = ew.known_signatures(resource_path)
-    return ew.Driver(_WheelIO(), wheel_map(), known=_wheel["known"])
-
-
-def emote_scan_requested():
-    return os.path.exists(EMOTE_SCAN_REQUEST)
 
 
 def emote_scan_due():
@@ -4672,58 +2998,6 @@ def greet_names():
     return names
 
 
-def _greet_names_in(tokens, names):
-    toks = [norm_friend_name(t) for t in tokens]
-    return {key for key in names if any(same_friend(t, key) for t in toks if len(t) >= FRIEND_NAME_MIN_LEN)}
-
-
-def _greet_keys_for(raw_names, names):
-    """Greeted friends (normalised keys) among names read off the screen."""
-    keys = set()
-    for raw in raw_names:
-        n = norm_friend_name(raw)
-        if len(n) < FRIEND_NAME_MIN_LEN:
-            continue
-        keys |= {k for k in names if same_friend(n, k)}
-    return keys
-
-
-def read_team_hud(names):
-    """
-    One look at the HUD: the "<name> joined the team." notice and the names on the team panel.
-    Returns (keys seen in a join notice, keys on the panel or None when the panel isn't on screen).
-    """
-    import numpy as np
-    frame = np.asarray(grab_frame())
-    noticed = _greet_keys_for(tv.read_join_notices(frame), names)
-    origin = team_panel_origin(max_age=0)   # fresh: the panel comes and goes with the map / loading screens
-    if origin is None:
-        return noticed, None
-    raw = tv.read_panel_names(frame, *origin)
-    on_panel = _greet_keys_for(raw, names)
-    try:                                    # the Friends tab: who is on our team right now
-        for k, display in names.items():
-            friend_board.team(display, k in on_panel or k in noticed)
-    except Exception as e:
-        logger.debug(f"friend status (team): {e}")
-    return noticed, on_panel
-
-
-def queue_greet(key, names, why):
-    """A greeted friend just joined: greet them as soon as the screen allows (before any event logic)."""
-    tg = team_greet
-    now = time.time()
-    tg["present"].setdefault(key, 0)
-    if key in tg["pending"] or now - tg["greeted"].get(key, 0) < TEAM_GREET_COOLDOWN:
-        return
-    tg["pending"][key] = now
-    if why == "already on the team":
-        logger.info(f"{names.get(key, key)} is already in the party: greeting them anyway (heart + robot), "
-                    "before anything else.")
-    else:
-        logger.info(f"{names.get(key, key)} joined the team ({why}). Greeting them before anything else.")
-
-
 def greet_blocked(words):
     """Why an emote can't be played right now (None = it can): it needs the normal game view."""
     if words is not None:
@@ -4821,9 +3095,6 @@ def team_watch(words=None, force=False):
     return greet_pending(words)
 
 
-team_greet_step = team_watch   # old name
-
-
 def map_team_peek():
     """
     The map is open, and the map hides the HUD team panel: a friend joining now would go unnoticed until the map
@@ -4913,7 +3184,6 @@ def fast_travel_friend_check():
 FRIEND_TEAM_SEEK_SECONDS = 300   # look for a friend's public team at most this often (while no friend is on ours)
 FRIEND_TEAM_JOIN_TRIES = 2       # "Team is Full" -> OK, try once more, then give up for this look
 FRIEND_TEAM_MAX = 4
-FRIEND_TEAM_JOIN_WAIT = 5.0      # seconds after the click for a box / the join to show
 FRIEND_INVITE_MAX_AGE = 120      # an invite seen longer ago than this is not acted on any more
 friend_team = {"last": 0.0, "invite": None, "dot_skip": {}}     # invite: {"name": .., "t": ..}
 
@@ -4940,101 +3210,6 @@ def friends_on_our_team():
 
 def friend_team_seek_due():
     return bool(team_friend_names()) and time.time() - friend_team["last"] >= FRIEND_TEAM_SEEK_SECONDS
-
-
-def _menu_frame():
-    invalidate_frame()
-    return sv.to_frame(grab_frame())
-
-
-TEAM_CARD_STEPS = 30          # arrow presses at most while walking the Public Teams cards (scrolling included)
-TEAM_GRID_REGION = (955, 180, 315, 470)
-
-
-def team_grid_signature(f):
-    """A coarse picture of the card grid: changes when the selection moves or the list scrolls."""
-    import numpy as np
-    x, y, w, h = TEAM_GRID_REGION
-    g = np.asarray(f)[y:y + h, x:x + w, :3].mean(axis=2)
-    return g[::10, ::10].astype(np.int16)
-
-
-def walk_team_cards():
-    """
-    Yield (row, col, frame) for every card on the Public Teams page, moving the selection with the arrow keys in a
-    snake (left column: Right; right column: Down, then Left; left column again: Down, then Right ...), so Left is
-    never pressed in the left column nor Right in the right one. Down on the bottom row scrolls the list; the walk
-    ends when a Down changes nothing (the end of the list) or after TEAM_CARD_STEPS presses. The page is always 2
-    columns and the selected card is read back after every press (row on screen, column), so the bot always knows
-    where it is; if a press ever lands on another social menu tab, it goes straight back and stops.
-    """
-    import numpy as np
-    f = _menu_frame()
-    sel = tv.selected_team_card(f)
-    if sel is None:
-        inputs.arrow("down")              # the grid may not have the selection yet
-        time.sleep(0.4)
-        f = _menu_frame()
-        sel = tv.selected_team_card(f)
-        if sel is None:
-            logger.info("Public Teams: no selected card to start from.")
-            return
-    yield sel[0], sel[1], f
-    came = None                           # how we got onto the current card
-    for _ in range(TEAM_CARD_STEPS):
-        r, c = sel
-        if c == 0:
-            key = "down" if came == "left" else "right"
-        else:
-            key = "left" if came == "down" else "down"
-        before = team_grid_signature(f)
-        inputs.arrow(key)
-        time.sleep(0.4)
-        f = _menu_frame()
-        new = tv.selected_team_card(f)
-        if new is None and tv.social_tab_label(f) not in (None, "public"):
-            # Left / Right past the edge of the 2 columns switches the social menu TAB: straight back, and stop
-            back = {"left": "right", "right": "left"}.get(key)
-            logger.warning(f"Public Teams: {key.capitalize()} left the Public Teams tab (on card {r},{c}). "
-                           + (f"{back.capitalize()} to go back." if back else ""))
-            if back:
-                inputs.arrow(back)
-                time.sleep(0.5)
-            return
-        changed = new is not None and (new != sel or np.abs(team_grid_signature(f) - before).mean() > 3)
-        if not changed:
-            if key in ("right", "left"):  # no card on that side: go down instead
-                came = "left" if key == "right" else "right"
-                continue
-            return                        # Down did nothing: the end of the list
-        came = key
-        sel = new
-        yield sel[0], sel[1], f
-
-
-def join_team_click():
-    """Enter on the selected card (it joins); answer what comes up. 'joined' / 'full'."""
-    inputs.press("enter", 0.1)
-    end = time.time() + FRIEND_TEAM_JOIN_WAIT
-    while time.time() < end:
-        time.sleep(0.5)
-        f = _menu_frame()
-        box = sv.popup_box(f)
-        if box is None:
-            continue
-        text = norm_text(sv.ocr(f, box, psm=6, scale=2))
-        if tv.team_full_text(text):
-            logger.info(f"Team join refused ({text.strip()[:60]!r}): OK.")
-            inputs.press("enter", 0.1)
-            time.sleep(1.0)
-            return "full"
-        if dialog_step():          # "Leave your current team?" -> Yes (and other known boxes)
-            continue
-        if "join" in text and ("yes" in text.split() or "confirm" in text):
-            logger.info("Join box: Enter.")
-            inputs.press("enter", 0.1)
-            time.sleep(1.0)
-    return "joined"   # no refusal seen: the HUD decides once the menu is closed
 
 
 def friend_team_seek(why):
@@ -5182,22 +3357,6 @@ def friend_invite_step(words=None):
 DOT_SKIP_SECONDS = 600         # a dotted row acted on (or skipped) is left alone this long
 
 
-def select_visible_friend_row(k):
-    """Move the Friends selection onto visible row k (Up / Down from the selected row). True once it is there."""
-    for _ in range(3):
-        s0 = tv.friend_selected_row(_menu_frame())
-        if s0 is None:
-            return False
-        if s0 == k:
-            return True
-        key = "down" if k > s0 else "up"
-        for _ in range(abs(k - s0)):
-            inputs.arrow(key)
-            time.sleep(0.25)
-        time.sleep(FRIEND_ROW_STEP_WAIT)
-    return tv.friend_selected_row(_menu_frame()) == k
-
-
 def accept_from_row_menu(name):
     """The selected row's menu (Enter): find its 'Accept ...' choice and take it. Returns 'team' (a team invite),
     'friend' (a friend request), 'skipped' (a team invite while friends are on our team) or None (no accept)."""
@@ -5270,9 +3429,6 @@ FRIEND_MENU_UP_PRESSES = 8                  # Up at most this often to find "Acc
 # --------------------------------------------------------------------------
 # Auto Scrap Bot (starred friend away)
 # --------------------------------------------------------------------------
-def star_state_label(state):
-    return {"online": "online in another world", "same_server": "in our server", "visiting": "in a private world",
-            None: "offline / not found"}.get(state, str(state))
 
 
 def apply_resume_settings(st):
@@ -5480,44 +3636,6 @@ def boost_io():
     return io
 
 
-SCORE_READ_SECONDS = 60     # the S.C.O.R.E. level (map: "RANK 188/100") is read off an open map at most this often
-_score_read = {"t": 0.0, "rank": None}
-
-
-def score_note_frame(f):
-    """The S.C.O.R.E. level off an open map frame, for the Control Panel's Session Stats. Never raises."""
-    if time.time() - _score_read["t"] < SCORE_READ_SECONDS:
-        return
-    _score_read["t"] = time.time()
-    try:
-        got = score_boost.read_map_rank(f)
-        if not got:
-            return
-        if got["rank"] != _score_read["rank"]:
-            if _score_read["rank"] is not None and got["rank"] > _score_read["rank"]:
-                logger.info(f"S.C.O.R.E. level up: {_score_read['rank']} -> {got['rank']}.")
-            elif _score_read["rank"] is None:
-                logger.info(f"S.C.O.R.E. level {got['rank']}"
-                            + (f" ({got['points']}/{got['needed']})." if got["points"] is not None else "."))
-            _score_read["rank"] = got["rank"]
-        event_stats.note_score(got["rank"], got["points"], got["needed"])
-    except Exception as e:
-        logger.debug(f"S.C.O.R.E. level read: {e}")
-
-
-def boost_note_frame(f, force=False):
-    """Read the boost widget off an open map frame when a read is due. Logs what it saw."""
-    score_note_frame(f)             # the S.C.O.R.E. level, from the same map frame (at most once a minute)
-    if not (force or boost.should_read()):
-        return
-    try:
-        msg = boost.note(score_boost.read_map_boost(f))
-        if msg:
-            logger.info(msg)
-    except Exception as e:
-        logger.warning(f"Could not read the S.C.O.R.E. boost timer: {e}")
-
-
 def boost_map_step(force_read=False):
     """The map is open: note the boost timer; if a booster is due, run the sequence. True if it did the sequence."""
     invalidate_frame()
@@ -5528,13 +3646,6 @@ def boost_map_step(force_read=False):
     logger.info(f"Score booster sequence: {result}.")
     clear_scan_cache()
     return True
-
-
-def boost_attention_due():
-    """Waiting somewhere with the map closed, and the booster should be looked at / used now."""
-    if not score_boost.enabled():       # tickbox off: no map opened just for a booster
-        return False
-    return boost.state != "unknown" and (boost.due() or boost.wants_look())
 
 
 def boost_look():
@@ -5553,19 +3664,6 @@ def boost_look():
 # --------------------------------------------------------------------------
 # One loop iteration
 # --------------------------------------------------------------------------
-def panel_public_title(panel):
-    """
-    The event NAME on the Public Event row of the World Activity panel: the line under 'Public Event ... 1s ago'.
-    Only that row counts: the Daily Ops and Activity rows have names of their own that must not be classified.
-    Returns '' when the row cannot be found.
-    """
-    lines = [ln.strip() for ln in panel.splitlines() if ln.strip()]
-    for i, ln in enumerate(lines):
-        toks = norm_text(ln).split()
-        if any(SequenceMatcher(None, t, "public").ratio() >= 0.8 for t in toks) and \
-           any(SequenceMatcher(None, t, "event").ratio() >= 0.8 for t in toks):
-            return lines[i + 1] if i + 1 < len(lines) else ""
-    return ""
 
 
 def scan_map(words=None, daily=None, panel=None):
@@ -5613,20 +3711,6 @@ def scan_map(words=None, daily=None, panel=None):
         return None, None
     downs = (1 if daily else 0) + (1 if priority == 0 and has_head else 0)
     return priority, downs
-
-
-def is_fast_travelling(words):
-    """'Fast Travel' / 'Fast Travelling' / 'Fast Traveling' on screen."""
-    return "fast travel" in norm_text(" ".join(words))
-
-
-def better_event_on_screen(words, travelling_priority):
-    """True if the screen text names an event of strictly higher priority than the one we're heading to."""
-    p, name = classify_event(" ".join(words))
-    if better(p, travelling_priority):
-        logger.info(f"Better event on screen while fast travelling: {PRIORITY_LABELS[p]} ({name}).")
-        return True
-    return False
 
 
 def cancel_allowed():
@@ -5896,11 +3980,6 @@ def clear_joined_priority():
     current_event.update(name=None, kind=None, how=None)
 
 
-def current_event_suffix():
-    """' (Free Range)' when the loading screen / join said which event this is."""
-    return f" ({current_event['name']})" if current_event.get("name") else ""
-
-
 def priority_check_due():
     if op_locked("events"):
         return False          # Events locked in: finish this one, no hopping to a better one
@@ -5914,46 +3993,6 @@ def current_event_priority(words):
     if head_hunt_in_progress():  # even if the HUD text was not read this loop
         known.append(1)
     return best_kind(known) if known else 4
-
-
-def icons_in_frame(frame, icons):
-    """True if any of the icons is in an already captured frame (no new screenshot: safe in a background thread)."""
-    for icon in icons:
-        if not icon_exists(icon):
-            continue
-        try:
-            if desktop.locate_all(_needle(resource_path(icon)), frame, confidence=0.9, limit=1):
-                return True
-        except Exception:
-            pass
-    return False
-
-
-def analyze_map_async(frame):
-    """
-    Read a captured map (the words, and whether the Daily Op icon is there) in a background thread.
-    Returns a function; call it to get (words, daily). This lets the map be closed while the slow part runs.
-    """
-    box = {}
-
-    def work():
-        try:
-            box["daily"] = icons_in_frame(frame, MAP_OPS_ICONS)
-            box["words"] = read_words_fast(frame).split()
-            box["panel"] = read_world_activity(frame)
-        except Exception as e:
-            box["error"] = e
-
-    th = threading.Thread(target=work, daemon=True)
-    th.start()
-
-    def result():
-        th.join()
-        if "error" in box:
-            raise box["error"]
-        result.panel = box.get("panel")   # the World Activity panel, read from the same captured frame
-        return box["words"], box["daily"]
-    return result
 
 
 def priority_check(current):

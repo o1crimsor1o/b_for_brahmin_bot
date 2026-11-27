@@ -220,18 +220,6 @@ def label_text(f):
     return t if len(t) >= 2 else ""
 
 
-def collapsed(f):
-    """The hint bar offers Q) EXPAND: the categories' fans are hidden (Q shows them)."""
-    if cv2 is None:
-        return False
-    x, y, w, h = HINT_REGION
-    g = cv2.cvtColor(np.ascontiguousarray(f[y:y + h, x:x + w]), cv2.COLOR_RGB2GRAY)
-    g = cv2.resize(g, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-    _, bw = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    t = (_ocr(bw, psm=7) + " " + _ocr(255 - bw, psm=7)).lower()
-    return "expand" in t and "collapse" not in t
-
-
 class State:
     """What the wheel shows right now."""
 

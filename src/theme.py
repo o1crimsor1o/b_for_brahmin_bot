@@ -547,21 +547,6 @@ def _recolour_array(a, rng, lut):
     return out
 
 
-def recolour(im, rng=None, pal=None):
-    """
-    A full-colour picture in the display colour (pal: a palette_snapshot, else the current one): as it is for
-    Vault-Tec, else mapped to shades of the accent by brightness, like the Pip-Boy screen. The brightness is
-    stretched to the picture's own range first (rng, shared by all frames of an animation so it doesn't flicker).
-    """
-    pal = pal or palette_snapshot()
-    if not pal["mono"]:
-        return im
-    import numpy as np
-    from PIL import Image
-    a = np.array(im.convert("RGBA"))
-    return Image.fromarray(_recolour_array(a, rng or _lum_range([a]), _recolour_lut(pal)), "RGBA")
-
-
 # How each picture is drawn: a one-colour mark in a palette colour, or a picture kept in colour (recoloured for
 # the one-colour displays).
 BRAND_STYLE = {"emblem": ("mark", "gold"), "logo": ("mark", "gold")}   # anything else (tab_*) is a picture
@@ -744,15 +729,6 @@ def _colour_base(base, pal, matte=None):
     return ("anim", list(zip(ims, ms))) if kind == "anim" else ("still", ims[0])
 
 
-def brand_frames(name, height=None, width=None, pal=None):
-    """An animated picture as [(PIL frame, ms)] in the display colour, every frame cut out the same way, in one
-    common box and with one brightness range. None if the file isn't animated (or isn't there)."""
-    base = _picture_base(name, height, width)
-    if not base or base[0] != "anim":
-        return None
-    return _colour_base(base, pal or palette_snapshot())[1]
-
-
 class _LazyPhoto:
     """A frame's PhotoImage, made the first time the frame is shown (on the window's thread): turning 84 frames
     into PhotoImages at once froze the window for a moment."""
@@ -767,21 +743,6 @@ class _LazyPhoto:
             self.photo = ImageTk.PhotoImage(self.pil)
             self.pil = None
         return self.photo
-
-
-def brand_animation(name, height=None, width=None):
-    """brand_frames as [(callable -> PhotoImage, ms)] (cached per display colour), or None."""
-    pal = palette_snapshot()
-    key = ("anim", name, height, width, pal["key"])
-    if key in _brand_cache:
-        return _brand_cache[key]
-    try:
-        frames = brand_frames(name, height, width, pal)
-        out = [(_LazyPhoto(f), d) for f, d in frames] if frames else None
-    except Exception:
-        out = None
-    _brand_cache[key] = out
-    return out
 
 
 def brand_image(name, height=None, width=None):
@@ -990,89 +951,7 @@ class ScrollFrame(tk.Frame):
             pass
 
 
-SYNC_MAX = 0.060          # a layout this quick is done RIGHT AWAY for every size the drag sends: the panel and the
                           # window edge move together, like other programs (no half-drawn strip between them)
-LIVE_MIN_GAP = 0.033      # slower PCs: laid out at a pace it can keep up with, at most ~30 times a second ...
-LIVE_COST_SHARE = 0.6     # ... and never more than 60% of the time (a layout that takes 45 ms runs every 75 ms)
-
-
-def fit_shell(root, shell, clock=None, report=print):
-    """
-    The whole panel lives in one frame (`shell`) laid over the window, and is sized by THIS function, not by Tk on
-    every pixel: on Windows every Frame and Label is a window of its own (~400 here) and laying them all out for each
-    of the dozens of size events a drag sends a second is what made resizing crawl. While the window is being
-    resized the panel is laid out LIVE at a pace it can keep up with: as often as ~30 times a second, but spending at
-    most half the time laying out (measured as it goes), so the window edge never waits on the panel. The last size
-    is always laid out. After each resize the bot log gets one line: how many layouts, and how long they took.
-    """
-    import time as _t
-    now = clock or _t.perf_counter
-    root._john76_shell = shell
-    shell.place(x=0, y=0, relwidth=1, relheight=1)
-    root._john76_shell_opts = {"report": report}
-    if getattr(root, "_john76_shell_watch", False):
-        return
-    root._john76_shell_watch = True
-    st = {"size": None, "id": None, "cost": 0.0, "last": 0.0, "times": [], "draws": [], "end_id": None}
-
-    def summary():
-        st["end_id"] = None
-        ts, ds = st["times"], st["draws"]
-        if ts:
-            msg = (f"Control Panel resize: {len(ts)} layouts, layout avg {1000 * sum(ts) / len(ts):.0f} ms "
-                   f"(max {1000 * max(ts):.0f} ms)")
-            if ds:
-                msg += f", drawing after avg {1000 * sum(ds) / len(ds):.0f} ms (max {1000 * max(ds):.0f} ms)"
-            try:
-                root._john76_shell_opts["report"](msg + ".")
-            except Exception:
-                pass
-        st["times"], st["draws"] = [], []
-
-    def drawn(t1):
-        st["draws"].append(now() - t1)       # how long the window's own drawing / events took after the layout
-
-    def layout():
-        st["id"] = None
-        s = getattr(root, "_john76_shell", None)
-        if s is None or not s.winfo_exists():
-            return
-        w, h = st["size"]
-        t0 = now()
-        s.place_configure(relwidth=0, relheight=0, width=w, height=h)
-        root.update_idletasks()
-        t1 = now()
-        took = t1 - t0
-        st["times"].append(took)
-        root.after(0, drawn, t1)
-        st["cost"] = took if st["cost"] == 0 else 0.6 * st["cost"] + 0.4 * took
-        st["last"] = t1
-        if st["end_id"]:
-            root.after_cancel(st["end_id"])
-        st["end_id"] = root.after(700, summary)
-        if (s.winfo_width(), s.winfo_height()) != st["size"] and st["id"] is None:
-            schedule()                              # the window moved on meanwhile: follow it
-
-    def schedule():
-        gap = max(LIVE_MIN_GAP, st["cost"] / LIVE_COST_SHARE)
-        wait = max(0.0, st["last"] + gap - now())
-        st["id"] = root.after(int(wait * 1000), layout)
-
-    def on(e):
-        if (e.width, e.height) == st["size"]:
-            return
-        first = st["size"] is None
-        st["size"] = (e.width, e.height)
-        if first:
-            return
-        if st["cost"] <= SYNC_MAX:
-            if st["id"]:
-                root.after_cancel(st["id"])
-                st["id"] = None
-            layout()                     # now, in step with the window edge (Windows sends the next size after)
-        elif st["id"] is None:
-            schedule()
-    on_root_configure(root, on)
 
 
 # ---------------------------------------------------------------- tab pictures, prepared off the UI thread
@@ -1083,10 +962,6 @@ _queued = set()
 _worker = None
 _job_n = [0]
 _urgent_keys = set()      # pictures already moved to the front (the tab polls while it waits: ask once)
-
-
-def _palette_key():
-    return current["preset"], current["accent"]
 
 
 def prepare_picture(name, height, width, pal=None):
@@ -1201,9 +1076,6 @@ class Panel(tk.Frame):
         self.head_right.pack(side="right", padx=(0, 8))
         self.body = tk.Frame(self, bg=P["panel"], padx=padx, pady=pady)
         self.body.pack(fill="both", expand=True)
-
-    def set_title(self, text):
-        self.title.config(text=str(text).upper())
 
     def set_locked(self, locked):
         """A locked panel (bot running): the gold edge and title dim."""

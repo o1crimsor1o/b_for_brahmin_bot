@@ -94,10 +94,6 @@ def selected_item(frame):
     return best if abs(MAIN_MENU_ITEM_Y[best] - centre) <= MAIN_MENU_Y_TOLERANCE else None
 
 
-def play_selected(frame):
-    return selected_item(frame) == 0
-
-
 def selected_label(index):
     return MAIN_MENU_ITEMS[index] if index is not None else "unknown"
 

@@ -63,9 +63,10 @@ import scrap_db
 import todd
 import scrap_vision as sv
 import walk_to_bench
+import game
 
-logger = tm.logger
-inputs = tm.inputs
+logger = game.logger
+inputs = game.inputs
 
 STATUS_FILE = "scrap_status.json"
 TAB_ORDER_DEFAULT = ["armor", "weapons"]
@@ -76,7 +77,6 @@ DEFAULT_WEIGHT_LIMIT = 1799   # auto: carrying MORE than this (the "1799" of "17
 SCRAPPABLE_TABS = ("armor", "weapons", "apparel")   # tabs the panel offers
 
 KEY_GAP = 0.35            # seconds between Z / C / Q presses
-UP_RESET_PRESSES = 20
 TOP_BURST = 10            # Up presses per burst while going to the top of a long list
 TOP_MAX_BURSTS = 120      # 1200 rows: far more than any tab holds
 POPUP_WAIT = 1.5          # seconds to wait for the SCRAP THIS ITEM? box after Space
@@ -225,12 +225,12 @@ def read_status():
 
 # ---------------------------------------------------------------- screen helpers
 def frame():
-    tm.invalidate_frame()
-    return sv.to_frame(tm.grab_frame())
+    game.invalidate_frame()
+    return sv.to_frame(game.grab_frame())
 
 
 def focus():
-    if not tm.switch_to_application(open_if_not_found=False):
+    if not game.switch_to_application(open_if_not_found=False):
         raise StopScrap("The Fallout 76 window was not found / could not be focused.")
 
 
@@ -526,9 +526,6 @@ class ScrapBot:
         self.tab_sorted_by_lock = False
         return False
 
-    def ensure_sort_lock(self):
-        return self.ensure_sort("lock")
-
     def go_to_top(self):
         """FALLBACK: Up in bursts until the list stops changing (the first row). Normally reset_to_top (Z then C) is
         used instead: it needs no scrolling at all."""
@@ -586,13 +583,6 @@ class ScrapBot:
                 return box, sv.row_index(box), f
             time.sleep(0.4)
         return None, None, f
-
-    def read_selected(self):
-        """(name reading, row index, frame) of the selected item, or (None, None, frame) if none is selected."""
-        box, row, f = self.find_selected()
-        if box is None:
-            return None, None, f
-        return sv.row_text(f, box), row, f
 
     def arrow(self, direction):
         """An arrow key in the list. Moving the selection also clears the 'just scrapped' memory (see needs_reset)."""
@@ -1186,8 +1176,7 @@ class ScrapBot:
         # started on a loading screen, the title screen, a menu, a prompt ...? Walk out of it first (the scrap
         # menu already being open is fine: that's where this is going)
         self.status.set(message="Checking what is on screen.")
-        settle = getattr(tm, "settle_to_world", None)
-        if settle is not None and not settle("the Scrap Bot", allow=("scrap_menu",)):
+        if not tm.settle_to_world("the Scrap Bot", allow=("scrap_menu",)):
             logger.warning("Scrap Bot: couldn't confirm the normal game view. Trying anyway.")
         self.ensure_menu_open()
         if self.clear_popup(why="when the Scrap Bot started") == "stuck":
@@ -1265,7 +1254,7 @@ def _leave_menus(bot):
 
 def scrap_main(tesseract_path, tabs=None, db_url=None, skip_mods=None, friends=None, live=None,
                sort=DEFAULT_SORT, weight_limit=DEFAULT_WEIGHT_LIMIT, lock_in=False):
-    tm.setup_logger()
+    game.setup_logger()
     live_status.attach(live, logger)
     readtext.tesseract_path_init(tesseract_path)
     sv.tesseract_cmd = tesseract_path

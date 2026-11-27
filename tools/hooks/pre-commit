@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs every check before a commit. Install once per clone:  git config core.hooksPath tools/hooks
+# Skip in an emergency with:  git commit --no-verify
+exec python3 "$(git rev-parse --show-toplevel)/tools/check.py"

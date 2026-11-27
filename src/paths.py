@@ -13,6 +13,7 @@ Nothing is ever overwritten or deleted.
 """
 import os
 import shutil
+import stat
 
 SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.dirname(SRC_DIR)
@@ -52,6 +53,100 @@ def state_dir():
 
 def state(*parts):
     return os.path.join(state_dir(), *parts)
+
+
+class UnsafeDirError(OSError):
+    """A folder that is not ours alone (a symlink, someone else's, or readable / writable by others)."""
+
+
+def _private_dir(path):
+    """Make `path` (mode 0700) if it is missing, and make sure it is a real folder that only this user can use."""
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError:
+        pass
+    st = os.lstat(path)
+    if not stat.S_ISDIR(st.st_mode):
+        raise UnsafeDirError(f"{path} is not a folder (a symlink or a file)")
+    if st.st_uid != os.getuid():
+        raise UnsafeDirError(f"{path} belongs to another user")
+    if st.st_mode & 0o077:
+        os.chmod(path, 0o700)
+    return path
+
+
+def runtime_dir():
+    """
+    A folder only this user can read or write, for what the Control Panel and the bot hand each other while running
+    (the pause flag, settings changed while paused): $XDG_RUNTIME_DIR/john76 (per user, cleared at logout), else
+    <state folder>/run. Never the shared /tmp, where another user could pause the bot or plant the files.
+    """
+    xdg = os.environ.get("XDG_RUNTIME_DIR")
+    if xdg and not os.environ.get("JOHN76_HOME"):
+        try:
+            st = os.stat(xdg)
+            if stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and not st.st_mode & 0o077:
+                return _private_dir(os.path.join(xdg, "john76"))
+        except OSError:
+            pass
+    return _private_dir(state("run"))
+
+
+def runtime(*parts):
+    return os.path.join(runtime_dir(), *parts)
+
+
+def write_private(path, text):
+    """Write a file (mode 0600) atomically: a temp file next to it, then a rename. Never follows a symlink."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def read_private(path):
+    """A file's text, refusing to follow a symlink."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def write_atomic(path, text):
+    """Write a file atomically (a temp file next to it, then a rename): a reader never sees half of it, and a crash
+    mid-write leaves the old file whole."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def quarantine(path, log=None, why=""):
+    """Move an unreadable file aside (<name>.corrupt-<time>) so nothing saves over it. Returns the new path or None."""
+    import time
+    dst = f"{path}.corrupt-{time.strftime('%Y%m%d-%H%M%S')}"
+    try:
+        os.replace(path, dst)
+    except OSError:
+        return None
+    if log:
+        log.warning(f"{os.path.basename(path)} couldn't be read ({why}); kept as {os.path.basename(dst)}, "
+                    "starting from defaults.")
+    return dst
 
 
 def _copy_missing(src, dst):

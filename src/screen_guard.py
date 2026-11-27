@@ -36,6 +36,10 @@ game (tests/test_screen_guard.py).
 """
 import time
 import paths
+import game
+import screen_text
+import map_screen
+import social_menu
 
 # what a screen can be called (env.classify returns one of these)
 WORLD = "world"                # the normal game view
@@ -190,10 +194,10 @@ class TmEnv:
     sleep = staticmethod(time.sleep)
 
     def log(self, msg):
-        self.tm.logger.info(msg)
+        game.logger.info(msg)
 
     def key(self, name):
-        self.tm.inputs.press(name, 0.1)
+        game.inputs.press(name, 0.1)
 
     def shot(self, label):
         tm = self.tm
@@ -208,49 +212,49 @@ class TmEnv:
     def classify(self):
         tm = self.tm
         try:
-            if not tm.switch_to_application(open_if_not_found=False):
+            if not game.switch_to_application(open_if_not_found=False):
                 return "unreachable"
-            if tm.caps_prompt_visible():
+            if map_screen.caps_prompt_visible():
                 return "caps"
-            tm.invalidate_frame()
+            game.invalidate_frame()
             words = tm.read_screen_words()
             self._words = words
-            if tm.is_caps_prompt_text(words):
+            if screen_text.is_caps_prompt_text(words):
                 return "caps"
-            if tm.find_icon_positions(tm.OK_ICON):
+            if game.find_icon_positions(tm.OK_ICON):
                 return "ok_popup"
-            if tm.tab_continue_visible():
+            if map_screen.tab_continue_visible():
                 return "tab_continue"
-            if tm.find_any(tm.MENU_ICONS) or tm.main_menu_visible(words):
+            if game.find_any(social_menu.MENU_ICONS) or social_menu.main_menu_visible(words):
                 return "main_menu"
-            if tm.mv.play_select_words_hint(words) and tm.play_select_visible():
+            if tm.mv.play_select_words_hint(words) and social_menu.play_select_visible():
                 return "play_select"
             if tm.loading_now(words):
                 return "loading"
-            if tm.in_limbo(words):
+            if screen_text.in_limbo(words):
                 return "limbo"
-            if tm.is_select_respawn_location(words) or tm.is_respawn_state(words):
+            if screen_text.is_select_respawn_location(words) or screen_text.is_respawn_state(words):
                 return "respawn"
-            wb = tm.workbench_menu(words)
+            wb = map_screen.workbench_menu(words)
             if wb == "scrap menu" and "scrap_menu" in self.allow:
                 return "scrap_menu"
             if wb:
                 return "workbench"
-            if tm.sv.popup_box(tm.sv.to_frame(tm.grab_frame())) is not None:
+            if tm.sv.popup_box(tm.sv.to_frame(game.grab_frame())) is not None:
                 return "dialog"
-            if tm.is_too_close_text(" ".join(words)):
+            if screen_text.is_too_close_text(" ".join(words)):
                 return "too_close"
-            if tm.weapon_wheel_text(words):
+            if screen_text.weapon_wheel_text(words):
                 return "weapon_wheel"
-            if tm.challenges_screen_text(words):
+            if screen_text.challenges_screen_text(words):
                 return "challenges"               # Tab) BACK; its HUD-like "RANK: 218/100" must not pass as the world
-            if tm.find_friend_tab():
+            if social_menu.find_friend_tab():
                 return "friends_menu"
             if self._emote_wheel_open():
                 return "emote_wheel"
             if self._seasons_open():
                 return "seasons"                  # M there USES a booster: it is closed with Tab, never tested with M
-            if tm.camp_label_found() or tm.map_state()[0] == "open" or tm.camp_slots_text(words):
+            if map_screen.camp_label_found() or tm.map_state()[0] == "open" or screen_text.camp_slots_text(words):
                 return "map" if "map" not in self.allow else WORLD
             if pause_menu_words(words):
                 return "pause"
@@ -258,20 +262,20 @@ class TmEnv:
                 return WORLD
             return UNKNOWN
         except Exception:
-            tm.logger.exception("Screen guard: couldn't read the screen:")
+            game.logger.exception("Screen guard: couldn't read the screen:")
             return UNKNOWN
 
     def _seasons_open(self):
         tm = self.tm
         try:
-            return bool(tm.score_boost.seasons_screen(tm.sv.to_frame(tm.grab_frame())))
+            return bool(tm.score_boost.seasons_screen(tm.sv.to_frame(game.grab_frame())))
         except Exception:
             return False
 
     def _emote_wheel_open(self):
         tm = self.tm
         try:
-            return bool(tm.ew.is_open(tm.sv.to_frame(tm.grab_frame())))
+            return bool(tm.ew.is_open(tm.sv.to_frame(game.grab_frame())))
         except Exception:
             return False
 
@@ -298,10 +302,10 @@ class TmEnv:
         elif name == "respawn":
             tm.respawn_step(words or [])
         elif name == "workbench":
-            kind = tm.workbench_menu(words) or "workbench menu"
+            kind = map_screen.workbench_menu(words) or "workbench menu"
             tm.leave_workbench(kind)
         elif name == "dialog":
-            if not tm.dialog_step():
+            if not map_screen.dialog_step():
                 self.key("tab")         # an unknown message box: Tab = cancel / back, never Enter
                 time.sleep(1.0)
         elif name == "too_close":
@@ -319,7 +323,7 @@ class TmEnv:
             self.key("tab")             # Tab) CANCEL back to the map; the map is closed next
             time.sleep(1.2)
         elif name == "map":
-            tm.close_map()
+            map_screen.close_map()
         elif name == "pause":
             self.key("esc")
             time.sleep(1.2)
@@ -336,5 +340,5 @@ def settle(tm, purpose, allow=(), timeout=DEFAULT_TIMEOUT):
     except SystemExit:
         raise
     except Exception:
-        tm.logger.exception("Screen guard crashed:")
+        game.logger.exception("Screen guard crashed:")
         return False

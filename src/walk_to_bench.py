@@ -39,9 +39,12 @@ except ImportError:
 import testmain as tm
 import scrap_vision as sv
 import pause_control
+import game
+import screen_text
+import map_screen
 
-logger = tm.logger
-inputs = tm.inputs
+logger = game.logger
+inputs = game.inputs
 
 DOWNS_TO_NORTH_ENTRANCE = 15
 UNIMAP_TITLE_REGION = (1040, 125, 240, 40)      # "UniMap: Quick FT"
@@ -71,7 +74,6 @@ PROMPT_SETTLE_WAIT = 2.5    # after the walk: seconds to keep looking for the pr
 PROMPT_NUDGE_WAIT = 1.0     # after each small step
 CHECKPOINT_MATCH = 0.70     # template search score: same spot >= ~0.85 even shifted; another room <= ~0.55
 EVENT_TIMEOUT = 30 * 60     # "run one event": give up waiting for it to finish after this long
-TPL_REGION = (460, 150, 360, 320)    # where the checkpoint crops were cut from (1280x800)
 SEARCH_REGION = (250, 40, 780, 620)  # where they are looked for (no quest tracker / team panel / bottom HUD)
 SCALES = (0.85, 0.93, 1.0, 1.08, 1.17)
 # The hallway mark (icons/walk/ws_hallway.png = tests/screens/WsHallwayCheckpoint.png): where the hallway leg must
@@ -97,8 +99,8 @@ class WalkFailed(Exception):
 
 # ---------------------------------------------------------------- screen reading (frames are 800x1280 RGB arrays)
 def frame():
-    tm.invalidate_frame()
-    return sv.to_frame(tm.grab_frame())
+    game.invalidate_frame()
+    return sv.to_frame(game.grab_frame())
 
 
 def bench_prompt(f=None):
@@ -154,7 +156,7 @@ _templates = {}
 def _template(name):
     if name not in _templates:
         from PIL import Image
-        path = tm.resource_path(os.path.join("icons", "walk", f"{name}.png"))
+        path = game.resource_path(os.path.join("icons", "walk", f"{name}.png"))
         _templates[name] = cv2.cvtColor(np.asarray(Image.open(path).convert("RGB")), cv2.COLOR_RGB2GRAY)
     return _templates[name]
 
@@ -310,7 +312,7 @@ def mouse_to_corner():
 
 def caps_prompt(f=None):
     """A Pay Caps / caps prompt is on screen: by image (testmain's checks), or a message box mentioning caps."""
-    if tm.caps_prompt_visible():
+    if map_screen.caps_prompt_visible():
         return True
     f = frame() if f is None else f
     box = sv.popup_box(f)
@@ -355,11 +357,11 @@ class Walker:
     def friend_checkpoint(self, where):
         if self.checkpoint is not None:
             self.checkpoint(where)
-            tm.switch_to_application(open_if_not_found=False)
+            game.switch_to_application(open_if_not_found=False)
 
     def run(self):
         """True once a SCRAP ITEMS prompt is on screen. Raises WalkFailed if it can't get there."""
-        tm.switch_to_application(open_if_not_found=False)
+        game.switch_to_application(open_if_not_found=False)
         if bench_prompt():
             logger.info("WalkToScrapBench: already at a bench (SCRAP ITEMS prompt on screen).")
             return True
@@ -461,7 +463,7 @@ class Walker:
             if not tm.map_visible():
                 if not tm.open_map():
                     raise WalkFailed("the map would not open")
-            tm.switch_to_application(open_if_not_found=False)   # the click must land in the game
+            game.switch_to_application(open_if_not_found=False)   # the click must land in the game
             mouse_to_corner()
             time.sleep(0.3)
             inputs.left_click()  # UniMap's Quick FT panel only opens on a left click there
@@ -478,7 +480,7 @@ class Walker:
                         "then try again.")
             key("TAB", wait=1.0)
             if tm.map_visible():
-                tm.close_map()
+                map_screen.close_map()
             self.run_event()
             self.friend_checkpoint("after running an event")
         raise WalkFailed(f"UniMap's Quick FT panel never opened ({UNIMAP_TRIES} rounds)")
@@ -556,7 +558,7 @@ class Walker:
             if caps_prompt():
                 refuse_caps("while waiting for the load")
             words = tm.read_screen_words()
-            if tm.loading_now(words) or tm.is_fast_travelling(words):
+            if tm.loading_now(words) or screen_text.is_fast_travelling(words):
                 seen_loading, quiet = True, 0
                 tm.watch_loading(True, words)
                 continue
@@ -582,8 +584,8 @@ class Walker:
 
     # -- the walk
     def walk(self):
-        tm.switch_to_application(open_if_not_found=False)
-        tm.stand_up()              # crouched ([ HIDDEN ]) the timed legs fall short and the bench is missed
+        game.switch_to_application(open_if_not_found=False)
+        game.stand_up()              # crouched ([ HIDDEN ]) the timed legs fall short and the bench is missed
         for i, (k, secs, ref, label) in enumerate(WALK):
             logger.info(f"Walking: {k} for {secs}s (to the {label}).")
             if i >= len(WALK) - PROMPT_WATCH_LEGS:

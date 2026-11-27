@@ -20,6 +20,12 @@ class FriendPictures(TempStateCase):
         fi.save_slot("+Some_Friend", "online", [self.picture("c.png")])
         self.assertEqual(len(fi.slot_files("+Some_Friend", "online")), 1)
 
+    def test_only_the_starred_homelander_ships_as_a_friend(self):
+        import friends_pane
+        import testmain
+        for defaults in (friends_pane.DEFAULT_FRIENDS, testmain.DEFAULT_FRIENDS):
+            self.assertEqual([(f["name"], f["star"]) for f in defaults], [("+Homelander", True)])
+
     def test_homelander_built_ins_ship_in_src(self):
         path = fi.built_in_file("+Homelander", "online")
         self.assertTrue(path and os.path.isfile(path))

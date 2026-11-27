@@ -5,6 +5,8 @@ import theme as T
 import live_status
 import multiprocessing
 import json
+import logging
+import logging.handlers
 import time
 import webbrowser
 import threading
@@ -40,7 +42,6 @@ from emote_pane import EmotesSection              # which emote when (learned of
 from stats_pane import StatsPane
 from rabbit_pane import RabbitStatus            # "Rabbit Status": the starred friend's state, in the command bar
 from scrap_pane import ScrapPane
-import friend_images
 import resolution as res_mod
 from version import VERSION
 import pause_control                              # F7 / Pause bot: the bot sends and reads nothing while paused
@@ -49,6 +50,7 @@ import unimap_install                             # UniMap: needed for "Walk to 
 import console_art                                # "Happy Event Running!" in the launcher's console
 
 CACHE_FILE = paths.state("config.json")
+log = logging.getLogger("John76.panel")
 
 # --- Global variables ---
 bot_process = None
@@ -111,47 +113,17 @@ def parse_ini_file(ini_path):
 
 def get_cached_data():
     """Reads config.json and returns settings."""
-    # Defaults
-    fp1, fp2, fp3 = "", "", ""
-    ini_settings = [] 
-    fp1_sec, use_sec, fp3_sec = "", False, ""
-
-    if not os.path.exists(CACHE_FILE):
-        return fp1, fp2, fp3, ini_settings, fp1_sec, use_sec, fp3_sec
-    
-    try:
-        with open(CACHE_FILE, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-            
-        fp1 = data.get("game_path", "")
-        fp2 = data.get("tesseract_path", "")
-        fp3 = data.get("ini_path", "")
-        
-        raw_settings = data.get("ini_settings")
-        if isinstance(raw_settings, dict):
-            # Convert dict to expected list format if it is a dict
-            # Order matters: height, width, loc_x, loc_y, fullscreen, borderless
-            ini_settings = [
-                raw_settings.get("height", 0),
-                raw_settings.get("width", 0),
-                raw_settings.get("loc_x", 0),
-                raw_settings.get("loc_y", 0),
-                raw_settings.get("fullscreen", 0),
-                raw_settings.get("borderless", 0)
-            ]
-        elif isinstance(raw_settings, list):
-            ini_settings = raw_settings
-        else:
-             ini_settings = []
-
-        fp1_sec = data.get("alt_game_path", "")
-        use_sec = data.get("use_alt_config", False)
-        fp3_sec = data.get("alt_ini_path", "")
-        
-        return fp1, fp2, fp3, ini_settings, fp1_sec, use_sec, fp3_sec
-    except Exception as e:
-        print(f"Error reading cache: {e}")
-        return fp1, fp2, fp3, ini_settings, fp1_sec, use_sec, fp3_sec
+    data = load_config()
+    raw_settings = data.get("ini_settings")
+    if isinstance(raw_settings, dict):
+        # Order matters: height, width, loc_x, loc_y, fullscreen, borderless
+        ini_settings = [raw_settings.get(k, 0) for k in ("height", "width", "loc_x", "loc_y", "fullscreen", "borderless")]
+    elif isinstance(raw_settings, list):
+        ini_settings = raw_settings
+    else:
+        ini_settings = []
+    return (data.get("game_path", ""), data.get("tesseract_path", ""), data.get("ini_path", ""), ini_settings,
+            data.get("alt_game_path", ""), data.get("use_alt_config", False), data.get("alt_ini_path", ""))
 
 def save_cached_data(fp1, fp2, fp3, ini_settings, fp1_sec, use_sec, fp3_sec):
     """Saves data to config.json."""
@@ -165,20 +137,35 @@ def save_cached_data(fp1, fp2, fp3, ini_settings, fp1_sec, use_sec, fp3_sec):
         "use_alt_config": use_sec,
         "alt_ini_path": fp3_sec
     })
-    try:
-        with open(CACHE_FILE, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=4)
-    except Exception as e:
-        print(f"Failed to save cache: {e}")
+    _write_config(data)
 
 def load_config():
-    """config.json as a dict ({} if missing or unreadable)."""
+    """config.json as a dict ({} if missing). A file that isn't valid JSON is moved aside, never saved over."""
     try:
         with open(CACHE_FILE, 'r', encoding='utf-8') as f:
             data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except Exception:
+    except FileNotFoundError:
         return {}
+    except ValueError as e:
+        paths.quarantine(CACHE_FILE, log, e)
+        return {}
+    except OSError as e:
+        log.warning(f"Couldn't read {CACHE_FILE}: {e}")
+        return {}
+    if not isinstance(data, dict):
+        paths.quarantine(CACHE_FILE, log, "not a settings object")
+        return {}
+    return data
+
+
+def _write_config(data):
+    """config.json, written atomically (the bot reads it while the panel writes)."""
+    try:
+        paths.write_atomic(CACHE_FILE, json.dumps(data, indent=4))
+        return True
+    except (OSError, TypeError, ValueError) as e:
+        log.error(f"Couldn't save {CACHE_FILE}: {e}")
+        return False
 
 def save_scrap_sort(sort, weight_limit):
     """Scrap Bot box: the sort order and the weight limit Auto switches to Weight at."""
@@ -193,24 +180,16 @@ def save_config_value(key, value):
     """Set one key in config.json without touching the others."""
     data = load_config()
     data[key] = value
-    try:
-        with open(CACHE_FILE, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=4)
-    except Exception as e:
-        print(f"Failed to save {key}: {e}")
+    _write_config(data)
 
 def reset_ini():
-    """
-    Reads display settings from cache.txt and writes them back to the INI file.
-    """
+    """Writes the display settings saved in config.json back to the INI file."""
     try:
-        if not os.path.exists(CACHE_FILE):
-            print(f"Error: {CACHE_FILE} not found.")
+        data = load_config()
+        if not data:
+            print(f"Error: {CACHE_FILE} not found or unreadable.")
             return
 
-        with open(CACHE_FILE, 'r') as f:
-            data = json.load(f)
-            
         ini_path = data.get("ini_path", "")
         settings = data.get("ini_settings", [])
         
@@ -1079,8 +1058,8 @@ def keep_window_fitting(root, need_w, need_h):
             y = min(y, area[3] - nh - FRAME_EXTRA)
             x = min(x, area[2] - nw - 8)
             root.geometry(f"{nw}x{nh}+{max(x, area[0])}+{max(y, area[1])}")
-    except Exception:
-        pass
+    except Exception as e:
+        log.debug(f"Couldn't fit the window to the screen: {e}", exc_info=True)
 
 
 def _watch_window_moves(root):
@@ -1102,34 +1081,6 @@ def _watch_window_moves(root):
             root.after_cancel(pending["id"])
         pending["id"] = root.after(700, later)
     root.bind("<Configure>", moved, add="+")
-
-
-# --- Friends that ship with a version: added ONCE to a list the player already saved ---
-SHIPPED_FRIENDS = [{"name": "+LuxDafuqs", "star": True, "heart": True}]    # new in v1.05
-SHIPPED_FRIENDS_KEY = "shipped_friends_added"   # config.json: which of them were already offered (never re-added)
-
-
-def add_shipped_friends(saved):
-    """A saved friends list gets each SHIPPED_FRIENDS entry once (starred / hearted as shipped), unless it is already
-    in the list. After that the player's choice stands: remove or change one and it is not put back. No saved list
-    yet (None): the defaults apply and the entries are just marked as offered."""
-    try:
-        cfg = load_config()
-        done = [str(n) for n in (cfg.get(SHIPPED_FRIENDS_KEY) or [])]
-        todo = [f for f in SHIPPED_FRIENDS if friend_images.norm(f["name"]) not in done]
-        if not todo:
-            return saved
-        if isinstance(saved, list):
-            saved = [dict(f) for f in saved if isinstance(f, dict)]
-            have = {friend_images.norm(f.get("name", "")) for f in saved}
-            for f in todo:
-                if friend_images.norm(f["name"]) not in have:
-                    saved.append(dict(f))
-            save_config_value("friends", saved)
-        save_config_value(SHIPPED_FRIENDS_KEY, done + [friend_images.norm(f["name"]) for f in todo])
-    except Exception as e:
-        print(f"Could not add the shipped friends: {e}")
-    return saved
 
 
 def event_stats_import():
@@ -1542,7 +1493,7 @@ def setup_main_app_window(root_window, start_tab=0):
 
     # Friends: starred = join first (the +Homelander role), hearted = join if no starred friend is online.
     # Saved to config.json, handed to the bot when it starts, locked while it runs.
-    saved_friends = add_shipped_friends(load_config().get("friends"))
+    saved_friends = load_config().get("friends")
     friends_page = tk.Frame(pages, bg=T.P["bg"])   # the Friends tab: the list, then the Emotes box under it
     friends_pane = FriendsPane(friends_page, friends=saved_friends if isinstance(saved_friends, list) else None,
                                on_change=lambda f: save_config_value("friends", f))
@@ -1968,11 +1919,26 @@ def setup_main_app_window(root_window, start_tab=0):
     root_window.after(2000, lambda: check_bot_status(gen))
     root_window.after(150, poll_live)
 
+def setup_panel_logging():
+    """The Control Panel's own log: panel.log in the state folder (everything), warnings also on the terminal."""
+    root_log = logging.getLogger()
+    root_log.setLevel(logging.DEBUG)
+    fh = logging.handlers.RotatingFileHandler(paths.state("panel.log"), maxBytes=2 * 1024 * 1024, backupCount=2,
+                                              encoding="utf-8")
+    fh.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(name)s - %(message)s"))
+    root_log.addHandler(fh)
+    sh = logging.StreamHandler()
+    sh.setLevel(logging.WARNING)
+    sh.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
+    root_log.addHandler(sh)
+
+
 if __name__ == "__main__":
     try:                           # the bot process starts fresh (no copy of the panel's X / Tk state)
         multiprocessing.set_start_method("spawn")
     except RuntimeError:
         pass
+    setup_panel_logging()
     try:
         copied = paths.migrate()
         if copied:

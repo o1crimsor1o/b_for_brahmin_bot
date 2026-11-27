@@ -57,7 +57,6 @@ ROW_MIN_H, ROW_MAX_H = 14, 30
 
 TITLE_REGION = (92, 198, 300, 26)          # left, top, width, height
 HINT_REGION = (120, 712, 1040, 40)
-CONFIRM_REGION = (240, 160, 800, 500)      # where a "Confirm scrap?" box would be (no reference shot yet)
 PROMPT_REGION = (560, 395, 600, 60)        # "E) CRAFT  R) SCRAP ITEMS  Space) MODIFY / REPAIR"
 WEIGHT_REGION = (96, 617, 140, 22)         # list footer "2314/380 [501.8]": [ ] = total weight of this tab
 SCREEN_REGIONS = ((92, 228, 308, 384), (240, 160, 800, 500), HINT_REGION)   # list, middle, hint bar
@@ -68,7 +67,6 @@ HIGHLIGHT_MIN_RB = 60        # R - B: the yellow highlight is >= 60, the cream t
 
 SORT_ORDER = ["default", "val", "wt", "stack wt", "lock"]   # Q cycles through these and wraps
 MENU_WORDS = ("scrap", "inspect", "sort", "exit", "extract", "lock")
-CONFIRM_WORDS = ("confirm", "scrap?", "are you sure", "scrap this")
 
 tesseract_cmd = None
 
@@ -293,18 +291,6 @@ def list_changed(sig_a, sig_b, threshold=1.5):
     return float(np.abs(sig_a - sig_b).mean()) > threshold
 
 
-def parse_tab_weight(text):
-    """'& 2314/380 [501.8]' -> 501.8 (the bracket = total weight of the items in this tab), or None."""
-    m = re.search(r"\[\s*(\d+(?:[.,]\d+)?)\s*\]", str(text))
-    return float(m.group(1).replace(",", ".")) if m else None
-
-
-def tab_weight(frame):
-    """Total weight of the current tab from the list footer. Drops the moment an item is scrapped."""
-    return parse_tab_weight(ocr(frame, WEIGHT_REGION, psm=7, scale=3,
-                                accept=lambda t: parse_tab_weight(t) is not None))
-
-
 CARRY_RE = re.compile(r"(\d{1,5}(?:[.,]\d+)?)\s*/\s*(\d{2,5})")
 
 
@@ -444,17 +430,6 @@ def highlighted_option(frame, box, min_px=40):
     if not len(cols):
         return None
     return left + int(cols[0]), top + int(a), int(cols[-1] - cols[0] + 1), int(b - a + 1)
-
-
-# ---------------------------------------------------------------- popups / prompts
-def confirm_visible(frame, hint=None, save_as=None):
-    """True if the 'Confirm scrap?' box is up (its text in the middle of the screen, or a Yes/No hint bar)."""
-    text = ocr(frame, CONFIRM_REGION, psm=6, scale=2,
-               accept=lambda t: any(w in t for w in CONFIRM_WORDS), save_as=save_as)
-    if any(w in text for w in CONFIRM_WORDS):
-        return True
-    h = str(hint if hint is not None else hint_text(frame))
-    return ("yes" in h and ("no" in h.split() or "cancel" in h)) and "inspect" not in h
 
 
 def workbench_prompt_visible(frame):
