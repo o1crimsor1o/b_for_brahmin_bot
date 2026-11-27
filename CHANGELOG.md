@@ -2,7 +2,7 @@
 
 All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first.
 
-## Unreleased
+## 2.5 - 2026-11-27
 
 ### Changed
 - **Renamed to B for Brahmin.** Start it with `./brahmin.sh` (was `./John76.sh`); the app-menu entry is replaced on
