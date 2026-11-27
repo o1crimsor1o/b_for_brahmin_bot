@@ -39,6 +39,7 @@ import paths
 import game
 import screen_text
 import map_screen
+import social_menu
 
 # what a screen can be called (env.classify returns one of these)
 WORLD = "world"                # the normal game view
@@ -224,9 +225,9 @@ class TmEnv:
                 return "ok_popup"
             if map_screen.tab_continue_visible():
                 return "tab_continue"
-            if game.find_any(tm.MENU_ICONS) or tm.main_menu_visible(words):
+            if game.find_any(social_menu.MENU_ICONS) or social_menu.main_menu_visible(words):
                 return "main_menu"
-            if tm.mv.play_select_words_hint(words) and tm.play_select_visible():
+            if tm.mv.play_select_words_hint(words) and social_menu.play_select_visible():
                 return "play_select"
             if tm.loading_now(words):
                 return "loading"
@@ -247,7 +248,7 @@ class TmEnv:
                 return "weapon_wheel"
             if screen_text.challenges_screen_text(words):
                 return "challenges"               # Tab) BACK; its HUD-like "RANK: 218/100" must not pass as the world
-            if tm.find_friend_tab():
+            if social_menu.find_friend_tab():
                 return "friends_menu"
             if self._emote_wheel_open():
                 return "emote_wheel"

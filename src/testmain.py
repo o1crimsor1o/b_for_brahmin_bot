@@ -19,7 +19,7 @@ import difflib
 
 import pause_control        # F7 / Pause button: the bot sends and reads nothing while paused
 import game_io               # screenshots and key / mouse events, paused-aware
-from readtext import read_region_text, read_words_fast, read_block_text, read_world_activity, tesseract_path_init
+from readtext import read_region_text, read_words_fast, read_world_activity, tesseract_path_init
 import friend_icons          # the small square icon on each friend's row, shown next to the name in the Control Panel
 import event_stats
 import live_status          # current action + boost state for the Control Panel
@@ -36,31 +36,36 @@ import random
 # two events are compared (better(), best_kind()).
 from event_data import (classify_event_kind as classify_event, classify_row_kind as classify_row, norm_text,
                         seasonal_names, KIND_LABELS as PRIORITY_LABELS)
-from game import (GAME_REGION, _menu_frame, _needle, close_exe, find_any, find_icon_positions, game_unreachable,
-                  grab_frame, icon_exists, inputs, invalidate_frame, logger, menu_frame, press_chord, resource_path,
-                  screen_is_dark, setup_logger, stop_bot, switch_to_application)
+from game import (GAME_REGION, _menu_frame, close_exe, find_any, find_icon_positions, game_unreachable, grab_frame,
+                  icon_exists, inputs, invalidate_frame, logger, press_chord, resource_path, screen_is_dark,
+                  setup_logger, stop_bot, switch_to_application)
 from screen_text import (SEASONAL_REJOIN_BLOCK, _clean, best_kind, better, camp_slots_text, challenges_screen_text,
                          completion_banner, completion_kind, current_event, current_event_suffix,
                          head_hunt_completed, in_limbo, is_caps_prompt_text, is_completed, is_failed,
                          is_fast_travelling, is_head_hunt, is_loading, is_respawn_state, is_select_respawn_location,
                          is_tab_continue_text, is_too_close_text, is_top_kind, known_dialog_in_words,
                          map_list_words, panel_public_title, respawn_signals, seasonal_done, seasonal_outcome,
-                         social_tab_from_matches, star_state_label, strip_blocked_seasonals, strip_team_labels,
-                         team_bonus_multiplier, weapon_wheel_text, workbench_text)
+                         star_state_label, strip_blocked_seasonals, strip_team_labels, weapon_wheel_text,
+                         workbench_text)
 from friend_rows import (FRIEND_NAME_MIN_LEN, LISTED_SAME, _friend_list_cache, _icon_noted, _parse_ok,
                          capture_friend_icon, forget_friend_list, friend_image_pools, friend_in, friend_memory,
                          is_homelander_name, norm_friend_name, parse_friend_row, parse_row_status, pools_complete,
                          read_image_states, row_picture, same_friend, same_listed, selected_row_box,
                          wipe_friend_memory)
 from map_screen import (EVENT_ICONS, MAP_OPS_ICONS, PLAYER_ON_TEAM_ICON, PLAYER_TEAM_BONUS_ICON, RESET_UP_GAP,
-                        RESET_UP_PRESSES, TEAM_LABEL_CONFIDENCE, TOO_CLOSE_MEMORY, TOO_CLOSE_MEMORY_SEASONAL,
-                        _same_event, _scan_cache, analyze_map_async, better_event_on_screen, boost,
-                        boost_attention_due, boost_note_frame, cached_map_words, camp_label_found, caps_icons_found,
-                        caps_prompt_visible, caps_state, clear_scan_cache, close_map, dialog_step, enter_is_safe,
-                        find_map_icons, forget_too_close, kind_from_bar, last_list_names, loading_icon_present,
-                        map_evidence, map_open_quick, pane_bar_box, party_favor_visible, pick_from_list,
-                        read_event_list, reset_list_position, selected_row_type, tab_continue_visible,
-                        team_panel_origin, too_close_blocked, too_close_events, too_close_visible, workbench_menu)
+                        RESET_UP_PRESSES, TOO_CLOSE_MEMORY, TOO_CLOSE_MEMORY_SEASONAL, _same_event, _scan_cache,
+                        analyze_map_async, better_event_on_screen, boost, boost_attention_due, boost_note_frame,
+                        cached_map_words, camp_label_found, caps_icons_found, caps_prompt_visible, caps_state,
+                        clear_scan_cache, close_map, dialog_step, enter_is_safe, find_map_icons, forget_too_close,
+                        kind_from_bar, last_list_names, loading_icon_present, map_evidence, map_open_quick,
+                        pane_bar_box, party_favor_visible, pick_from_list, read_event_list, reset_list_position,
+                        selected_row_type, tab_continue_visible, too_close_blocked, too_close_events,
+                        too_close_visible, workbench_menu)
+from social_menu import (FRIEND_ROW_STEP_WAIT, MENU_GUESS_MAX, MENU_GUESS_PAUSE, MENU_ICONS, _menu_guess,
+                         find_friend_tab, friend_board, go_to_friends_tab, go_to_social_tab, join_team_click,
+                         main_menu_guess_allowed, main_menu_visible, play_select_visible, player_on_team,
+                         queue_greet, read_team_hud, select_adventure, select_play, select_visible_friend_row,
+                         selected_social_tab, team_greet, wait_for_screen, walk_team_cards)
 
 
 # --------------------------------------------------------------------------
@@ -75,10 +80,7 @@ from map_screen import (EVENT_ICONS, MAP_OPS_ICONS, PLAYER_ON_TEAM_ICON, PLAYER_
 
 empty_map_scans = 0
 
-MENU_ICONS = ["icons/menuicon.png", "icons/fo1menuicon.png"]
 
-
-TEAM_HUD_OCR_REGION = (0, 520, 360, 280)   # left, top, width, height in the 1280x800 window
 friends_list_at_top = False   # Right, Left reset already done in the open social menu
 wrong_travel_times = []    # timestamps of caps prompts, to spot a loop
 caps_interrupt = False     # press_join_enters stopped early because of a caps prompt
@@ -104,13 +106,6 @@ title_join_pending = False
 # Set by scan_map: a seasonal name was read ONLY inside quotes (tracked-challenges list), never unquoted
 last_seasonal_quoted_only = False
 
-# Friend-follow feature. Each entry is a pool: drop extra variants in here if a match is flaky.
-FRIEND_TAB_ICONS = {  # checked in this order
-    "friends": ["icons/friends_tab.png"],
-    "public": ["icons/PublicTeamTab.png"],   # PUBLIC TEAMS tab, SELECTED look (framed). Tab order: Recent, Friends, Team, Public Teams
-    "team": ["icons/team_tab.png"],
-    "recent": ["icons/recent_tab.png"],
-}
 # ---- Starred / hearted friends (set from the UI) ----
 # Starred = "+Homelander" role: joined first, in list order. Hearted = preferred by the friend world join protocol
 # when no starred friend is online. Everything below still says "+Homelander": it now means "the starred friend(s)".
@@ -118,7 +113,6 @@ FRIEND_TAB_ICONS = {  # checked in this order
 DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False}]
 friends_config = [dict(f) for f in DEFAULT_FRIENDS]
 star_target = None   # starred friend the last state read acted on: {"name", "kind": "image" | "ocr" | "icon", "index"}
-FRIEND_ROW_STEP_WAIT = 0.4          # seconds after a Down before reading the newly selected row
 
 # +Homelander is checked when the event map comes up empty this many scans in a row
 EMPTY_SCANS_BEFORE_FRIEND_CHECK = 4
@@ -164,15 +158,10 @@ _last_near_miss_log = 0.0
 GREET_ALWAYS = []   # names greeted even when not on the Friends tab (none by default)
 TEAM_GREET_READ_SECONDS = 4     # the HUD team panel is read at most this often (unchanged rows reuse their last read)
 TEAM_GREET_ABSENT_READS = 3     # gone from the panel this many reads in a row = left the team (a rejoin greets again)
-TEAM_GREET_COOLDOWN = 180       # seconds before the same friend can be greeted again (safety net; was 600, which
                                 # also swallowed a real leave + rejoin within 10 minutes)
 TEAM_GREET_PENDING_MAX = 120    # a greet that could not be played (loading, fast travel) is dropped after this long
 TEAM_MAP_PEEK_SECONDS = 15      # map open and the team panel not seen for this long: close the map to look at it
 TEAM_MAP_PEEK_BACKOFF = 60      # ...but only this often once a few peeks found no panel (labels not matching)
-team_greet = {"present": {}, "greeted": {}, "last_read": 0.0, "seeded": False,
-              "pending": {},        # normalised name -> when the join was seen (greeted as soon as the screen allows)
-              "panel_seen": 0.0,    # last time the HUD team panel was on screen and read
-              "last_peek": 0.0, "peek_misses": 0}
 
 # Start-up: the starred friend (+Homelander) is checked BEFORE a team is created. If he is online in another
 # world we join him first; the team is only created once he is confirmed in OUR world (or no friend is starred).
@@ -1167,70 +1156,6 @@ def tab_continue_step():
     return title_screen_join()
 
 
-def player_on_team():
-    """
-    True if the HUD shows ANY team: TEAM label, BONUS! label (both matched loosely, so the type name and the
-    X1-X4 multiplier do not matter), or 'X1'..'X4 BONUS' read from the HUD corner by OCR.
-    """
-    labels = [i for i in (PLAYER_ON_TEAM_ICON, PLAYER_TEAM_BONUS_ICON) if icon_exists(i)]
-    if labels and find_any(labels, confidence=TEAM_LABEL_CONFIDENCE, grayscale=True):
-        return True
-    mult = team_bonus_multiplier(read_block_text(*TEAM_HUD_OCR_REGION))
-    if mult:
-        logger.info(f"Team bonus X{mult} read from the HUD by OCR: on a team.")
-        return True
-    return False
-
-
-def tab_is_framed(icon, pos, need=0.5):
-    """
-    A match of a SELECTED-look tab image (friends_tab.png / PublicTeamTab.png) really is the selected tab: the
-    yellow frame lines of the image are on screen there too. The tab's plain (unselected) label can match the
-    image on its text alone; then those lines are dark. True if it can't be checked (no screenshot).
-    """
-    try:
-        import numpy as np
-        needle = np.asarray(_needle(resource_path(icon))).astype(np.int16)
-        hay = np.asarray(grab_frame().convert("RGB")).astype(np.int16)
-        h, w = needle.shape[:2]
-        x0, y0 = int(pos[0] - GAME_REGION[0] - w // 2), int(pos[1] - GAME_REGION[1] - h // 2)
-
-        def yellow(a):
-            return (a[..., 0] > 140) & (a[..., 1] > 110) & (a[..., 2] < 120) & (a[..., 0] - a[..., 2] > 60)
-        rows = [r for r in range(h) if yellow(needle[r]).mean() > 0.6]     # the frame's top / bottom lines
-        if not rows:
-            return True
-        hits = []
-        for r in rows:
-            best = 0.0
-            for dy in (-1, 0, 1):          # a pixel of slack for the match position
-                y = y0 + r + dy
-                if 0 <= y < hay.shape[0]:
-                    seg = hay[y, max(0, x0):max(0, x0 + w)]
-                    if len(seg):
-                        best = max(best, float(yellow(seg).mean()))
-            hits.append(best)
-        return float(np.mean(hits)) >= need * 0.6     # the image's lines are >60% yellow: half of that
-    except Exception:
-        return True
-
-
-def selected_social_tab():
-    """The selected social menu tab: read off its box label (exact), else from the tab icons (the old way)."""
-    try:
-        label = tv.social_tab_label(sv.to_frame(grab_frame()))
-        if label:
-            return label
-    except Exception as e:
-        logger.debug(f"social tab label read: {e}")
-    public = [p for p in find_any(FRIEND_TAB_ICONS["public"])
-              if tab_is_framed(FRIEND_TAB_ICONS["public"][0], p)]
-    return social_tab_from_matches(bool(find_any(FRIEND_TAB_ICONS["friends"])),
-                                   bool(find_any(FRIEND_TAB_ICONS["team"])),
-                                   bool(find_any(FRIEND_TAB_ICONS["recent"])),
-                                   bool(public))
-
-
 _social = {"via_map": False}
 
 
@@ -1361,99 +1286,8 @@ def team_check():
     return True
 
 
-MAIN_MENU_UP_PRESSES = 10   # Up x10 from anywhere in the main menu lands on PLAY (the top)
 MAIN_MENU_WAIT = 6           # seconds to wait for the main menu to come up (after Tab) CONTINUE)
 PLAY_SELECT_WAIT = 8         # seconds to wait for the play select screen after Enter on PLAY
-
-
-def main_menu_visible(words=None):
-    """
-    The main menu (PLAY / CHARACTER / ATOMIC SHOP ...). The old "V) INFO" badge template first, then the yellow
-    highlight bar + the menu column read on its own (menu_vision): the badge now reads "R) INFO", and the
-    full-screen OCR of the menu is mostly noise. Cheap when it's not the menu: no bar, no OCR.
-    """
-    if find_any(MENU_ICONS):
-        return True
-    return mv.is_main_menu(menu_frame(), words)
-
-
-def play_select_visible():
-    """The play select screen: ADVENTURE / PRIVATE ADVENTURE / HIGH RISK / CUSTOM WORLD."""
-    return mv.is_play_select(menu_frame())
-
-
-def wait_for_screen(check, seconds, label, poll=0.5):
-    """Poll check() until it's True or `seconds` have passed."""
-    end = time.time() + seconds
-    while True:
-        if check():
-            return True
-        if time.time() >= end:
-            logger.info(f"{label} did not show up within {seconds}s.")
-            return False
-        time.sleep(poll)
-
-
-def select_play():
-    """
-    Main menu: log which item is highlighted, Up x10 to the top, then make sure PLAY is the one highlighted.
-    If the menu wraps around (Up x10 over 10 items = back where it started), the item read after the presses
-    says how many more Ups PLAY is away. False if PLAY could not be selected.
-    """
-    sel = mv.selected_item(menu_frame())
-    logger.info(f"Main menu: {mv.selected_label(sel)} is selected. Up x{MAIN_MENU_UP_PRESSES} to PLAY.")
-    for _ in range(MAIN_MENU_UP_PRESSES):
-        inputs.arrow("up")
-        time.sleep(0.15)
-    time.sleep(0.4)
-    for _ in range(3):
-        now = mv.selected_item(menu_frame())
-        if now == 0:
-            return True
-        if now is None:
-            # Highlight not readable (a small item's bar, or a frame mid-animation): Up x10 from anywhere is PLAY.
-            logger.info("Main menu: highlight not readable after the Up presses. Taking PLAY (the top) as selected.")
-            return True
-        logger.info(f"Main menu: {mv.selected_label(now)} still selected. Up x{now} more.")
-        for _ in range(now):
-            inputs.arrow("up")
-            time.sleep(0.15)
-        time.sleep(0.4)
-    return False
-
-
-def select_adventure():
-    """Play select: make sure ADVENTURE (the first card) has the yellow frame. False if it could not be selected."""
-    for _ in range(3):
-        card = mv.selected_card(menu_frame())
-        if card == 0:
-            return True
-        presses = card if card is not None else len(mv.PLAY_SELECT_CARDS)
-        logger.info(f"Play select: {mv.PLAY_SELECT_CARDS[card] if card is not None else 'no card'} selected. "
-                    f"Left x{presses} to ADVENTURE.")
-        for _ in range(presses):
-            inputs.arrow("left")
-            time.sleep(0.25)
-        time.sleep(0.4)
-        if card is None and mv.selected_card(menu_frame()) is None:
-            logger.info("Play select: card frame not readable. Taking ADVENTURE (the far left) as selected.")
-            return True
-    return False
-
-
-MENU_GUESS_MAX = 2          # main menu guesses from full-screen words that didn't confirm, in a row
-MENU_GUESS_PAUSE = 120      # then no such guess for this long (the real main menu is still found by its bar / badge)
-_menu_guess = {"fails": 0, "t": 0.0}
-
-
-def main_menu_guess_allowed():
-    """step()'s main menu guess from the full-screen words: off for a while after it kept being wrong."""
-    if _menu_guess["fails"] < MENU_GUESS_MAX:
-        return True
-    if time.time() - _menu_guess["t"] >= MENU_GUESS_PAUSE:
-        _menu_guess["fails"] = 0
-        return True
-    return False
 
 
 def title_screen_join():
@@ -2037,17 +1871,6 @@ def wait_after_join(target_priority=None):
 # --------------------------------------------------------------------------
 
 
-def find_friend_tab():
-    """
-    Is the social menu open? Returns the name of the first tab IMAGE that matched, or None. This is NOT the
-    selected tab (team_tab.png / recent_tab.png are the unselected look): use selected_social_tab() for that.
-    """
-    for name, icons in FRIEND_TAB_ICONS.items():
-        if find_any(icons):
-            return name
-    return None
-
-
 def close_friends_menu():
     """Close the social menu, verifying by the tab images. Only presses while it is still open."""
     global friends_list_at_top
@@ -2072,79 +1895,6 @@ def close_friends_menu():
         if map_visible():       # the social menu was opened from the map: put the map away too
             close_map()
     return closed
-
-
-SOCIAL_TAB_ORDER = ["friends", "team", "public", "recent"]   # left to right in the social menu
-SOCIAL_TAB_LABELS = {"recent": "Recent", "friends": "Friends", "team": "Team", "public": "Public Teams"}
-# The tabs WRAP (Right on Recent -> Friends, Left on Friends -> Recent), so pressing one way always ends up on any
-# tab. Two full laps of presses cover dropped keys and moments when the selected tab can't be read.
-SOCIAL_TAB_MAX_PRESSES = 2 * len(SOCIAL_TAB_ORDER) + 2
-
-
-def social_tab_step(current, target):
-    """
-    Which arrow takes `current` to `target` soonest, the tabs wrapping round: ('left' | 'right', presses).
-    A tie (two tabs away) goes Left. Unknown current tab: Right (it wraps, so it gets there anyway).
-    """
-    n = len(SOCIAL_TAB_ORDER)
-    if current not in SOCIAL_TAB_ORDER:
-        return "right", None
-    right = (SOCIAL_TAB_ORDER.index(target) - SOCIAL_TAB_ORDER.index(current)) % n
-    left = (n - right) % n
-    return ("right", right) if right < left else ("left", left)
-
-
-def go_to_social_tab(target):
-    """
-    Social menu is open: get onto the `target` tab ('friends' | 'team' | 'public' | 'recent') and CONFIRM it is the
-    selected one. True once confirmed. One arrow press at a time, re-reading the selected tab after each. The
-    direction is the short way round from the first tab read, and then it is KEPT: the tabs wrap, so one direction
-    always reaches every tab, while turning round on a misread tab could swing between two tabs for ever. A
-    dropped key is simply pressed again. False only after two full laps without reaching it.
-    """
-    label = SOCIAL_TAB_LABELS[target]
-    presses, tab, key, expected = 0, None, None, None
-    while True:
-        invalidate_frame()
-        tab = selected_social_tab()
-        if tab == target:
-            if presses:
-                logger.info(f"Confirmed on the {label} tab.")
-            return True
-        if presses >= SOCIAL_TAB_MAX_PRESSES:
-            break
-        if key is None:
-            key, n = social_tab_step(tab, target)
-            if tab is None:
-                logger.info(f"Social menu: can't tell which tab is selected. {key.capitalize()} until {label} "
-                            "(the tabs wrap).")
-            else:
-                logger.info(f"Social menu is on {SOCIAL_TAB_LABELS[tab]}. {key.capitalize()} x{n} to {label} "
-                            "(the tabs wrap).")
-        elif tab is not None and tab != expected:
-            logger.info(f"Social menu reads {SOCIAL_TAB_LABELS[tab]} (expected "
-                        f"{SOCIAL_TAB_LABELS.get(expected, 'another tab')}). Still {key.capitalize()}: the tabs "
-                        "wrap, it gets there.")
-        start = tab
-        inputs.arrow(key)
-        time.sleep(0.7)
-        presses += 1
-        expected = None
-        if start in SOCIAL_TAB_ORDER:
-            expected = SOCIAL_TAB_ORDER[(SOCIAL_TAB_ORDER.index(start) + (1 if key == "right" else -1))
-                                        % len(SOCIAL_TAB_ORDER)]
-    logger.warning(f"Could not confirm the {label} tab after {presses} presses "
-                   f"(selected tab: {SOCIAL_TAB_LABELS.get(tab, 'unknown')}).")
-    return False
-
-
-def go_to_friends_tab(tab=None):
-    """Social menu is open: get onto the Friends tab and confirm it (go_to_social_tab). `tab` is ignored (old
-    callers pass it): the screen is always read again. False = Friends not confirmed: don't read the list."""
-    if go_to_social_tab("friends"):
-        return True
-    logger.warning("Not reading the Friends list.")
-    return False
 
 
 def reset_friends_selection():
@@ -2196,9 +1946,6 @@ def starred_on_screen():
         if icons and find_any(icons):
             return name
     return None
-
-
-friend_board = friend_status.Board(on_change=lambda snap: live_status.post("friends", snap))
 
 
 def note_friend_reading(raw_name, state):
@@ -3327,53 +3074,6 @@ def greet_names():
     return names
 
 
-def _greet_keys_for(raw_names, names):
-    """Greeted friends (normalised keys) among names read off the screen."""
-    keys = set()
-    for raw in raw_names:
-        n = norm_friend_name(raw)
-        if len(n) < FRIEND_NAME_MIN_LEN:
-            continue
-        keys |= {k for k in names if same_friend(n, k)}
-    return keys
-
-
-def read_team_hud(names):
-    """
-    One look at the HUD: the "<name> joined the team." notice and the names on the team panel.
-    Returns (keys seen in a join notice, keys on the panel or None when the panel isn't on screen).
-    """
-    import numpy as np
-    frame = np.asarray(grab_frame())
-    noticed = _greet_keys_for(tv.read_join_notices(frame), names)
-    origin = team_panel_origin(max_age=0)   # fresh: the panel comes and goes with the map / loading screens
-    if origin is None:
-        return noticed, None
-    raw = tv.read_panel_names(frame, *origin)
-    on_panel = _greet_keys_for(raw, names)
-    try:                                    # the Friends tab: who is on our team right now
-        for k, display in names.items():
-            friend_board.team(display, k in on_panel or k in noticed)
-    except Exception as e:
-        logger.debug(f"friend status (team): {e}")
-    return noticed, on_panel
-
-
-def queue_greet(key, names, why):
-    """A greeted friend just joined: greet them as soon as the screen allows (before any event logic)."""
-    tg = team_greet
-    now = time.time()
-    tg["present"].setdefault(key, 0)
-    if key in tg["pending"] or now - tg["greeted"].get(key, 0) < TEAM_GREET_COOLDOWN:
-        return
-    tg["pending"][key] = now
-    if why == "already on the team":
-        logger.info(f"{names.get(key, key)} is already in the party: greeting them anyway (heart + robot), "
-                    "before anything else.")
-    else:
-        logger.info(f"{names.get(key, key)} joined the team ({why}). Greeting them before anything else.")
-
-
 def greet_blocked(words):
     """Why an emote can't be played right now (None = it can): it needs the normal game view."""
     if words is not None:
@@ -3560,7 +3260,6 @@ def fast_travel_friend_check():
 FRIEND_TEAM_SEEK_SECONDS = 300   # look for a friend's public team at most this often (while no friend is on ours)
 FRIEND_TEAM_JOIN_TRIES = 2       # "Team is Full" -> OK, try once more, then give up for this look
 FRIEND_TEAM_MAX = 4
-FRIEND_TEAM_JOIN_WAIT = 5.0      # seconds after the click for a box / the join to show
 FRIEND_INVITE_MAX_AGE = 120      # an invite seen longer ago than this is not acted on any more
 friend_team = {"last": 0.0, "invite": None, "dot_skip": {}}     # invite: {"name": .., "t": ..}
 
@@ -3587,96 +3286,6 @@ def friends_on_our_team():
 
 def friend_team_seek_due():
     return bool(team_friend_names()) and time.time() - friend_team["last"] >= FRIEND_TEAM_SEEK_SECONDS
-
-
-TEAM_CARD_STEPS = 30          # arrow presses at most while walking the Public Teams cards (scrolling included)
-TEAM_GRID_REGION = (955, 180, 315, 470)
-
-
-def team_grid_signature(f):
-    """A coarse picture of the card grid: changes when the selection moves or the list scrolls."""
-    import numpy as np
-    x, y, w, h = TEAM_GRID_REGION
-    g = np.asarray(f)[y:y + h, x:x + w, :3].mean(axis=2)
-    return g[::10, ::10].astype(np.int16)
-
-
-def walk_team_cards():
-    """
-    Yield (row, col, frame) for every card on the Public Teams page, moving the selection with the arrow keys in a
-    snake (left column: Right; right column: Down, then Left; left column again: Down, then Right ...), so Left is
-    never pressed in the left column nor Right in the right one. Down on the bottom row scrolls the list; the walk
-    ends when a Down changes nothing (the end of the list) or after TEAM_CARD_STEPS presses. The page is always 2
-    columns and the selected card is read back after every press (row on screen, column), so the bot always knows
-    where it is; if a press ever lands on another social menu tab, it goes straight back and stops.
-    """
-    import numpy as np
-    f = _menu_frame()
-    sel = tv.selected_team_card(f)
-    if sel is None:
-        inputs.arrow("down")              # the grid may not have the selection yet
-        time.sleep(0.4)
-        f = _menu_frame()
-        sel = tv.selected_team_card(f)
-        if sel is None:
-            logger.info("Public Teams: no selected card to start from.")
-            return
-    yield sel[0], sel[1], f
-    came = None                           # how we got onto the current card
-    for _ in range(TEAM_CARD_STEPS):
-        r, c = sel
-        if c == 0:
-            key = "down" if came == "left" else "right"
-        else:
-            key = "left" if came == "down" else "down"
-        before = team_grid_signature(f)
-        inputs.arrow(key)
-        time.sleep(0.4)
-        f = _menu_frame()
-        new = tv.selected_team_card(f)
-        if new is None and tv.social_tab_label(f) not in (None, "public"):
-            # Left / Right past the edge of the 2 columns switches the social menu TAB: straight back, and stop
-            back = {"left": "right", "right": "left"}.get(key)
-            logger.warning(f"Public Teams: {key.capitalize()} left the Public Teams tab (on card {r},{c}). "
-                           + (f"{back.capitalize()} to go back." if back else ""))
-            if back:
-                inputs.arrow(back)
-                time.sleep(0.5)
-            return
-        changed = new is not None and (new != sel or np.abs(team_grid_signature(f) - before).mean() > 3)
-        if not changed:
-            if key in ("right", "left"):  # no card on that side: go down instead
-                came = "left" if key == "right" else "right"
-                continue
-            return                        # Down did nothing: the end of the list
-        came = key
-        sel = new
-        yield sel[0], sel[1], f
-
-
-def join_team_click():
-    """Enter on the selected card (it joins); answer what comes up. 'joined' / 'full'."""
-    inputs.press("enter", 0.1)
-    end = time.time() + FRIEND_TEAM_JOIN_WAIT
-    while time.time() < end:
-        time.sleep(0.5)
-        f = _menu_frame()
-        box = sv.popup_box(f)
-        if box is None:
-            continue
-        text = norm_text(sv.ocr(f, box, psm=6, scale=2))
-        if tv.team_full_text(text):
-            logger.info(f"Team join refused ({text.strip()[:60]!r}): OK.")
-            inputs.press("enter", 0.1)
-            time.sleep(1.0)
-            return "full"
-        if dialog_step():          # "Leave your current team?" -> Yes (and other known boxes)
-            continue
-        if "join" in text and ("yes" in text.split() or "confirm" in text):
-            logger.info("Join box: Enter.")
-            inputs.press("enter", 0.1)
-            time.sleep(1.0)
-    return "joined"   # no refusal seen: the HUD decides once the menu is closed
 
 
 def friend_team_seek(why):
@@ -3822,22 +3431,6 @@ def friend_invite_step(words=None):
 
 
 DOT_SKIP_SECONDS = 600         # a dotted row acted on (or skipped) is left alone this long
-
-
-def select_visible_friend_row(k):
-    """Move the Friends selection onto visible row k (Up / Down from the selected row). True once it is there."""
-    for _ in range(3):
-        s0 = tv.friend_selected_row(_menu_frame())
-        if s0 is None:
-            return False
-        if s0 == k:
-            return True
-        key = "down" if k > s0 else "up"
-        for _ in range(abs(k - s0)):
-            inputs.arrow(key)
-            time.sleep(0.25)
-        time.sleep(FRIEND_ROW_STEP_WAIT)
-    return tv.friend_selected_row(_menu_frame()) == k
 
 
 def accept_from_row_menu(name):
