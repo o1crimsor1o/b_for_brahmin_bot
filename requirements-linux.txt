@@ -1,11 +1,23 @@
 # John76 on Linux. John76.sh installs these into runtime/venv (or runtime/env) on first run, and again whenever this
 # file changes. The Windows-only pieces (pywin32, pyautogui, windows-capture) are not needed: src/linux_compat.py and
 # src/x11.py stand in for them. Tkinter and the Tesseract program come from the system (John76.sh sorts that out).
-numpy
-pillow
-opencv-python-headless
-psutil
-requests
-cryptography
-pytesseract
-pynput
+#
+# Pinned (direct and transitive). Direct dependencies: numpy, pillow, opencv-python-headless, psutil, requests,
+# pytesseract, pynput. Checked on Python 3.12 (the conda-forge fallback) and 3.14. evdev (via pynput)
+# ships no wheels and is compiled on install. To update: list the direct dependencies in a file and run
+#   uv pip compile --python-version 3.12 --no-header --no-annotate <that file>
+certifi==2026.11.20
+charset-normalizer==3.5.3
+evdev==2.0.0
+idna==3.20
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+packaging==26.4
+pillow==13.0.0
+psutil==7.2.2
+pynput==1.8.2
+pytesseract==0.3.13
+python-xlib==0.33
+requests==2.34.2
+six==1.17.0
+urllib3==2.8.0
