@@ -20,6 +20,7 @@ START_HERE = os.path.join(ROOT, "START HERE.txt")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
 VERSION_RX = re.compile(r'^VERSION = "([^"]+)"$', re.M)
 UNRELEASED = "## Unreleased"
+TITLE_NAME = "B FOR BRAHMIN"
 
 
 class ReleaseError(Exception):
@@ -62,10 +63,10 @@ def bump_version_text(text, new):
 
 
 def bump_start_here(text, old, new):
-    title = f"JOHN76 v{old} - LINUX - START HERE"
+    title = f"{TITLE_NAME} v{old} - LINUX - START HERE"
     if title not in text:
         raise ReleaseError(f"START HERE.txt doesn't start with {title!r}")
-    new_title = f"JOHN76 v{new} - LINUX - START HERE"
+    new_title = f"{TITLE_NAME} v{new} - LINUX - START HERE"
     lines = text.split("\n")
     lines[0] = new_title
     if len(lines) > 1 and set(lines[1]) == {"="}:
@@ -113,7 +114,7 @@ def tag():
     name = f"v{version}"
     if git("tag", "--list", name):
         raise ReleaseError(f"{name} already exists")
-    git("tag", "-a", name, "-m", f"John76 {version}", "origin/main")
+    git("tag", "-a", name, "-m", f"B for Brahmin {version}", "origin/main")
     git("push", "-q", "origin", name)
     print(f"Tagged origin/main as {name}.")
 

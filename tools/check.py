@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Every check John76 has, in one go: byte-compile, pyflakes, unit tests. Exit code 0 = all passed.
+Every check B for Brahmin has, in one go: byte-compile, pyflakes, unit tests. Exit code 0 = all passed.
 
     tools/check.py            # from anywhere in the repo
     tools/check.py --quick    # compile + pyflakes only
 
-Tests need the bot's packages: they run with runtime/venv (or runtime/env) when ./John76.sh has set one up, else
+Tests need the bot's packages: they run with runtime/venv (or runtime/env) when ./brahmin.sh has set one up, else
 with the Python running this script. pyflakes runs as `python -m pyflakes` if installed, else through `uvx`.
 """
 import os
@@ -59,7 +59,7 @@ def pyflakes(files):
 def unit_tests():
     py = python_for_tests()
     if subprocess.run([py, "-c", "import numpy, cv2, PIL"], capture_output=True).returncode != 0:
-        print(f"tests: {py} doesn't have the bot's packages. Run ./John76.sh once (it sets up runtime/), or run "
+        print(f"tests: {py} doesn't have the bot's packages. Run ./brahmin.sh once (it sets up runtime/), or run "
               "this script with a Python that has requirements-linux.txt installed.", file=sys.stderr)
         return False
     r = subprocess.run([py, "-W", "error::ResourceWarning", "-m", "unittest", "discover", "-q", "-s", "tests",

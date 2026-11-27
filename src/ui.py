@@ -48,9 +48,12 @@ import pause_control                              # F7 / Pause bot: the bot send
 import autodetect                                 # finds Fallout76.exe / Prefs.ini / Tesseract on a first run
 import unimap_install                             # UniMap: needed for "Walk to a scrap bench"
 import console_art                                # "Happy Event Running!" in the launcher's console
+from settings import (drop_legacy_config, get_cached_data, load_config, reset_ini, save_cached_data,
+                      save_config_value, save_scrap_sort, scrap_db_url)
+from panel_widgets import (ActionPane, CreateToolTip, Field, HeaderBand, HintsPanel, StatusLabel, TabStrip,
+                           live_state)
+from window_place import (WINDOW_KEY, _parse_geometry, keep_window_fitting, place_window)
 
-CACHE_FILE = paths.state("config.json")
-log = logging.getLogger("John76.panel")
 
 # --- Global variables ---
 bot_process = None
@@ -65,7 +68,6 @@ live_settings_cb = None        # () -> the Control Panel's settings now: handed 
 scrap_pane_ref = None
 live_queue = None              # multiprocessing.Queue of the running bot: current action + boost state (new per run)
 _ui_gen = 0                    # bumped on every (re)build of the window: loops of an older build stop
-live_state = {"lines": [], "boost": None, "event": None, "boost_time": None, "rabbit": None, "friends": None}   # survives a rebuild (display colour change)
 auto_scrap_running = False     # the event bot is running its Auto Scrap Bot right now (from the live queue)
 
 
@@ -111,126 +113,6 @@ def parse_ini_file(ini_path):
         messagebox.showerror("INI Value Error", f"A setting in '{ini_path}' has an invalid value.\nDetails: {e}")
         return None
 
-def get_cached_data():
-    """Reads config.json and returns settings."""
-    data = load_config()
-    raw_settings = data.get("ini_settings")
-    if isinstance(raw_settings, dict):
-        # Order matters: height, width, loc_x, loc_y, fullscreen, borderless
-        ini_settings = [raw_settings.get(k, 0) for k in ("height", "width", "loc_x", "loc_y", "fullscreen", "borderless")]
-    elif isinstance(raw_settings, list):
-        ini_settings = raw_settings
-    else:
-        ini_settings = []
-    return (data.get("game_path", ""), data.get("tesseract_path", ""), data.get("ini_path", ""), ini_settings,
-            data.get("alt_game_path", ""), data.get("use_alt_config", False), data.get("alt_ini_path", ""))
-
-def save_cached_data(fp1, fp2, fp3, ini_settings, fp1_sec, use_sec, fp3_sec):
-    """Saves data to config.json."""
-    data = load_config()   # keep keys this function doesn't manage (e.g. player_resolution)
-    data.update({
-        "game_path": fp1,
-        "tesseract_path": fp2,
-        "ini_path": fp3,
-        "ini_settings": ini_settings,
-        "alt_game_path": fp1_sec,
-        "use_alt_config": use_sec,
-        "alt_ini_path": fp3_sec
-    })
-    _write_config(data)
-
-def load_config():
-    """config.json as a dict ({} if missing). A file that isn't valid JSON is moved aside, never saved over."""
-    try:
-        with open(CACHE_FILE, 'r', encoding='utf-8') as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        return {}
-    except ValueError as e:
-        paths.quarantine(CACHE_FILE, log, e)
-        return {}
-    except OSError as e:
-        log.warning(f"Couldn't read {CACHE_FILE}: {e}")
-        return {}
-    if not isinstance(data, dict):
-        paths.quarantine(CACHE_FILE, log, "not a settings object")
-        return {}
-    return data
-
-
-def _write_config(data):
-    """config.json, written atomically (the bot reads it while the panel writes)."""
-    try:
-        paths.write_atomic(CACHE_FILE, json.dumps(data, indent=4))
-        return True
-    except (OSError, TypeError, ValueError) as e:
-        log.error(f"Couldn't save {CACHE_FILE}: {e}")
-        return False
-
-def save_scrap_sort(sort, weight_limit):
-    """Scrap Bot box: the sort order and the weight limit Auto switches to Weight at."""
-    save_config_value("scrap_sort", sort)
-    save_config_value("scrap_weight_limit", weight_limit)
-
-
-def scrap_db_url():
-    return str(load_config().get("scrap_db_url", "") or "").strip() or None
-
-def save_config_value(key, value):
-    """Set one key in config.json without touching the others."""
-    data = load_config()
-    data[key] = value
-    _write_config(data)
-
-def reset_ini():
-    """Writes the display settings saved in config.json back to the INI file."""
-    try:
-        data = load_config()
-        if not data:
-            print(f"Error: {CACHE_FILE} not found or unreadable.")
-            return
-
-        ini_path = data.get("ini_path", "")
-        settings = data.get("ini_settings", [])
-        
-        if not ini_path or not settings or len(settings) < 6:
-            print(f"Error: {CACHE_FILE} is missing required configuration data.")
-            return
-
-        if not os.path.exists(ini_path):
-            print(f"Error: INI file not found at {ini_path}")
-            return
-
-        config = configparser.ConfigParser()
-        config.read(ini_path)
-
-        if not config.has_section('Display'):
-            config.add_section('Display')
-
-        if isinstance(settings, dict):
-             config.set('Display', 'iSize H', str(settings.get('height', 0)))
-             config.set('Display', 'iSize W', str(settings.get('width', 0)))
-             config.set('Display', 'iLocation X', str(settings.get('loc_x', 0)))
-             config.set('Display', 'iLocation Y', str(settings.get('loc_y', 0)))
-             config.set('Display', 'bFull Screen', str(settings.get('fullscreen', 0)))
-             config.set('Display', 'bBorderless', str(settings.get('borderless', 0)))
-        elif isinstance(settings, list) and len(settings) >= 6:
-            config.set('Display', 'iSize H', str(settings[0]))
-            config.set('Display', 'iSize W', str(settings[1]))
-            config.set('Display', 'iLocation X', str(settings[2]))
-            config.set('Display', 'iLocation Y', str(settings[3]))
-            config.set('Display', 'bFull Screen', str(settings[4]))
-            config.set('Display', 'bBorderless', str(settings[5]))
-        else:
-             print("Error: Invalid settings format in cache.")
-             return
-
-        with open(ini_path, 'w') as configfile:
-            config.write(configfile)
-        print(f"Settings in [Display] section of {ini_path} have been updated from {CACHE_FILE}")
-
-    except Exception as e:
-        print(f"An unexpected error occurred during INI reset: {e}")
 
 def cleanup():
     """Cleans up resources on application exit."""
@@ -239,11 +121,6 @@ def cleanup():
     stop_global_f5_listener()
 
 # --- ToolTip Class ---
-class CreateToolTip(object):
-    """Hover help in the panel's style (theme.Tooltip). Kept under its old name."""
-
-    def __init__(self, widget, text='widget info'):
-        self.tip = T.Tooltip(widget, text)
 
 # --- App Lifecycle ---
 
@@ -501,420 +378,9 @@ def stop_global_f5_listener():
 
 
 # --- Hints side panel ---
-def hint_sections():
-    bot_res = res_mod.format_res(*res_mod.BOT_RESOLUTION)
-    return [
-        ("General", [
-            "F5 stops the bot (event bot or Scrap Bot) from anywhere, even while the game has focus.",
-            "F4 switches between the event bot and the Scrap Bot from anywhere: the one running is stopped and the "
-            "other started (nothing running: the event bot starts).",
-            "F7 pauses / resumes the bot (the Pause bot button does the same). Paused, the bot sends no key or mouse "
-            "press and reads no screen, a key it was holding down is let go at once, and the Control Terminal comes to the "
-            "front (so your next keys don't go into the game; F5 does the same). Resume carries on from "
-            "whatever is on screen then, so you can take the game over for a moment. Scan emote wheel is greyed out "
-            "while paused (a scan needs to press keys).",
-            f"F6 switches the open game between Bot Resolution ({bot_res}) and your Player Resolution. Works any "
-            "time without restarting the game, so you keep your server queue spot. It only stretches the game "
-            "WINDOW: it does not change the resolution the game renders at.",
-            "Rabbit Status (between Resolution and Stop bot): the starred friend, [Online] / [Offline] / "
-            "[Visiting Private] and what the bot is doing about him: [Joining] / [In Server] / [Elsewhere] / "
-            "[Finding] / [Waiting]. The last status stays up after the bot stops.",
-            "The bot can't read the screen at Player Resolution. If you're taking over, press F5 first, then F6.",
-            "Start Bot / Start Scrap Bot don't restart an open game; they just switch the window to Bot Resolution.",
-            "Player Resolution, Event Priority, Friends and the Scrap Bot settings lock while a bot runs. "
-            "Press F5 to change them.",
-        ]),
-        ("Event bot", [
-            "Drag Event Priority rows to choose which event types the bot joins first.",
-            "The HUD team panel title (HUNTING TEAM, EVENT TEAM ...) is ignored: a Hunting Team is not a Head Hunt.",
-            "'Your Survival Tent could not be placed' -> Stay On This World + Enter. 'Leave your current team?' -> "
-            "Yes + Enter. The bot checks the right choice is highlighted before pressing Enter.",
-            "Session Stats: 'No result' = joined, but no completed / failed banner was seen (left early, or "
-            "missed). Stats reset every time the bot starts; the run before shows underneath, greyed, as 'Last session' "
-            "(a run that joined nothing doesn't replace it).",
-            "If the bot finds itself in a workbench menu (scrap / craft), it closes it (TAB, then Esc) and carries "
-            "on as normal.",
-            "'You are too close to fast travel': the bot OKs it, treats that event as joined (you are already there) "
-            "and won't try to travel to it again for 15 min (2 min for a seasonal event), or until it travels "
-            "somewhere else. An event whose join keeps leaving the map open 3 times is treated the same way.",
-            "S.C.O.R.E. booster: the bot reads the boost timer off the map. With 1 minute left (or no boost running) "
-            "it presses V, then M on the Seasons screen, and Yes. [Score Boost Active] (time left) / [Need More Boosts] "
-            "next to Hints shows what it last saw. The USE BOOSTERS tickbox beside it turns using boosters on or off, even "
-            "while the bot runs: off, it still reads the timer but never presses a booster.",
-            "Display colour (Configuration tab): pick a preset or mix your own with the R / G / B sliders, like the "
-            "Pip-Boy. Everything but Vault-Tec turns the whole panel, pictures included, into one colour.",
-            "Current Action (under the buttons) shows what the bot is doing now: level colour, then the action. "
-            "The full detail is still in fo76bot.log.",
-        ]),
-        ("Friends", [
-            "\u2605 = join first (the higher one in the list wins; one already in your server means stay). "
-            "\u2665 = when no \u2605 friend is online, join a \u2665 friend before anyone else.",
-            "Pictures\u2026 (or a friend's \u25a3): drop crops of their Friends-list row and Confirm. The bot then "
-            "checks that starred friend by picture, like +Homelander.",
-            "FOLLOW FROM MAIN MENU? (the ON / OFF switch on the top \u2605 friend): ON = on the main menu the bot "
-            "opens the social menu (Ctrl+Tab) and joins him if he's Online, instead of PLAY / Adventure. Not online: "
-            "PLAY as usual (looked for again a minute later).",
-            "When a \u2665 or a \u2605 friend joins your team, the bot does the heart emote, then the robot emote. "
-            "One who is already in the party when the bot starts gets the heart and robot too.",
-            "Emotes box: the bot learns YOUR emote wheel (by itself when there's nothing to join, or Scan emote "
-            "wheel), then you pick by picture which emote it says for an event completed (several = random), "
-            "special events (Mischief Night -> Werewolf), Party Favor and friends joining. The smiley on a friend's "
-            "row gives that friend their own emote.",
-            "+Homelander is checked from saved images. Other starred names are read off the list, so those checks "
-            "take a few seconds longer.",
-        ]),
-        ("Scrap Bot", [
-            "Press F5, then Start Scrap Bot. Not at a workbench? It fast travels to the Whitespring Mall with "
-            "UniMap and walks to the power armor station. If it can't get there, the event bot runs instead.",
-            "It goes Armor, then Weapons (then Apparel if ticked), puts the list in your Sort order and skips locked "
-            "items, the Do Not Scrap list and your Mods to skip.",
-            "Sort order: Auto (the default) sorts by Weight, heaviest first, while you carry more than 1799 (the "
-            "first number of 1799/380 under the item list; change the limit in the box), so the weight drops "
-            "fastest, and by Lock otherwise. Lock, Weight, Stack weight, Value or Plain SORT can be forced.",
-            "When only those are left it closes the menu and starts the event bot with the panel's settings. "
-            "If you stop it with F5 the event bot is NOT started.",
-            "Mods to skip: items whose name STARTS with one of these (Adrenal, Hunter's ...) are never scrapped. "
-            "Commas add several at once; double-click or Delete removes.",
-            "Edit list\u2026 opens do_not_scrap.json: \"add\" = always protect, \"remove\" = scrap even if a "
-            "downloaded list protects it.",
-            "Every item is checked again by the name in the SCRAP THIS ITEM? box before Space) SCRAP; protected "
-            "ones get Tab) CANCEL. A box already open (from before) is decided the same way first.",
-            "Auto Scrap Bot: while the event bot runs, a \u2605 friend read as private / offline starts the Scrap Bot "
-            "(with these tabs and lists). It looks for him after the Whitespring Mall load, at every walk "
-            "checkpoint and every 7 s while scrapping. Online = it stops and joins him; in your server = it stops. "
-            "Then events as normal until he is away again (or an hour has passed). No tabs ticked = off.",
-        ]),
-    ]
-
-
-class HintsPanel:
-    """Hints in a side window docked to the Control Panel's right edge (left edge if there is no room)."""
-    WIDTH = 400
-
-    def __init__(self, root, button):
-        self.root, self.button, self.win = root, button, None
-        root._john76_hints = self     # the window's newest panel (it is rebuilt on a colour change)
-        if not getattr(root, "_john76_hints_bound", False):   # one binding per window, not one per rebuild
-            root._john76_hints_bound = True
-            root.bind("<Configure>", lambda e: root._john76_hints._place() if e.widget is root else None, add="+")
-
-    def toggle(self):
-        if self.win and self.win.winfo_exists():
-            self.close()
-        else:
-            self.open()
-
-    def open(self):
-        self.win = tk.Toplevel(self.root, bg=T.P["bg"])
-        self.win.title("Hints")
-        self.win.transient(self.root)
-        self.win.protocol("WM_DELETE_WINDOW", self.close)
-        self.win.bind("<Escape>", lambda e: self.close())
-        panel = T.Panel(self.win, "Field manual", padx=4, pady=6)
-        panel.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
-        text = tk.Text(panel.body, wrap="word", relief="flat", bg=T.P["panel"], fg=T.P["cream"],
-                       font=T.FONT["body"], padx=8, pady=2, cursor="arrow", highlightthickness=0, bd=0,
-                       spacing1=1, spacing3=2)
-        sb = T.Scrollbar(panel.body, orient="vertical", command=text.yview)
-        text.config(yscrollcommand=sb.set)
-        sb.pack(side=tk.RIGHT, fill=tk.Y)
-        text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        text.tag_configure("head", font=T.FONT["h"], foreground=T.P["gold"], spacing1=12, spacing3=5)
-        text.tag_configure("bullet", foreground=T.P["gold_dim"])
-        text.tag_configure("item", lmargin1=4, lmargin2=18, spacing3=6, foreground=T.P["cream"])
-        for title, items in hint_sections():
-            text.insert("end", title.upper() + "\n", "head")
-            for item in items:
-                text.insert("end", "▪  ", ("item", "bullet"))
-                text.insert("end", item + "\n", "item")
-        text.config(state=tk.DISABLED)
-        self.button.config(text="Hide hints")
-        self._place()
-
-    def close(self):
-        if self.win and self.win.winfo_exists():
-            self.win.destroy()
-        self.win = None
-        self.button.config(text="Hints")
-
-    def _place(self):
-        """Follow the main window (once per burst of moves: dragging sends dozens a second)."""
-        if not (self.win and self.win.winfo_exists()) or getattr(self, "_place_due", False):
-            return
-        self._place_due = True
-        self.root.after_idle(self._do_place)
-
-    def _do_place(self):
-        self._place_due = False
-        if not (self.win and self.win.winfo_exists()):
-            return
-        x = self.root.winfo_rootx() + self.root.winfo_width() + 8
-        if x + self.WIDTH > self.root.winfo_screenwidth():
-            x = max(0, self.root.winfo_rootx() - self.WIDTH - 16)
-        y = self.root.winfo_rooty()
-        self.win.geometry(f"{self.WIDTH}x{max(300, self.root.winfo_height())}+{x}+{y}")
 
 
 # --- Current Action box ---
-class ActionPane(T.Panel):
-    """
-    The bot's current action on top (bright), the few before it underneath (dimmed). Each line: the level
-    (INFO / WARNING / ERROR ...) in its colour, then the action, already summarised by the bot (live_status.py).
-    The event the bot last loaded into sits on the right of the title strip.
-    """
-    HISTORY = 4      # lines shown: the current one + 3 before it
-
-    def __init__(self, master):
-        super().__init__(master, text="Current action", padx=10, pady=6)
-        self.LEVEL_COLORS = {"DEBUG": T.P["muted"], "INFO": T.P["blue"], "WARNING": T.P["amber"],
-                             "ERROR": T.P["red"], "CRITICAL": T.mix(T.P["red"], "#D46BFF", 0.5)}
-        self.event_lbl = tk.Label(self.head_right, text="", font=T.FONT["body_b"], bg=T.P["header"],
-                                  fg=T.P["gold"])
-        self.event_lbl.pack(side="right")
-        self.text = tk.Text(self.body, height=self.HISTORY, wrap="none", relief="flat", font=T.FONT["body"],
-                            bg=T.P["panel"], fg=T.P["cream"], cursor="arrow", padx=0, pady=0,
-                            highlightthickness=0, bd=0, spacing1=1, spacing3=1)
-        self.text.pack(fill=tk.X, expand=True)
-        for lvl, color in self.LEVEL_COLORS.items():
-            self.text.tag_configure(f"lvl_{lvl}", foreground=color, font=T.FONT["mono_b"])
-            self.text.tag_configure(f"old_{lvl}", foreground=T.P["muted"], font=T.FONT["mono"])
-        self.text.tag_configure("now", font=T.FONT["body_b"], foreground=T.P["cream"])
-        self.text.tag_configure("old", foreground=T.P["cream_dim"])
-        self.text.tag_configure("idle", foreground=T.P["muted"])
-        self.lines = list(live_state["lines"])   # [(level, text)], newest last (kept across a rebuild)
-        self._running = None
-        self._render()
-
-    def push(self, level, text):
-        level = str(level or "INFO").upper()
-        if self.lines and self.lines[-1] == (level, text):
-            return
-        self.lines = (self.lines + [(level, text)])[-self.HISTORY:]
-        live_state["lines"] = list(self.lines)
-        self._render()
-
-    def set_event(self, name, label=""):
-        """The event the bot last loaded into (from the loading screen card / the join), right of the title."""
-        live_state["event"] = (name, label) if name else None
-        self.event_lbl.config(text=(f"{name}  ({label.lower()})" if label else name) if name else "")
-
-    def set_running(self, running):
-        if running == self._running:
-            return
-        self._running = running
-        if not running:
-            self.set_event(None)
-        if not running and self.lines and self.lines[-1] != ("INFO", "Bot is not running."):
-            self.lines = (self.lines + [("INFO", "Bot is not running.")])[-self.HISTORY:]
-            live_state["lines"] = list(self.lines)
-        self._render()
-
-    def _render(self):
-        t = self.text
-        t.config(state=tk.NORMAL)
-        t.delete("1.0", "end")
-        if not self.lines:
-            t.insert("end", "Nothing yet. Start the event bot or the Scrap Bot and its actions show here.", "idle")
-        for i, (level, msg) in enumerate(reversed(self.lines)):
-            lvl = level if level in self.LEVEL_COLORS else "INFO"
-            if i:
-                t.insert("end", "\n")
-            t.insert("end", f"{level:<8}", (f"lvl_{lvl}" if i == 0 else f"old_{lvl}"))
-            t.insert("end", " " + msg, "now" if i == 0 else "old")
-        t.config(state=tk.DISABLED)
-
-
-USE_BOOSTERS_KEY = "use_boosters"   # config.json: the header tickbox (score_boost.CONFIG_KEY reads the same key)
-
-
-class HeaderBand(tk.Canvas):
-    """
-    The product band across the top: Vault blue, the gear emblem, the name, and on the right what the bot is doing
-    (STANDBY / EVENT BOT RUNNING / SCRAP BOT RUNNING), the S.C.O.R.E. badge and the Hints button.
-    """
-    HEIGHT = 86
-
-    def __init__(self, master):
-        super().__init__(master, height=self.HEIGHT, bg=T.P["blue_band"], highlightthickness=0, bd=0)
-        self.state_text, self.state_on = "STANDBY", False
-        self.boost_text, self.boost_color = "", T.P["cream_dim"]
-        self.use_boosters = load_config().get(USE_BOOSTERS_KEY, True) is not False   # the tickbox next to it
-        self._pulse = 0
-        self.right = tk.Frame(self, bg=T.P["blue_deep"])
-        self.hints_btn = T.Button(self.right, "Hints", kind="default", key="H", small=True, height=26,
-                                  bg=T.P["blue_deep"])
-        self.hints_btn.pack(side="right")
-        self._drawn_w, self._redraw_id = None, None
-        self.bind("<Configure>", self._on_configure)
-        self.after(600, self._tick)
-
-    def _on_configure(self, e):
-        """Redraw once the width stops changing (a drag sends dozens of these; the band is ~90 canvas items)."""
-        if e.width == self._drawn_w:
-            return
-        if self._redraw_id:
-            self.after_cancel(self._redraw_id)
-        self._redraw_id = self.after(60, self.draw)
-
-    def set_state(self, text, on):
-        if (text, on) != (self.state_text, self.state_on):
-            self.state_text, self.state_on = text, on
-            self.draw()
-
-    def set_boost(self, text, color):
-        self.boost_text, self.boost_color = text, color
-        self.draw()
-
-    def toggle_boosters(self, _e=None):
-        """The "Use boosters" tickbox: saved at once; the running bot picks it up within a couple of seconds."""
-        self.use_boosters = not self.use_boosters
-        save_config_value(USE_BOOSTERS_KEY, self.use_boosters)
-        self.draw()
-
-    def _tick(self):
-        """The status light breathes while a bot runs; nothing moves otherwise."""
-        if not self.winfo_exists():
-            return
-        if self.state_on:
-            self._pulse = (self._pulse + 1) % 12
-            lit = self._pulse < 7
-            self.itemconfigure("light", fill=T.P["gold"] if lit else T.P["gold_dim"])
-        self.after(140, self._tick)
-
-    def draw(self):
-        self._redraw_id = None
-        if not self.winfo_exists():
-            return
-        self.delete("all")
-        self._drawn_w = self.winfo_width()
-        w, h = max(self.winfo_width(), 400), self.HEIGHT
-        top, bot = T.P["blue_band"], T.P["blue_deep"]
-        mix = lambda a, b, t: "#" + "".join(f"{int(int(a[i:i + 2], 16) * (1 - t) + int(b[i:i + 2], 16) * t):02x}"
-                                           for i in (1, 3, 5))
-        for y in range(0, h, 2):
-            self.create_rectangle(0, y, w, y + 2, fill=mix(top, bot, y / h), outline="")
-        # the gold rule the band sits on, and a thin cream line above it
-        self.create_rectangle(0, h - 3, w, h, fill=T.P["gold"], outline="")
-        self.create_line(0, h - 5, w, h - 5, fill=mix(T.P["cream"], bot, 0.75))
-        emblem = T.brand_image("emblem", height=60)      # your own picture in src/brand/, else the drawn gear
-        if emblem:
-            self.create_image(46, h / 2 - 2, image=emblem)
-        else:
-            T.draw_emblem(self, 46, h / 2 - 2, 27)
-        self.create_text(88, h / 2 - 12, text="JOHN76", font=T.FONT["brand"], fill=T.P["cream"], anchor="w")
-        x = 88 + T.FONT["brand"].measure("JOHN76") + 10
-        self.create_text(x, h / 2 - 9, text="CONTROL TERMINAL", font=T.FONT["h"], fill=T.P["gold"], anchor="w")
-        self.create_text(89, h / 2 + 15, text="Automated events, scrapping and S.C.O.R.E. boosts for Fallout 76",
-                         font=T.FONT["brand_sub"], fill=mix(T.P["cream"], bot, 0.25), anchor="w")
-        # right side: status light + state, boost badge under it, Hints button
-        rx = w - 20
-        logo = T.brand_image("logo", height=60)        # maker's mark between the name and the status
-        if logo:
-            self.create_image(rx - 300, h / 2 - 2, image=logo, anchor="e")
-        self.create_window(rx, 18, window=self.right, anchor="ne")
-        sx = rx - self.hints_btn.winfo_reqwidth() - 22
-        light = T.P["gold"] if self.state_on else T.P["muted"]
-        self.create_oval(sx - 9, 24, sx - 1, 32, fill=light, outline="", tags="light")
-        self.create_text(sx - 16, 28, text=self.state_text, font=T.FONT["body_b"],
-                         fill=T.P["cream"] if self.state_on else T.P["cream_dim"], anchor="e")
-        badge_w = T.FONT["body_b"].measure(self.boost_text) if self.boost_text else 0
-        if self.boost_text:
-            self.create_text(rx, 60, text=self.boost_text, font=T.FONT["body_b"], fill=self.boost_color, anchor="e")
-        self._draw_booster_tickbox(rx, badge_w, left_limit=89 + T.FONT["brand_sub"].measure(
-            "Automated events, scrapping and S.C.O.R.E. boosts for Fallout 76") + 24)
-
-    def _draw_booster_tickbox(self, rx, badge_w, left_limit):
-        """[x] USE BOOSTERS, just left of the boost readout (on the line under it when the window is too narrow)."""
-        label = "USE BOOSTERS"
-        font = T.FONT["button_s"]
-        box = 14
-        total = box + 6 + font.measure(label)
-        gap = 16 if badge_w else 0
-        if rx - badge_w - gap - total >= left_limit:
-            x1, cy = rx - badge_w - gap, 60
-        else:
-            x1, cy = rx, 75
-        x0 = x1 - total
-        on = self.use_boosters
-        col = T.P["gold"] if on else T.P["cream_dim"]
-        self.create_rectangle(x0, cy - box / 2, x0 + box, cy + box / 2, outline=col, width=2,
-                              fill=T.P["gold"] if on else T.P["blue_deep"], tags="boostchk")
-        if on:   # the tick, dark on the gold
-            self.create_line(x0 + 3, cy, x0 + 6, cy + 3, x0 + 11, cy - 3, fill=T.P["blue_deep"], width=2,
-                             tags="boostchk")
-        self.create_text(x0 + box + 6, cy, text=label, font=font, anchor="w",
-                         fill=T.P["cream"] if on else T.P["cream_dim"], tags="boostchk")
-        self.create_rectangle(x0 - 4, cy - 10, x1 + 4, cy + 10, outline="", fill="", tags="boostchk")  # whole click area
-        self.tag_bind("boostchk", "<Button-1>", self.toggle_boosters)
-        self.tag_bind("boostchk", "<Enter>", lambda e: self.config(cursor="hand2"))
-        self.tag_bind("boostchk", "<Leave>", lambda e: self.config(cursor=""))
-
-
-class Field(tk.Frame):
-    """One Configuration row: label, path field, Browse button."""
-
-    def __init__(self, master, label, var, browse=None, tip=None):
-        super().__init__(master, bg=T.P["panel"])
-        lbl = T.label(self, label, role="body", fg=T.P["cream_dim"], width=17, anchor="w")
-        lbl.pack(side="left")
-        self.entry = T.Entry(self, textvariable=var)
-        self.entry.pack(side="left", fill="x", expand=True, ipady=3)
-        if browse:
-            T.Button(self, "Browse", command=browse, small=True, height=26).pack(side="left", padx=(6, 0))
-        if tip:
-            T.Tooltip(lbl, tip)
-
-
-class TabStrip(tk.Frame):
-    """
-    The game's menu tabs: Z) on the left, C) on the right, the open tab boxed in yellow. Z / C (outside a text
-    field) and clicks switch tabs.
-    """
-
-    def __init__(self, master, names, on_select):
-        super().__init__(master, bg=T.P["bg"])
-        self.names, self.on_select, self.current = names, on_select, 0
-        self.labels = []
-        T.label(self, "Z)", role="small", fg=T.P["gold_dim"], bg=T.P["bg"]).pack(side="left", padx=(2, 10))
-        for i, n in enumerate(names):
-            lbl = tk.Label(self, text=n.upper(), font=T.FONT["h"], bg=T.P["bg"], fg=T.P["cream_dim"], padx=12,
-                           pady=4, cursor="hand2")
-            lbl.pack(side="left", padx=1)
-            lbl.bind("<Button-1>", lambda e, i=i: self.select(i))
-            lbl.bind("<Enter>", lambda e, i=i: self._hover(i, True))
-            lbl.bind("<Leave>", lambda e, i=i: self._hover(i, False))
-            self.labels.append(lbl)
-        T.label(self, "C)", role="small", fg=T.P["gold_dim"], bg=T.P["bg"]).pack(side="left", padx=(10, 0))
-        self.paint()
-
-    def _hover(self, i, on):
-        if i != self.current:
-            self.labels[i].config(fg=T.P["cream"] if on else T.P["cream_dim"])
-
-    def paint(self):
-        for i, lbl in enumerate(self.labels):
-            sel = i == self.current
-            lbl.config(bg=T.P["gold"] if sel else T.P["bg"], fg=T.P["ink"] if sel else T.P["cream_dim"])
-
-    def select(self, i):
-        self.current = i % len(self.names)
-        self.paint()
-        self.on_select(self.current)
-
-    def step(self, d):
-        self.select(self.current + d)
-
-
-class StatusLabel(tk.Label):
-    """The footer status line. The rest of the panel writes 'Status: ...'; the footer shows the message itself."""
-
-    def configure(self, cnf=None, **kw):
-        kw = dict(cnf or {}, **kw)
-        if "text" in kw and isinstance(kw["text"], str) and kw["text"].startswith("Status: "):
-            kw["text"] = kw["text"][len("Status: "):]
-        return tk.Label.configure(self, **kw)
-
-    config = configure
 
 
 class _ThemedMessages:
@@ -940,44 +406,7 @@ class _ThemedMessages:
 messagebox = _ThemedMessages()
 
 
-
 # --- Where the Control Terminal opens: last place it was, big enough for every tab ---
-WINDOW_KEY = "window"     # config.json: {"x", "y", "w", "h", "zoomed"} from the last time it was closed / moved
-FRAME_EXTRA = 40          # the title bar and borders Windows adds round the window's inside size
-MIN_WINDOW = (720, 480)   # the window can be dragged this small (the panel scrolls); it opens big enough for every tab
-
-
-def _parse_geometry(text):
-    """'1040x964+120+-8' -> (1040, 964, 120, -8), or None."""
-    import re
-    m = re.match(r"^(\d+)x(\d+)\+(-?\d+)\+(-?\d+)$", str(text).strip())
-    return tuple(int(v) for v in m.groups()) if m else None
-
-
-def _work_area_at(root, x, y):
-    """Work area (left, top, right, bottom: the screen minus panels) if the point (x, y) is on the screen, or None
-    (a monitor that was unplugged since). Without an X work area: Tk's idea of the screen."""
-    try:
-        import desktop
-        area = desktop.work_area_at(x, y)
-        if area is None:
-            return None
-        if len(area) == 4 and area[2] > area[0] and area[3] > area[1]:
-            return area
-    except Exception:
-        pass
-    sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
-    return (0, 0, sw, sh) if 0 <= x < sw and 0 <= y < sh else None
-
-
-def _primary_work_area(root):
-    try:
-        area = tuple(int(v) for v in res_mod._work_area())
-        if len(area) == 4 and area[2] > area[0] and area[3] > area[1]:
-            return area
-    except Exception:
-        pass
-    return 0, 0, root.winfo_screenwidth(), root.winfo_screenheight()
 
 
 def save_window_place(root=None):
@@ -1001,72 +430,11 @@ def save_window_place(root=None):
         print(f"Could not save the window position: {e}")
 
 
-def place_window(root, need_w, need_h, roomy_h):
-    """
-    Size and place the window when it first opens. Never smaller than the tallest tab needs (need_w x need_h;
-    roomy_h = with every optional section open, aimed for when the screen has room), and back where it was last
-    time if that spot is still on a monitor, else centred on the main monitor. Kept inside that monitor.
-    """
-    saved = load_config().get(WINDOW_KEY)
-    saved = saved if isinstance(saved, dict) else {}
-    try:
-        sx, sy = int(saved["x"]), int(saved["y"])
-        area = _work_area_at(root, sx + 80, sy + 12)       # the title bar's spot must be on a monitor
-    except (KeyError, TypeError, ValueError):
-        sx = sy = None
-        area = None
-    if area is None:
-        sx = sy = None
-        area = _primary_work_area(root)
-    left, top, right, bottom = area
-    max_w, max_h = right - left - 16, bottom - top - FRAME_EXTRA
-    w = max(need_w + 48, 1040)
-    h = max(roomy_h + 16, need_h)
-    try:
-        w, h = max(w, int(saved.get("w", 0))), max(h, int(saved.get("h", 0)))
-    except (TypeError, ValueError):
-        pass
-    w, h = min(w, max_w), min(h, max_h)
-    if sx is None:
-        sx, sy = left + (right - left - w) // 2, top + max(0, (bottom - top - h - FRAME_EXTRA) // 2)
-    sx = min(max(sx, left), right - w - 8)              # pulled fully onto that monitor
-    sy = min(max(sy, top), bottom - h - FRAME_EXTRA)
-    root.minsize(min(need_w, max_w, MIN_WINDOW[0]), min(need_h, max_h, MIN_WINDOW[1]))
-    root.geometry(f"{w}x{h}+{sx}+{sy}")
-    if saved.get("zoomed"):
-        try:
-            root.state("zoomed")
-        except tk.TclError:
-            pass
-
-
-def keep_window_fitting(root, need_w, need_h):
-    """After a section opens (or the window is rebuilt): grow the window if what it shows no longer fits."""
-    try:
-        if root.state() != "normal":
-            return
-        root.update_idletasks()
-        g = _parse_geometry(root.geometry())
-        if not g:
-            return
-        w, h, x, y = g
-        area = _work_area_at(root, x + 80, y + 12) or _primary_work_area(root)
-        max_w, max_h = area[2] - area[0] - 16, area[3] - area[1] - FRAME_EXTRA
-        nw, nh = min(max(w, need_w), max_w), min(max(h, need_h), max_h)
-        root.minsize(min(need_w, max_w, MIN_WINDOW[0]), min(need_h, max_h, MIN_WINDOW[1]))
-        if (nw, nh) != (w, h):
-            y = min(y, area[3] - nh - FRAME_EXTRA)
-            x = min(x, area[2] - nw - 8)
-            root.geometry(f"{nw}x{nh}+{max(x, area[0])}+{max(y, area[1])}")
-    except Exception as e:
-        log.debug(f"Couldn't fit the window to the screen: {e}", exc_info=True)
-
-
 def _watch_window_moves(root):
     """Save the window's place a moment after it stops moving / resizing (once per window, not per rebuild)."""
-    if getattr(root, "_john76_watching", False):
+    if getattr(root, "_brahmin_watching", False):
         return
-    root._john76_watching = True
+    root._brahmin_watching = True
     T.watch_resize(root)
     pending = {"id": None}
 
@@ -1084,15 +452,15 @@ def _watch_window_moves(root):
 
 
 def event_stats_import():
-    """Background, once per start: earlier sessions kept by other John76 folders (older versions unpacked
+    """Background, once per start: earlier sessions kept by other installs (older versions unpacked
     elsewhere, this folder from before v1.14) go into the per-user archive the Session Stats box reads."""
     try:
         import event_stats
         n = event_stats.import_installs()
         if n:
-            print(f"Session Stats: {n} earlier session(s) read from John76 folders on this PC.")
+            print(f"Session Stats: {n} earlier session(s) read from other installs on this PC.")
     except Exception as e:
-        print(f"Session Stats: couldn't read other John76 folders: {e}")
+        print(f"Session Stats: couldn't read other installs: {e}")
 
 
 # --- UI Setup ---
@@ -1117,8 +485,8 @@ def setup_main_app_window(root_window, start_tab=0):
         T.set_palette(colour.get("preset"), colour.get("accent"))
     T.init(root_window)
     T.restyle(root_window)
-    root_window.title(f"John76 Control Terminal v{VERSION}")
-    first_build = not getattr(root_window, "_john76_placed", False)
+    root_window.title(f"B for Brahmin Control Terminal v{VERSION}")
+    first_build = not getattr(root_window, "_brahmin_placed", False)
     window_need = {"size": (0, 0)}
 
     # --- Load cache for FilePaths ---
@@ -1389,7 +757,7 @@ def setup_main_app_window(root_window, start_tab=0):
     # laptops): the header and the hint bar stay put. A big enough window looks exactly as before.
     scroller = T.ScrollFrame(root_window, bg=T.P["bg"])
     scroller.pack(fill=tk.BOTH, expand=True)
-    root_window._john76_scroller = scroller
+    root_window._brahmin_scroller = scroller
     content = tk.Frame(scroller.inner, bg=T.P["bg"], padx=16, pady=12)
     content.pack(fill=tk.BOTH, expand=True)
 
@@ -1538,8 +906,8 @@ def setup_main_app_window(root_window, start_tab=0):
                            on_history=lambda v: save_config_value("stats_history",
                                                                   stats_mod.parse_history_choice(v)))
     stats_pane.pack(fill=tk.BOTH, expand=True, anchor="n")
-    if not getattr(root_window, "_john76_imported", False):
-        root_window._john76_imported = True   # once per start: sessions of other John76 folders / versions
+    if not getattr(root_window, "_brahmin_imported", False):
+        root_window._brahmin_imported = True   # once per start: sessions of other installs / versions
         threading.Thread(target=event_stats_import, daemon=True).start()
     # The open tab's picture (src/brand/tab_events.*, ...) plays in tab_pic, created above the split.
     anim = {"token": 0}
@@ -1596,7 +964,7 @@ def setup_main_app_window(root_window, start_tab=0):
           "In the Proton prefix: .../compatdata/1151340/pfx/drive_c/users/steamuser/Documents/My Games/Fallout 76. "
           "The bot sets its window size here.").pack(fill=tk.X, pady=3)
 
-    # --- UniMap: "Walk to a scrap bench" needs it, so John checks for it and offers to install it ---
+    # --- UniMap: "Walk to a scrap bench" needs it, so the panel checks for it and offers to install it ---
     unimap_row = tk.Frame(group, bg=T.P["panel"])
     unimap_row.pack(fill=tk.X, pady=(3, 0))
     unimap_label = T.label(unimap_row, "UniMap: checking ...", fg=T.P["cream_dim"], width=17, anchor="w")
@@ -1626,7 +994,7 @@ def setup_main_app_window(root_window, start_tab=0):
     CreateToolTip(unimap_label, "Uni Map - Multi Map Extender (Nexus mod 1534): \"Walk to a scrap bench\" in the "
                                "Scrap Bot box uses it to open the in-game fast travel map. Not needed otherwise.")
     refresh_unimap_status()
-    # A silent check once at startup: if the archive is already sitting in Downloads or John's mods folder (an
+    # A silent check once at startup: if the archive is already sitting in Downloads or the app's mods folder (an
     # earlier manual download, or one carried over by an update), install it without being asked.
     def auto_unimap():
         st = unimap_install.status(filepath1_var.get(), filepath3_var.get())
@@ -1695,11 +1063,11 @@ def setup_main_app_window(root_window, start_tab=0):
         T.set_palette(preset, accent)
 
         def rebuild():
-            old = getattr(root_window, "_john76_scroller", None)
+            old = getattr(root_window, "_brahmin_scroller", None)
             where = old.scroll_state() if old is not None else None   # a new colour must not throw the view to the top
             clear_window()
             setup_main_app_window(root_window, start_tab=3)
-            new = getattr(root_window, "_john76_scroller", None)
+            new = getattr(root_window, "_brahmin_scroller", None)
             if where and new is not None and new is not old:
                 new.restore_scroll(where)
         root_window.after(10, rebuild)
@@ -1908,7 +1276,7 @@ def setup_main_app_window(root_window, start_tab=0):
     pack_page(tabs.current)
     if first_build:
         place_window(root_window, need_w, need_h, roomy_h)
-        root_window._john76_placed = True
+        root_window._brahmin_placed = True
         if root_window.state() == "withdrawn":
             root_window.deiconify()
     else:
@@ -1941,8 +1309,9 @@ if __name__ == "__main__":
     setup_panel_logging()
     try:
         copied = paths.migrate()
+        drop_legacy_config()
         if copied:
-            print(f"Copied {copied} file(s) from older John76 locations into {paths.state_dir()}.")
+            print(f"Copied {copied} file(s) from older locations into {paths.state_dir()}.")
     except OSError as e:
         print(f"Could not set up {paths.state_dir()}: {e}")
     root = tk.Tk()

@@ -1,21 +1,22 @@
 import json
 import os
+from unittest import mock
 
 import paths
 from tests.helpers import TempStateCase
 
 
 class StateAndAssets(TempStateCase):
-    def test_state_lives_in_john76_home(self):
+    def test_state_lives_in_brahmin_home(self):
         self.assertEqual(paths.state("config.json"), os.path.join(self.home, "config.json"))
 
     def test_state_dir_defaults_to_xdg_data_home(self):
-        os.environ["JOHN76_HOME"] = ""
+        os.environ["BRAHMIN_HOME"] = ""
         old = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = self.tmp
         try:
-            self.assertEqual(paths.state_dir(), os.path.join(self.tmp, "John76"))
-            self.assertTrue(os.path.isdir(os.path.join(self.tmp, "John76")))
+            self.assertEqual(paths.state_dir(), os.path.join(self.tmp, "brahmin"))
+            self.assertTrue(os.path.isdir(os.path.join(self.tmp, "brahmin")))
         finally:
             if old is None:
                 os.environ.pop("XDG_DATA_HOME", None)
@@ -66,3 +67,30 @@ class Migrate(TempStateCase):
         self.assertGreater(len(cards["events"]), 0)
         self.assertIn("add", json.loads(self.read(paths.state("do_not_scrap.json"))))
         self.assertFalse(os.path.exists(paths.state("icons", "friends")))     # no friend's pictures ship
+
+
+class Rename(TempStateCase):
+    def setUp(self):
+        super().setUp()
+        self.env = mock.patch.dict(os.environ, {"BRAHMIN_HOME": "", "JOHN76_HOME": "", "XDG_DATA_HOME": self.tmp})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def test_the_old_john76_folder_is_renamed_once(self):
+        self.write(os.path.join(self.tmp, "John76", "config.json"), '{"a": 1}')
+        d = paths.state_dir()
+        self.assertEqual(d, os.path.join(self.tmp, "brahmin"))
+        self.assertEqual(self.read(os.path.join(d, "config.json")), '{"a": 1}')
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "John76")))
+
+    def test_an_existing_brahmin_folder_wins_and_the_old_one_is_left(self):
+        self.write(os.path.join(self.tmp, "brahmin", "config.json"), "new")
+        self.write(os.path.join(self.tmp, "John76", "config.json"), "old")
+        self.assertEqual(self.read(os.path.join(paths.state_dir(), "config.json")), "new")
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, "John76", "config.json")))
+
+    def test_old_environment_names_still_work(self):
+        with mock.patch.dict(os.environ, {"JOHN76_HOME": self.home}):
+            self.assertEqual(paths.state_dir(), self.home)
+        import autodetect
+        self.assertEqual(autodetect.tesseract_candidates({"JOHN76_TESSERACT": "/old/tess"})[0], "/old/tess")

@@ -163,20 +163,20 @@ def record(kind, what, label="", detail=""):
 
 
 # ---------------------------------------------------------------- every session, whatever folder / version ran it
-# event_stats.json lives in the John76 folder, so a new folder (an older zip unpacked somewhere else, a fresh
+# event_stats.json used to live in the app folder, so a new folder (an older zip unpacked somewhere else, a fresh
 # download) started with no history. Every finished session is now also kept in a per-user folder that every
 # install and version shares:
-#     ~/.local/share/John76/sessions_archive.json  (paths.state_dir())
-# and the event_stats.json of other John76 folders on the PC (any version, any folder name) are read into it.
+#     ~/.local/share/brahmin/sessions_archive.json  (paths.state_dir())
+# and the event_stats.json of other app folders on the PC (John76 or B for Brahmin) (any version, any folder name) are read into it.
 ARCHIVE_FILE = "sessions_archive.json"
 ARCHIVE_MAX = 500
-SEARCH_VISITS = 6000            # folders looked at, at most, when looking for other John76 installs
+SEARCH_VISITS = 6000            # folders looked at, at most, when looking for other installs
 SKIP_DIRS = {"node_modules", "runtime", "tesseract", "__pycache__", "icons", "debug", "steamapps", ".git", ".cache",
              ".local", ".var", "snap", "proc", "sys", "usr", "lib"}
 
 
 def data_dir():
-    """The per-user John76 folder (made if missing)."""
+    """The per-user state folder (made if missing)."""
     return paths.state_dir()
 
 
@@ -270,7 +270,7 @@ def is_install(folder):
 
 
 def find_installs(home=None, extra=(), max_visits=SEARCH_VISITS):
-    """Other John76 folders on this PC (any version, any folder name): the usual places, a few levels deep."""
+    """Other installs on this PC (John76 or B for Brahmin) (any version, any folder name): the usual places, a few levels deep."""
     home = home or os.path.expanduser("~")
     starts = [os.path.join(home, p) for p in ("Desktop", "Downloads", "Documents", "Games")] + [home] + list(extra)
     found, seen, visits = [], set(), [0]
@@ -305,7 +305,7 @@ def find_installs(home=None, extra=(), max_visits=SEARCH_VISITS):
 
 def import_installs(folders=None, here=None):
     """
-    Read the event_stats.json of John76 folders (this one and the others found) into the archive. A file that hasn't
+    Read the event_stats.json of installs (this one and the others found) into the archive. A file that hasn't
     changed since the last import is skipped. Returns how many sessions came in. Never raises.
     """
     try:
@@ -336,7 +336,7 @@ def import_installs(folders=None, here=None):
             archive(sessions, imported=marks)
         return len(sessions)
     except Exception as e:
-        log.warning(f"Session Stats: couldn't read other John76 folders: {e}", exc_info=True)
+        log.warning(f"Session Stats: couldn't read other installs: {e}", exc_info=True)
         return 0
 
 

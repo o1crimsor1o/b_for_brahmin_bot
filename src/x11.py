@@ -448,6 +448,16 @@ def capture(win=None, region=None):
         return out
 
 
+def xtest_ok():
+    """True if the X server has the XTest extension (how every key and click reaches the game)."""
+    with _lock:
+        if not _load():
+            return False
+        a, b, c, d = (ctypes.c_int() for _ in range(4))
+        return bool(_x["tst"].XTestQueryExtension(_x["dpy"], ctypes.byref(a), ctypes.byref(b), ctypes.byref(c),
+                                                  ctypes.byref(d)))
+
+
 def key(keycode, down):
     with _lock:
         if _load() and keycode:

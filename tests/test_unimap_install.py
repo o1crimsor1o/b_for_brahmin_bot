@@ -25,7 +25,7 @@ class UpdateIni(TempStateCase):
             raw = f.read().decode()
         self.assertIn("Other.ba2, Second.ba2, UniMap.ba2", raw)
         self.assertIn("\r\n", raw)                                  # line endings kept
-        self.assertTrue(os.path.isfile(p + ".john76bak"))
+        self.assertTrue(os.path.isfile(p + ".brahminbak"))
         self.assertFalse(ui.update_ini(p, names=["unimap.BA2"]))   # already there (case-insensitive)
 
     def test_tar_prefers_bsdtar(self):

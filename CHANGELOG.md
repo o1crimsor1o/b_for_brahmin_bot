@@ -1,6 +1,32 @@
 # Changelog
 
-All notable changes to John76 (Linux fork). Newest first.
+All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first.
+
+## 2.5 - 2026-11-27
+
+### Changed
+- **Renamed to B for Brahmin.** Start it with `./brahmin.sh` (was `./John76.sh`); the app-menu entry is replaced on
+  the first run. Settings move from `~/.local/share/John76/` to `~/.local/share/brahmin/` by themselves (renamed
+  once). `BRAHMIN_HOME` / `BRAHMIN_TESSERACT` replace `JOHN76_HOME` / `JOHN76_TESSERACT` (the old names still work).
+- New emblem and logo: an original two-headed brahmin (drawn by `tools/brahmin_art.py`), replacing a shop's decal
+  photo and the Vault-Tec logo.
+
+### Added
+- `./brahmin.sh --doctor`: one line per thing the bot needs (packages, X display, XTest, hotkeys, Tesseract, the
+  game install, the Steam launch option, UniMap, the game window and capture, the state folder), OK / WARN / FAIL.
+  Changes nothing, so it is safe with the game open.
+
+### Changed (code)
+- The event bot's state (61 module globals) lives on one object, `bot_state.S`, instead of `global` statements.
+- `ui.py` split: `settings.py`, `panel_widgets.py`, `window_place.py`.
+
+### Fixed
+- A typo in a hand-edited Do Not Scrap list no longer replaces the list with an empty one: the file is kept as
+  `do_not_scrap.json.corrupt-<time>`. Its files are written atomically.
+
+### Removed
+- Settings of features that are gone (Background Mode, the scoreboard, auto-update, shipped friends) are removed from
+  `config.json` once.
 
 ## 2.4 - 2026-11-27
 

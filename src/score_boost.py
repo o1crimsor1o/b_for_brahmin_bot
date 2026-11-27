@@ -23,7 +23,7 @@ its keys / map helpers from the event bot through a small adapter (see testmain.
 import json
 import logging
 import os
-import paths
+import settings
 import re
 import time
 
@@ -53,7 +53,7 @@ SCREEN_WAIT = 5.0        # seconds to wait for the Seasons screen / the booster 
 
 
 # ---------------------------------------------------------------- the "Use boosters" tickbox
-CONFIG_PATH = paths.state("config.json")
+CONFIG_PATH = settings.CACHE_FILE
 CONFIG_KEY = "use_boosters"        # config.json: true / false (missing = true). The Control Panel's header tickbox.
 _enabled_cache = {"read": 0.0, "mtime": None, "value": True, "announced": None}
 log = logging.getLogger("Fo76Bot")

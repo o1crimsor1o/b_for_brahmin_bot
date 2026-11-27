@@ -5,16 +5,16 @@ import unittest
 
 
 class TempStateCase(unittest.TestCase):
-    """Each test gets its own empty state folder (JOHN76_HOME) and a scratch folder (self.tmp)."""
+    """Each test gets its own empty state folder (BRAHMIN_HOME) and a scratch folder (self.tmp)."""
 
     def setUp(self):
-        self._old_home = os.environ.get("JOHN76_HOME")
-        self.home = tempfile.mkdtemp(prefix="john76-home-")
-        self.tmp = tempfile.mkdtemp(prefix="john76-tmp-")
-        os.environ["JOHN76_HOME"] = self.home
+        self._old_home = os.environ.get("BRAHMIN_HOME")
+        self.home = tempfile.mkdtemp(prefix="brahmin-home-")
+        self.tmp = tempfile.mkdtemp(prefix="brahmin-tmp-")
+        os.environ["BRAHMIN_HOME"] = self.home
 
     def tearDown(self):
-        os.environ["JOHN76_HOME"] = self._old_home or ""
+        os.environ["BRAHMIN_HOME"] = self._old_home or ""
         shutil.rmtree(self.home, ignore_errors=True)
         shutil.rmtree(self.tmp, ignore_errors=True)
 

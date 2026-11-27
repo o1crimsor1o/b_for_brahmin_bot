@@ -1,14 +1,13 @@
 """
-Fo76Bot - simplified event loop.
+The event bot: main() sets it up, then step() runs in a loop, reading the screen and deciding what to press.
 
-Loop:
-  1. Map open?  -> look for event icons.
-        found     -> UP x5, DOWN x1, ENTER x2  (keyboard only)
-        not found -> wait a bit, close/reopen map to refresh
-  2. Map closed -> if loading / already in an event, wait.
-                   otherwise press M to open the map.
+Each step first gets the game in front, then deals with what is on screen (loading, the title screen, menus, prompts,
+respawn, a completed event, the Pay Caps box), then works down Operations Priority: join the best event on the map
+(World Activity panel / event list, keyboard only), follow the starred friend into their world, make or join a team
+and greet friends, housekeeping (S.C.O.R.E. booster, friend icons, emote scan), scrapping (the Auto Scrap Bot).
 
-No mouse clicking anywhere. No server hopping.
+What it remembers between steps lives on bot_state.S. Stateless helpers live in game, screen_text, map_screen,
+social_menu, friend_rows and emotes.
 """
 import os
 import paths
@@ -68,6 +67,7 @@ from social_menu import (FRIEND_ROW_STEP_WAIT, MENU_GUESS_MAX, MENU_GUESS_PAUSE,
                          selected_social_tab, team_greet, wait_for_screen, walk_team_cards)
 from emotes import (EMOTE_SCAN_REQUEST, _wheel, emote_scan_requested, park_mouse_for_social_menu,
                     park_mouse_top_left, wheel_driver, wheel_map)
+from bot_state import S          # everything the event bot remembers between steps
 
 
 # --------------------------------------------------------------------------
@@ -75,41 +75,41 @@ from emotes import (EMOTE_SCAN_REQUEST, _wheel, emote_scan_requested, park_mouse
 # --------------------------------------------------------------------------
 
 
-empty_map_scans = 0
+S.empty_map_scans = 0
 
 
-friends_list_at_top = False   # Right, Left reset already done in the open social menu
+S.friends_list_at_top = False   # Right, Left reset already done in the open social menu
 wrong_travel_times = []    # timestamps of caps prompts, to spot a loop
-caps_interrupt = False     # press_join_enters stopped early because of a caps prompt
-team_check_pending = False     # set by main(): check once, in game, that the player is on a team
-team_check_attempts = 0
+S.caps_interrupt = False     # press_join_enters stopped early because of a caps prompt
+S.team_check_pending = False     # set by main(): check once, in game, that the player is on a team
+S.team_check_attempts = 0
 TEAM_CHECK_MAX_ATTEMPTS = 3
 TEAM_CREATE_MAX_FAILURES = 2   # panel still missing after creating the team this many times -> ignore the team check
-team_create_failures = 0
-in_game_confirmed = False      # True once we KNOW we are in the game world (map opened, in an event, loaded after a join)
+S.team_create_failures = 0
+S.in_game_confirmed = False      # True once we KNOW we are in the game world (map opened, in an event, loaded after a join)
 UNKNOWN_SCREEN_LOOPS = 3       # consecutive loops where the map will not open before a debug screenshot is saved
 UNKNOWN_SHOT_COOLDOWN = 120    # seconds between debug screenshots
-unknown_screen_count = 0
-last_unknown_shot = 0.0
+S.unknown_screen_count = 0
+S.last_unknown_shot = 0.0
 
 OK_ICON = "icons/ok.png"
 OVERWEIGHT_ICON = "icons/overweight.png"
 ACTIVITY_COOLDOWN = 20   # seconds to leave the event list alone after blocking an Activity
-last_activity_block = 0.0
+S.last_activity_block = 0.0
 
 # Title screen: set after a title screen join starts loading, cleared by the first in-game +Homelander check
-title_join_pending = False
+S.title_join_pending = False
 
 # Set by scan_map: a seasonal name was read ONLY inside quotes (tracked-challenges list), never unquoted
-last_seasonal_quoted_only = False
+S.last_seasonal_quoted_only = False
 
 # ---- Starred / hearted friends (set from the UI) ----
 # Starred = "+Homelander" role: joined first, in list order. Hearted = preferred by the friend world join protocol
 # when no starred friend is online. Everything below still says "+Homelander": it now means "the starred friend(s)".
 # "+Homelander" itself keeps the image checks above; any other name is read from the selected list row by OCR.
 DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False}]
-friends_config = [dict(f) for f in DEFAULT_FRIENDS]
-star_target = None   # starred friend the last state read acted on: {"name", "kind": "image" | "ocr" | "icon", "index"}
+S.friends_config = [dict(f) for f in DEFAULT_FRIENDS]
+S.star_target = None   # starred friend the last state read acted on: {"name", "kind": "image" | "ocr" | "icon", "index"}
 
 # +Homelander is checked when the event map comes up empty this many scans in a row
 EMPTY_SCANS_BEFORE_FRIEND_CHECK = 4
@@ -117,36 +117,36 @@ EMPTY_SCANS_BEFORE_FRIEND_CHECK = 4
 FRIEND_HOP_AFTER_SECONDS = 180      # after the first hop: stay this long with no events before hopping again (0 = hop at every check)
 MAX_FRIEND_DOWN_PRESSES = 40
 
-last_friend_check = time.time()  # time of the last +Homelander check (informational)
+S.last_friend_check = time.time()  # time of the last +Homelander check (informational)
 
-server_since = time.time()                    # when we arrived in the current server
-last_event_activity = time.time()             # last time we joined, or were inside, an event
-homelander_join_pending = False               # we joined +Homelander and still have to confirm it worked
+S.server_since = time.time()                    # when we arrived in the current server
+S.last_event_activity = time.time()             # last time we joined, or were inside, an event
+S.homelander_join_pending = False               # we joined +Homelander and still have to confirm it worked
 
 # Event priority: 1 Head Hunt, 2 Mutated, 3 Nuke, 4 Other public event
 PRIORITY_CHECK_INTERVAL = 60   # seconds between "is something better running?" map checks while in an event
-last_priority_check = time.time()
-joined_priority = None         # priority of the event we last joined (HUD text may not show "mutated")
+S.last_priority_check = time.time()
+S.joined_priority = None         # priority of the event we last joined (HUD text may not show "mutated")
 
 # Fast travel upgrade: Escape out of a fast travel if a better event shows up on screen
 FAST_TRAVEL_CANCEL_COOLDOWN = 60   # never cancel twice within this many seconds (prevents loops)
 FAST_TRAVEL_MAX_WAIT = 120         # ignore "fast travel" text that stays on screen this long
-last_fast_travel_cancel = 0.0
-fast_travel_since = None
-fast_travel_friend_checked = False  # once per fast travel: has +Homelander been checked yet?
+S.last_fast_travel_cancel = 0.0
+S.fast_travel_since = None
+S.fast_travel_friend_checked = False  # once per fast travel: has +Homelander been checked yet?
 
 # Completed: an event / head hunt just finished -> go find the next one
 COMPLETED_COOLDOWN = 20   # seconds between "completed" reactions (the banner lingers)
-last_completed_handled = 0.0
-events_finished = 0             # completed / failed banners handled (the Scrap Bot's "run one event" waits on it)
+S.last_completed_handled = 0.0
+S.events_finished = 0             # completed / failed banners handled (the Scrap Bot's "run one event" waits on it)
 open_map_after_completion = True   # False while the Scrap Bot runs one event: stop at the banner, don't join the next
 EMOTE_WAIT = 2.0         # seconds to let the salute play before looking for the next event
 PARTY_FAVOR_REARM = 20           # seconds the text must be gone before it can trigger another heart (one heart per sighting)
-party_favor_last_seen = 0.0
+S.party_favor_last_seen = 0.0
 # The "Event Completed: Head Hunt" banner is only on screen for a few seconds, so the waits that watch for it must not
 # sleep through it (they used to sleep 10s between screen reads).
 COMPLETION_POLL_SECONDS = 3
-_last_near_miss_log = 0.0
+S._last_near_miss_log = 0.0
 
 # Team greeting (greet protocol): a greeted friend joins the team -> heart emote, then robot emote.
 # Greeted = everyone in GREET_ALWAYS plus every friend hearted OR starred in the UI's Friends box. A greeted friend who
@@ -163,14 +163,14 @@ TEAM_MAP_PEEK_BACKOFF = 60      # ...but only this often once a few peeks found 
 # Start-up: the starred friend (+Homelander) is checked BEFORE a team is created. If he is online in another
 # world we join him first; the team is only created once he is confirmed in OUR world (or no friend is starred).
 STAR_RECHECK_SECONDS = 90       # team still waiting on him: look at the Friends list again this often
-startup_star_pending = False    # set by main(): do the start-up starred friend check once we are in game
-star_confirmed = False          # a starred friend was seen in OUR world since the last server change
-last_star_check = 0.0
-_star_wait_logged = 0.0
+S.startup_star_pending = False    # set by main(): do the start-up starred friend check once we are in game
+S.star_confirmed = False          # a starred friend was seen in OUR world since the last server change
+S.last_star_check = 0.0
+S._star_wait_logged = 0.0
 
 # Respawn
-respawn_active = False    # we are mid respawn (so an open social menu belongs to the respawn)
-dying_only_loops = 0      # loops where only "Critically Injured" was readable (no prompt yet)
+S.respawn_active = False    # we are mid respawn (so an open social menu belongs to the respawn)
+S.dying_only_loops = 0      # loops where only "Critically Injured" was readable (no prompt yet)
 
 # Vendor symbol (green V in a ring) on the map: reset the list position with  M, M, Up, Z, Up x10.
 VENDOR_SYMBOL_ICON = "icons/VendorSymbol.png"
@@ -179,35 +179,35 @@ VENDOR_RESET_MAX = 3          # resets allowed within VENDOR_RESET_WINDOW; more 
 VENDOR_RESET_WINDOW = 120     # seconds
 VENDOR_IGNORE_SECONDS = 300   # how long the symbol is ignored once it will not go away (stops a reset loop / Z toggling)
 vendor_reset_times = []
-vendor_ignore_until = 0.0
+S.vendor_ignore_until = 0.0
 
 # Tier 4 only: normal public events and nothing better for a while -> see where +Homelander is.
 TIER4_ONLY_CHECK_SECONDS = 60   # this long running only tier 4 events triggers the +Homelander check
 TIER4_CHECK_HOPS = True         # +Homelander offline / private at that check: use the friend world join protocol (False = just stay)
-tier4_since = None              # when the current run of tier-4-only events began (None = not in one)
-tier4_check_suppressed = False  # +Homelander is in our server: no more tier-4 checks until the run is broken
-last_homelander_state = None    # what the last +Homelander check saw: online / visiting / same_server / None
+S.tier4_since = None              # when the current run of tier-4-only events began (None = not in one)
+S.tier4_check_suppressed = False  # +Homelander is in our server: no more tier-4 checks until the run is broken
+S.last_homelander_state = None    # what the last +Homelander check saw: online / visiting / same_server / None
 
 # Head Hunt in progress: finish it before any +Homelander check (the tier-4 check never interrupts one).
 HEAD_HUNT_OPEN_TIMEOUT = 180    # a Head Hunt not seen for this long is treated as over (in case the banner was missed)
-head_hunt_open = False
-head_hunt_seen_at = 0.0
+S.head_hunt_open = False
+S.head_hunt_seen_at = 0.0
 
 # +Homelander in a PRIVATE world: probably just resetting his bot. Carry on as normal, but look again after every
 # map opening and every loading screen. "(Online)" next to his name = online in ANOTHER world = not ours: join him.
-homelander_private = False
+S.homelander_private = False
 PRIVATE_WATCH_MIN_GAP = 15      # seconds between those looks (the map can open every few seconds)
-last_private_watch = 0.0
-_in_private_watch = False
-loading_seen = False
+S.last_private_watch = 0.0
+S._in_private_watch = False
+S.loading_seen = False
 
 # Seasonal event followthrough: join it, fast travel to it again every SEASONAL_REPEAT_SECONDS (or as soon as
 # possible after a loading screen), and wait for "<event> completed" or "<event> failed".
 SEASONAL_REPEAT_SECONDS = 20
 SEASONAL_MAX_MISSES = 3         # map scans in a row where the event is not listed any more -> it is over
 SEASONAL_MAX_SECONDS = 1500     # safety net: give up following after this long, whatever the banner did
-seasonal_active = None          # {"name", "started", "last_travel", "misses"} while following one
-last_scan_seasonal_name = None  # the seasonal event the last map scan found
+S.seasonal_active = None          # {"name", "started", "last_travel", "misses"} while following one
+S.last_scan_seasonal_name = None  # the seasonal event the last map scan found
 
 # Auto Scrap Bot: a starred friend read as anything but Online / In our server (private, offline) starts the Scrap Bot
 # inside this process. While it runs it looks for him: after the Whitespring Mall load, at every walk checkpoint and
@@ -222,7 +222,7 @@ auto_scrap = {"armed": True, "pending": None, "active": False, "finished": 0.0, 
 
 # Which event are we loading into? (event_context.py) The EVENT DETAILS loading card names it; with no card, it is the
 # event the bot was joining; no join = not an event. current_event is the latest answer.
-loading_ctx = event_context.LoadingContext()
+S.loading_ctx = event_context.LoadingContext()
 
 
 # --------------------------------------------------------------------------
@@ -305,14 +305,14 @@ def leave_challenges_screen(words=None):
 # "You are too close to fast travel." [OK]: we are already at that event
 # --------------------------------------------------------------------------
 last_join_attempt = {"kind": None, "name": None, "t": 0.0}
-last_selected_public_name = None          # event name read off the selected list row (selected_public_kind)
-last_scan_name = None                     # event name behind scan_map's best priority
-too_close_interrupt = False               # press_join_enters hit the message (finish_join then stays put)
+S.last_selected_public_name = None          # event name read off the selected list row (selected_public_kind)
+S.last_scan_name = None                     # event name behind scan_map's best priority
+S.too_close_interrupt = False               # press_join_enters hit the message (finish_join then stays put)
 
 
 def note_join_attempt(kind, name=None):
     last_join_attempt.update(kind=kind, name=name, t=time.time())
-    loading_ctx.note_intent(kind, name, "event")
+    S.loading_ctx.note_intent(kind, name, "event")
 
 
 JOIN_STUCK_LIMIT = 3            # the map stays open after the join keys this many times for one event...
@@ -338,20 +338,19 @@ def note_join_stuck(kind):
 
 def at_event_already(kind, name, why):
     """We are at this event: stop trying to travel to it and wait in it like any joined event."""
-    global joined_priority, last_priority_check
     label = PRIORITY_LABELS.get(kind, "event")
     logger.info(f"Already at the {label}{' ' + repr(name) if name else ''} ({why}). Not fast travelling to it; "
                 "waiting in it.")
     if map_visible():
         close_map()
     if kind is not None:
-        joined_priority = kind
+        S.joined_priority = kind
         note_event_tier(kind)
     note_event_activity()
-    last_priority_check = time.time()
-    if kind == 0 and seasonal_active is not None:
-        seasonal_active["last_travel"] = time.time()   # the followthrough tries again later, not every loop
-        seasonal_active["misses"] = 0
+    S.last_priority_check = time.time()
+    if kind == 0 and S.seasonal_active is not None:
+        S.seasonal_active["last_travel"] = time.time()   # the followthrough tries again later, not every loop
+        S.seasonal_active["misses"] = 0
     time.sleep(COMPLETION_POLL_SECONDS)
 
 
@@ -574,13 +573,12 @@ def press_join_enters():
         before the next Enter, not after it
     Stops early on a caps box (caps_interrupt) or the "too close to fast travel" message (too_close_interrupt).
     """
-    global caps_interrupt, too_close_interrupt
-    caps_interrupt = False
-    too_close_interrupt = False
+    S.caps_interrupt = False
+    S.too_close_interrupt = False
     for i in range(4):
         if not enter_is_safe():
             logger.warning(f"Join: a Pay Caps prompt is up before Enter {i + 1}. Not pressing it.")
-            caps_interrupt = True
+            S.caps_interrupt = True
             caps_prompt_step()
             return
         inputs.press("enter", 0.1)
@@ -589,19 +587,19 @@ def press_join_enters():
             time.sleep(0.1)
             invalidate_frame()
             if caps_prompt_visible():
-                caps_interrupt = True
+                S.caps_interrupt = True
                 caps_prompt_step()
                 return
         # An OK box after an Enter: "You are too close to fast travel." means we are already at this event.
         # (OCR only when the OK button is showing, so a normal join costs nothing extra.)
         if find_icon_positions(OK_ICON) and too_close_visible():
-            too_close_interrupt = True
+            S.too_close_interrupt = True
             handle_too_close("joining")
             return
     time.sleep(0.6)
     invalidate_frame()
     if caps_prompt_visible():       # it drew after the last Enter: it is answered, not left sitting on Yes
-        caps_interrupt = True
+        S.caps_interrupt = True
         caps_prompt_step()
 
 
@@ -626,16 +624,15 @@ def selected_public_kind(pos):
         text = f"{text} | {wide}"
         p, name = classify_row(wide)
     logger.info(f"Selected public row reads {text!r} -> {PRIORITY_LABELS.get(p, 'unreadable')} ({name}).")
-    global last_selected_public_name
-    last_selected_public_name = name
+    S.last_selected_public_name = name
     return p
 
 
 MAX_LIST_ROWS = 14             # Downs while reading the list (stops earlier at the end of the list)
 LIST_VERIFY_RETRIES = 2        # selected row isn't the intended event: Left, Up x10, read the list again (this often)
 LIST_CONFLICT_LIMIT = 2        # map scan and list disagree this many times in a row -> trust the list
-list_conflicts = 0
-last_joined_kind = None        # kind of the row join_event_keyboard actually joined
+S.list_conflicts = 0
+S.last_joined_kind = None        # kind of the row join_event_keyboard actually joined
 
 
 def read_list_row():
@@ -643,8 +640,7 @@ def read_list_row():
     The selected row of the open event list: (row type, kind, signature). Waits up to ~1s for its icon.
     signature tells rows apart, so the end of the list (Down no longer moves) can be spotted.
     """
-    global last_selected_public_name
-    last_selected_public_name = None
+    S.last_selected_public_name = None
     row, pos = None, None
     for _ in range(5):
         time.sleep(0.2)
@@ -701,8 +697,7 @@ def join_event_keyboard(downs=1, redo_allowed=True):
     Returns True when the Enters were sent, False when only an Activity / Nuke Blast Zone was on offer, None when
     nothing was joined (vendor symbol reset, the row couldn't be confirmed, or the list and the map disagree).
     """
-    global list_conflicts, last_joined_kind
-    last_joined_kind = None
+    S.last_joined_kind = None
     scan_best, _ = scan_map(cached_map_words())           # before opening the list
 
     for attempt in range(LIST_VERIFY_RETRIES + 1):
@@ -725,15 +720,15 @@ def join_event_keyboard(downs=1, redo_allowed=True):
             return None
 
         if attempt == 0 and better(scan_best, target):
-            list_conflicts += 1
-            if list_conflicts < LIST_CONFLICT_LIMIT:
+            S.list_conflicts += 1
+            if S.list_conflicts < LIST_CONFLICT_LIMIT:
                 logger.warning(f"The map shows a {PRIORITY_LABELS[scan_best]}, but the best row on the list reads "
                                f"as a {PRIORITY_LABELS[target]}. Not joining a worse event; reading again.")
                 return None
-            logger.warning(f"The list still has no {PRIORITY_LABELS[scan_best]} row after {list_conflicts} reads. "
+            logger.warning(f"The list still has no {PRIORITY_LABELS[scan_best]} row after {S.list_conflicts} reads. "
                            f"Going with the list: {PRIORITY_LABELS[target]}.")
         if attempt == 0:
-            list_conflicts = 0
+            S.list_conflicts = 0
             if better(target, scan_best):
                 logger.info(f"The list has a better event than the map scan saw: {PRIORITY_LABELS[target]}.")
 
@@ -751,9 +746,9 @@ def join_event_keyboard(downs=1, redo_allowed=True):
                 kind = 4
             if kind == target:
                 logger.info(f"Confirmed {PRIORITY_LABELS[target]} is selected. Joining it.")
-                last_joined_kind = target
-                note_join_attempt(target, (last_selected_public_name if row == "public" else None)
-                                  or last_list_names.get(target_downs) or last_scan_name)
+                S.last_joined_kind = target
+                note_join_attempt(target, (S.last_selected_public_name if row == "public" else None)
+                                  or last_list_names.get(target_downs) or S.last_scan_name)
                 press_join_enters()
                 return True
             got = PRIORITY_LABELS.get(kind, "unreadable")
@@ -773,7 +768,7 @@ def join_event_keyboard(downs=1, redo_allowed=True):
 def watch_loading(loading, words=None):
     """Feed every screen read to the loading context; act on what it decides. Never raises."""
     try:
-        apply_loading_result(loading_ctx.observe(loading, words))
+        apply_loading_result(S.loading_ctx.observe(loading, words))
     except Exception:
         logger.exception("Loading screen event check failed (carrying on).")
 
@@ -781,7 +776,7 @@ def watch_loading(loading, words=None):
 def joined_without_loading():
     """A join that was already loaded in by the first look: the event is the one the bot joined."""
     try:
-        apply_loading_result(loading_ctx.finish_unseen())
+        apply_loading_result(S.loading_ctx.finish_unseen())
     except Exception:
         logger.exception("Loading screen event check failed (carrying on).")
 
@@ -792,7 +787,6 @@ def apply_loading_result(res):
       log it; the card naming a different event than the one we meant to join wins (joined kind, name, tier,
       seasonal followthrough / Head Hunt tracking follow it); 'not an event' changes nothing.
     """
-    global joined_priority, last_scan_name
     if not res:
         return
     if res["type"] == "finished" and res["how"] == "card" and current_event.get("pending_card") == res["event"]:
@@ -807,14 +801,14 @@ def apply_loading_result(res):
     kind = res["kind"]
     if kind is None:
         return
-    if res["how"] == "card" and (res["mismatch"] or joined_priority is None or joined_priority != kind):
-        if joined_priority is not None and joined_priority != kind:
-            logger.info(f"Event type from the card: {PRIORITY_LABELS.get(kind)} (was {PRIORITY_LABELS.get(joined_priority)}).")
-        joined_priority = kind
-        last_scan_name = norm_text(res["event"])
+    if res["how"] == "card" and (res["mismatch"] or S.joined_priority is None or S.joined_priority != kind):
+        if S.joined_priority is not None and S.joined_priority != kind:
+            logger.info(f"Event type from the card: {PRIORITY_LABELS.get(kind)} (was {PRIORITY_LABELS.get(S.joined_priority)}).")
+        S.joined_priority = kind
+        S.last_scan_name = norm_text(res["event"])
         note_event_tier(kind)
     note_event_activity()
-    if kind == 0 and seasonal_active is None and res["how"] == "card":
+    if kind == 0 and S.seasonal_active is None and res["how"] == "card":
         seasonal_start(norm_text(res["event"]))
     if kind == 1:
         mark_head_hunt()
@@ -824,50 +818,46 @@ def apply_loading_result(res):
 # Head Hunt in progress
 # --------------------------------------------------------------------------
 def mark_head_hunt():
-    global head_hunt_open, head_hunt_seen_at
-    head_hunt_open = True
-    head_hunt_seen_at = time.time()
+    S.head_hunt_open = True
+    S.head_hunt_seen_at = time.time()
 
 
 def end_head_hunt(why):
-    global head_hunt_open
-    if head_hunt_open:
+    if S.head_hunt_open:
         logger.info(f"Head Hunt over ({why}).")
-    head_hunt_open = False
+    S.head_hunt_open = False
 
 
 def head_hunt_in_progress():
-    return head_hunt_open and (time.time() - head_hunt_seen_at) < HEAD_HUNT_OPEN_TIMEOUT
+    return S.head_hunt_open and (time.time() - S.head_hunt_seen_at) < HEAD_HUNT_OPEN_TIMEOUT
 
 
 # --------------------------------------------------------------------------
 # +Homelander in a private world
 # --------------------------------------------------------------------------
 def private_watch_due():
-    return (homelander_private and seasonal_active is None and not _in_private_watch
-            and time.time() - last_private_watch >= PRIVATE_WATCH_MIN_GAP)
+    return (S.homelander_private and S.seasonal_active is None and not S._in_private_watch
+            and time.time() - S.last_private_watch >= PRIVATE_WATCH_MIN_GAP)
 
 
 def private_homelander_watch(reason):
     """Look at +Homelander again. Online ('(Online)' = another world) -> friend_join joins him. Anything else is noted."""
-    global last_private_watch, _in_private_watch
-    last_private_watch = time.time()
-    _in_private_watch = True
+    S.last_private_watch = time.time()
+    S._in_private_watch = True
     try:
         logger.info(f"+Homelander was in a private world. Looking for him again ({reason}).")
         friend_join(stop_if_missing=False, hop_if_missing=False)
     finally:
-        _in_private_watch = False
+        S._in_private_watch = False
 
 
 def loading_just_cleared(loading):
     """True once, on the first loop after a loading screen has gone."""
-    global loading_seen
     if loading:
-        loading_seen = True
+        S.loading_seen = True
         return False
-    if loading_seen:
-        loading_seen = False
+    if S.loading_seen:
+        S.loading_seen = False
         return True
     return False
 
@@ -879,33 +869,31 @@ def loading_just_cleared(loading):
 
 def seasonal_start(name):
     """A seasonal event was joined: follow it until it completes or fails."""
-    global seasonal_active
     now = time.time()
     name = name or "seasonal event"
-    if seasonal_active is None or seasonal_active["name"] != name:
-        seasonal_active = {"name": name, "started": now, "last_travel": now, "misses": 0}
+    if S.seasonal_active is None or S.seasonal_active["name"] != name:
+        S.seasonal_active = {"name": name, "started": now, "last_travel": now, "misses": 0}
         logger.info(f"Seasonal followthrough: following '{name}' until it completes or fails.")
     else:
-        seasonal_active["last_travel"] = now
-        seasonal_active["misses"] = 0
+        S.seasonal_active["last_travel"] = now
+        S.seasonal_active["misses"] = 0
 
 
 def seasonal_end(reason):
-    global seasonal_active
-    st = seasonal_active
+    st = S.seasonal_active
     if st:
         seasonal_done[st["name"]] = time.time()
         logger.info(f"Seasonal followthrough over: '{st['name']}' {reason}. Not joining it again for {SEASONAL_REJOIN_BLOCK}s.")
-    seasonal_active = None
+    S.seasonal_active = None
 
 
 def seasonal_map_step(words):
     """The map is open while following a seasonal event: join it again, and never anything else (not even a Head Hunt)."""
-    st = seasonal_active
+    st = S.seasonal_active
     priority, downs = scan_map(words)
     if priority == 0:
         st["misses"] = 0
-        if too_close_blocked(0, last_scan_name or st["name"]):
+        if too_close_blocked(0, S.last_scan_name or st["name"]):
             at_event_already(0, st["name"], "too close to fast travel a moment ago")
             return True
         logger.info(f"Seasonal followthrough: '{st['name']}' is listed. Fast travelling (Down x{downs}).")
@@ -921,7 +909,7 @@ def seasonal_map_step(words):
 
 def seasonal_refast_travel():
     """Fast travel to the followed seasonal event again (open the map, join it)."""
-    st = seasonal_active
+    st = S.seasonal_active
     st["last_travel"] = time.time()
     logger.info(f"Seasonal followthrough: fast travelling to '{st['name']}' again.")
     if open_map():
@@ -937,8 +925,7 @@ def seasonal_followthrough_step(words):
     Called from step() while a seasonal event is being followed. Returns True when it handled the loop,
     None when nothing is being followed. Runs BEFORE the Head Hunt logic: seasonal events beat everything.
     """
-    global last_completed_handled
-    st = seasonal_active
+    st = S.seasonal_active
     if st is None:
         return None
     now = time.time()
@@ -948,7 +935,7 @@ def seasonal_followthrough_step(words):
         logger.info(f"Seasonal followthrough: '{st['name']}' {outcome}.")
         event_stats.record(0, outcome, PRIORITY_LABELS[0], st["name"])
         seasonal_end(outcome)
-        last_completed_handled = now  # so the generic Completed handler leaves the lingering banner alone
+        S.last_completed_handled = now  # so the generic Completed handler leaves the lingering banner alone
         if outcome == "completed":  # before anything else (not for a failed event)
             celebrate(words, event=st["name"])
         clear_joined_priority()
@@ -974,7 +961,7 @@ def seasonal_followthrough_step(words):
 
 def vendor_symbol_visible():
     """The vendor symbol is on screen (and we are not currently ignoring it)."""
-    if time.time() < vendor_ignore_until or not icon_exists(VENDOR_SYMBOL_ICON):
+    if time.time() < S.vendor_ignore_until or not icon_exists(VENDOR_SYMBOL_ICON):
         return False
     return bool(find_icon_positions(VENDOR_SYMBOL_ICON, confidence=VENDOR_CONFIDENCE, grayscale=True))
 
@@ -985,11 +972,10 @@ def vendor_reset():
     If the symbol keeps coming back after VENDOR_RESET_MAX resets it is ignored for a while, so a symbol that Z
     cannot remove can not cause an endless reset loop. Returns True if the reset was done.
     """
-    global vendor_ignore_until
     now = time.time()
     vendor_reset_times[:] = [x for x in vendor_reset_times if now - x < VENDOR_RESET_WINDOW]
     if len(vendor_reset_times) >= VENDOR_RESET_MAX:
-        vendor_ignore_until = now + VENDOR_IGNORE_SECONDS
+        S.vendor_ignore_until = now + VENDOR_IGNORE_SECONDS
         logger.warning(f"The vendor symbol keeps coming back after {VENDOR_RESET_MAX} resets. "
                        f"Ignoring it for {VENDOR_IGNORE_SECONDS}s.")
         return False
@@ -1032,13 +1018,13 @@ def handle_open_map(events, words):
             if joinable and op_may_run("events", current):
                 logger.info("Events first: joining the event on the map." if operations.order()[0] == "events"
                             else "Joining the event on the map (nothing ranked above it has work).")
-                if seasonal_active is not None:
+                if S.seasonal_active is not None:
                     return seasonal_map_step(words)
                 return map_step(events, words)
             continue
         if op_ready(op) and op_may_run(op, current) and map_operation(op, events, words):
             return True
-    if seasonal_active is not None:  # following a seasonal event: that, and nothing else, whatever else is listed
+    if S.seasonal_active is not None:  # following a seasonal event: that, and nothing else, whatever else is listed
         return seasonal_map_step(words)
     return map_step(events, words)
 
@@ -1062,7 +1048,7 @@ def map_operation(op, events, words):
         if startup_due():
             close_map()
             return startup_step(None, only="teams")
-        if not team_check_pending and friend_team_seek_due():
+        if not S.team_check_pending and friend_team_seek_due():
             op_ran("teams")
             close_map()
             friend_team_seek("no friend on our team")
@@ -1092,13 +1078,11 @@ def map_operation(op, events, words):
 
 
 def note_in_game():
-    global in_game_confirmed
-    in_game_confirmed = True
+    S.in_game_confirmed = True
 
 
 def reset_unknown_screen():
-    global unknown_screen_count
-    unknown_screen_count = 0
+    S.unknown_screen_count = 0
 
 
 UNKNOWN_SCREEN_GUARD_AT = 1   # unrecognised screens in a row (the map would not open) before the screen guard steps in
@@ -1115,17 +1099,16 @@ def settle_to_world(purpose, allow=(), timeout=None):
 def note_unknown_screen(words):
     """The map will not open and nothing on screen is recognised: the screen guard walks out of it (Tab / Esc one at
     a time, looking after each); after a few loops, save evidence to look at."""
-    global unknown_screen_count, last_unknown_shot
-    unknown_screen_count += 1
-    if unknown_screen_count >= UNKNOWN_SCREEN_GUARD_AT:
+    S.unknown_screen_count += 1
+    if S.unknown_screen_count >= UNKNOWN_SCREEN_GUARD_AT:
         if settle_to_world("an unrecognised screen", timeout=240):
-            unknown_screen_count = 0
+            S.unknown_screen_count = 0
             return
-    if unknown_screen_count < UNKNOWN_SCREEN_LOOPS:
+    if S.unknown_screen_count < UNKNOWN_SCREEN_LOOPS:
         return
-    logger.warning(f"Unrecognised screen for {unknown_screen_count} loops (the map will not open). OCR words: {words}")
-    if time.time() - last_unknown_shot >= UNKNOWN_SHOT_COOLDOWN:
-        last_unknown_shot = time.time()
+    logger.warning(f"Unrecognised screen for {S.unknown_screen_count} loops (the map will not open). OCR words: {words}")
+    if time.time() - S.last_unknown_shot >= UNKNOWN_SHOT_COOLDOWN:
+        S.last_unknown_shot = time.time()
         try:
             os.makedirs(paths.state("debug"), exist_ok=True)
             path = os.path.join(paths.state("debug"), time.strftime("unknown_screen_%Y%m%d_%H%M%S.png"))
@@ -1212,27 +1195,26 @@ def team_check():
     Once after the bot starts, in game: if no team of ANY type is showing (see player_on_team), create one.
     On the Public Teams page: Enter, Right x4, Down x1, Left x1, Enter.
     """
-    global team_check_pending, team_check_attempts, team_create_failures
     if not any(icon_exists(i) for i in (PLAYER_ON_TEAM_ICON, PLAYER_TEAM_BONUS_ICON)):
         logger.warning("No PlayerOnTeam / PlayerTeamBonus image in the icons folder: relying on the OCR bonus read only.")
 
     if player_on_team():
         logger.info("Player is on a team. Continuing as normal.")
-        team_check_pending = False
+        S.team_check_pending = False
         return True
 
     if not world_ready("creating a team"):   # the HUD panel is missing on a loading screen too: not proof of no team
         return True
-    if team_check_attempts == 0 and team_friend_names() and friend_team_seek("before creating a team"):
-        team_check_pending = False             # on a friend's public team: no team of our own needed
+    if S.team_check_attempts == 0 and team_friend_names() and friend_team_seek("before creating a team"):
+        S.team_check_pending = False             # on a friend's public team: no team of our own needed
         return True
-    team_check_attempts += 1
-    logger.info(f"Player is not on a team. Creating one (attempt {team_check_attempts}).")
+    S.team_check_attempts += 1
+    logger.info(f"Player is not on a team. Creating one (attempt {S.team_check_attempts}).")
     if not open_public_teams_tab():
         close_friends_menu()
-        if team_check_attempts >= TEAM_CHECK_MAX_ATTEMPTS:
+        if S.team_check_attempts >= TEAM_CHECK_MAX_ATTEMPTS:
             logger.warning("Could not reach the Public Teams page to create a team. Giving up on the team check.")
-            team_check_pending = False
+            S.team_check_pending = False
         return True
 
     inputs.press("enter", 0.1)
@@ -1251,7 +1233,7 @@ def team_check():
     time.sleep(1.5)
     if player_on_team():
         logger.info("Team created: the team panel is showing.")
-        team_check_pending = False
+        S.team_check_pending = False
         return True
 
     # Panel not showing. The Pip-Boy map may be open on top of the HUD (a Tab press can open it): close it with M.
@@ -1261,13 +1243,13 @@ def team_check():
         close_map()
         if player_on_team():
             logger.info("Team created: the team panel shows once the map is closed.")
-            team_check_pending = False
+            S.team_check_pending = False
             return True
 
-    team_create_failures += 1
-    if team_create_failures >= TEAM_CREATE_MAX_FAILURES:
+    S.team_create_failures += 1
+    if S.team_create_failures >= TEAM_CREATE_MAX_FAILURES:
         logger.warning("Team panel still not visible after creating the team again. Ignoring the team check from now on.")
-        team_check_pending = False
+        S.team_check_pending = False
     else:
         logger.warning("Team panel not visible after creating the team. Will check once more.")
     return True
@@ -1301,7 +1283,7 @@ def title_screen_join():
             return True
         if not wait_for_screen(main_menu_visible, MAIN_MENU_WAIT, "The main menu"):
             return True
-    loading_ctx.note_intent(None, None, "title")
+    S.loading_ctx.note_intent(None, None, "title")
     if not select_play():
         logger.warning("Main menu: could not get PLAY highlighted. Will retry.")
         return True
@@ -1325,7 +1307,6 @@ def main_menu_follow():
     Anything else (not online, menu won't open, join didn't load): the social menu is closed and False, so
     PLAY / Adventure goes ahead as usual.
     """
-    global friends_list_at_top
     stars = starred_names()
     if not stars:
         return False
@@ -1343,7 +1324,7 @@ def main_menu_follow():
         close_friends_menu()       # in case it opens late: PLAY's keys mustn't land in it
         return False
     park_mouse_for_social_menu()
-    friends_list_at_top = False
+    S.friends_list_at_top = False
     if not go_to_friends_tab():
         close_friends_menu()
         logger.warning("Main menu: could not get onto the Friends tab. PLAY instead.")
@@ -1351,7 +1332,7 @@ def main_menu_follow():
     if not starred_on_screen():
         reset_friends_selection()
     state = read_homelander_state()
-    name = (star_target or {}).get("name") or stars[0]
+    name = (S.star_target or {}).get("name") or stars[0]
     if state != "online":
         logger.info(f"Main menu: {name} is {STATE_WORDS.get(state, 'not online')}. Closing the social menu, "
                     "PLAY / Adventure instead.")
@@ -1374,9 +1355,8 @@ def play_select_join():
     remember that we came from the title screen, so +Homelander gets checked once we are in game
     (see title_join_friend_check).
     """
-    global title_join_pending
     logger.info("Play select screen confirmed.")
-    loading_ctx.note_intent(None, None, "title")
+    S.loading_ctx.note_intent(None, None, "title")
     if not select_adventure():
         logger.warning("Play select: could not get ADVENTURE selected. Will retry.")
         return True
@@ -1385,7 +1365,7 @@ def play_select_join():
     time.sleep(1)
 
     if wait_after_join():
-        title_join_pending = True
+        S.title_join_pending = True
         note_new_server()
         logger.info("Title screen join is loading. +Homelander will be checked once we are in game.")
     else:
@@ -1398,27 +1378,25 @@ def title_join_friend_check():
     We just started from the title screen and are in game: the start-up starred friend check (see
     startup_star_check). Offline -> the friend world join protocol (a hearted friend's world).
     """
-    global title_join_pending
-    title_join_pending = False
+    S.title_join_pending = False
     logger.info("Started from the title screen. Checking the social menu for the starred friend.")
     if checked_wait(5, "Title join settle", waiting_for_load=False) == "handled":  # let the world settle (checked halfway)
-        title_join_pending = True   # something needed handling first: do the friend check on the next loop
+        S.title_join_pending = True   # something needed handling first: do the friend check on the next loop
         return True
     return startup_star_check(hop_if_missing=True)
 
 
 def mark_star_confirmed(name):
     """A starred friend is in OUR world: the start-up team creation may go ahead."""
-    global star_confirmed
-    if not star_confirmed:
-        star_confirmed = True
-        if team_check_pending:
+    if not S.star_confirmed:
+        S.star_confirmed = True
+        if S.team_check_pending:
             logger.info(f"Starred friend {name} confirmed in our world. The team can be created now.")
 
 
 def star_recheck_due():
-    return (team_check_pending and not star_confirmed and not homelander_join_pending
-            and time.time() - last_star_check >= STAR_RECHECK_SECONDS)
+    return (S.team_check_pending and not S.star_confirmed and not S.homelander_join_pending
+            and time.time() - S.last_star_check >= STAR_RECHECK_SECONDS)
 
 
 # --------------------------------------------------------------------------
@@ -1428,33 +1406,31 @@ def star_recheck_due():
 # highest ranked operation that has work; a LOCKED operation with work is finished first, whatever its rank.
 # --------------------------------------------------------------------------
 NO_EVENT_GRACE = 150      # s: after a map with nothing to join, events are not "waiting" for this long
-last_no_event = 0.0       # when the map last had nothing to join (0 = not in this world / not since an event)
-current_words = []        # the words of the screen being handled (so readiness checks can see the event HUD)
-_arbiter = None
+S.last_no_event = 0.0       # when the map last had nothing to join (0 = not in this world / not since an event)
+S.current_words = []        # the words of the screen being handled (so readiness checks can see the event HUD)
+S._arbiter = None
 
 
 def note_no_event():
     """The map has no joinable event: it is downtime until something shows up."""
-    global last_no_event
-    last_no_event = time.time()
+    S.last_no_event = time.time()
 
 
 def forget_no_event():
-    global last_no_event
-    last_no_event = 0.0
+    S.last_no_event = 0.0
 
 
 def in_event_now(words=None):
     """Inside an event (joined one and not out yet), or the event HUD / a Head Hunt is on screen."""
-    if joined_priority is not None:
+    if S.joined_priority is not None:
         return True
-    words = words if words else current_words
+    words = words if words else S.current_words
     return bool(words) and bool(is_head_hunt(words) or "event" in words or "event:" in words)
 
 
 def event_waiting(words=None):
     """A joinable event is up and not joined yet: assumed until a map scan says otherwise."""
-    return not in_event_now(words) and not (last_no_event and time.time() - last_no_event <= NO_EVENT_GRACE)
+    return not in_event_now(words) and not (S.last_no_event and time.time() - S.last_no_event <= NO_EVENT_GRACE)
 
 
 def op_ready(op):
@@ -1463,10 +1439,10 @@ def op_ready(op):
         if op == "events":
             return event_waiting()
         if op == "rabbit":
-            return bool(title_join_pending or startup_star_pending or homelander_join_pending or private_watch_due()
-                        or (team_check_pending and not star_confirmed and star_recheck_due()))
+            return bool(S.title_join_pending or S.startup_star_pending or S.homelander_join_pending or private_watch_due()
+                        or (S.team_check_pending and not S.star_confirmed and star_recheck_due()))
         if op == "teams":
-            return bool((team_check_pending and star_confirmed) or (not team_check_pending and friend_team_seek_due()))
+            return bool((S.team_check_pending and S.star_confirmed) or (not S.team_check_pending and friend_team_seek_due()))
         if op == "housekeeping":
             return bool(emote_scan_due() or friend_icon_pass_due() or boost_attention_due())
         if op == "scrapping":
@@ -1477,18 +1453,16 @@ def op_ready(op):
 
 
 def arbiter():
-    global _arbiter
-    if _arbiter is None:
+    if S._arbiter is None:
         import operations
-        _arbiter = operations.Arbiter(ready=op_ready, event_waiting=event_waiting, in_event=in_event_now)
-    return _arbiter
+        S._arbiter = operations.Arbiter(ready=op_ready, event_waiting=event_waiting, in_event=in_event_now)
+    return S._arbiter
 
 
 def op_may_run(op, words=None):
     """May this operation start / continue now? (higher ranked work and locks decide; see operations.Arbiter)"""
-    global current_words
     if words:
-        current_words = words
+        S.current_words = words
     return arbiter().may_run(op)
 
 
@@ -1514,7 +1488,7 @@ def side_task_in_event(words):
     """Downtime inside an event: the operations that don't need a world change, in the player's order. True if one ran."""
     import operations
     for op in operations.order():
-        if op == "teams" and not team_check_pending and friend_team_seek_due() and op_may_run("teams", words):
+        if op == "teams" and not S.team_check_pending and friend_team_seek_due() and op_may_run("teams", words):
             op_ran("teams")
             friend_team_seek("no friend on our team (while in an event)")
             return True
@@ -1526,8 +1500,8 @@ def side_task_in_event(words):
 
 def startup_due():
     """A start-up step is waiting. They all use the social menu, so the map has to be closed for them."""
-    return bool(title_join_pending or startup_star_pending
-                or (team_check_pending and (homelander_join_pending or star_confirmed or star_recheck_due())))
+    return bool(S.title_join_pending or S.startup_star_pending
+                or (S.team_check_pending and (S.homelander_join_pending or S.star_confirmed or star_recheck_due())))
 
 
 def startup_star_check(hop_if_missing=False):
@@ -1538,9 +1512,8 @@ def startup_star_check(hop_if_missing=False):
       private / offline     -> no team yet; looked at again every STAR_RECHECK_SECONDS (offline + hop_if_missing:
                                the friend world join protocol, as before)
     """
-    global startup_star_pending, last_star_check
-    startup_star_pending = False
-    last_star_check = time.time()
+    S.startup_star_pending = False
+    S.last_star_check = time.time()
     stars = starred_names()
     if not stars:
         mark_star_confirmed("(none starred)")
@@ -1549,7 +1522,7 @@ def startup_star_check(hop_if_missing=False):
     for _ in range(3):
         if open_friends_tab():
             state = read_homelander_state()     # 'same_server' marks him confirmed
-            if state != "same_server" and team_check_pending:
+            if state != "same_server" and S.team_check_pending:
                 logger.info(f"Starred friend is {state or 'offline / not found'}: "
                             f"no team until he is confirmed in our world.")
             join_homelander_from_open_menu(state, stop_if_missing=False, hop_if_missing=hop_if_missing)
@@ -1569,32 +1542,31 @@ def startup_step(words, only=None):
     `only` = "rabbit" / "teams" runs just that operation's part. Each part waits for its place in the operations
     priority. Returns True if it did something (the caller returns).
     """
-    global _star_wait_logged
     if not startup_due():
         return False
     if words is not None and loading_now(words):
         return False
-    if team_check_pending and homelander_join_pending:
+    if S.team_check_pending and S.homelander_join_pending:
         return confirm_homelander_join()          # a join that is already under way: finish it
 
     def mine(op):
         return only in (None, op) and op_may_run(op, words)
 
-    if title_join_pending:   # the title screen join finished loading: we are in the world
+    if S.title_join_pending:   # the title screen join finished loading: we are in the world
         if not mine("rabbit"):
             return False
         op_ran("rabbit")
         note_in_game()
         return title_join_friend_check()
-    if not in_game_confirmed:   # not sure we're in the world yet: the next map opening confirms it
+    if not S.in_game_confirmed:   # not sure we're in the world yet: the next map opening confirms it
         return False
-    if startup_star_pending:
+    if S.startup_star_pending:
         if not mine("rabbit"):
             return False
         op_ran("rabbit")
         return startup_star_check()
-    if team_check_pending:
-        if star_confirmed:
+    if S.team_check_pending:
+        if S.star_confirmed:
             if not mine("teams"):
                 return False
             op_ran("teams")
@@ -1604,8 +1576,8 @@ def startup_step(words, only=None):
                 return False
             op_ran("rabbit")
             return startup_star_check()
-        if time.time() - _star_wait_logged > 60:
-            _star_wait_logged = time.time()
+        if time.time() - S._star_wait_logged > 60:
+            S._star_wait_logged = time.time()
             logger.info("Team not created yet: waiting until the starred friend is confirmed in our world.")
     return False
 
@@ -1626,23 +1598,21 @@ def read_screen_words():
 # An "Event Completed" banner can come up while the bot is busy with something else (waiting after a join, a
 # loading check, the social menu ...). Every screen read looks for it; one seen is handled at the start of the next
 # loop (stats, the completed emote, the map for the next event), even if the banner has gone by then.
-pending_completion = None          # {"t": when seen, "words": [...]}
+S.pending_completion = None          # {"t": when seen, "words": [...]}
 PENDING_COMPLETION_MAX_AGE = 90     # older than this: the moment has passed, dropped
 
 
 def note_completion_seen(words):
-    global pending_completion
-    if pending_completion is not None or time.time() - last_completed_handled < COMPLETED_COOLDOWN:
+    if S.pending_completion is not None or time.time() - S.last_completed_handled < COMPLETED_COOLDOWN:
         return
     if completion_banner(words):
-        pending_completion = {"t": time.time(), "words": list(words)}
+        S.pending_completion = {"t": time.time(), "words": list(words)}
         logger.info("Event completed banner seen: handled at the start of the next loop.")
 
 
 def take_pending_completion():
     """The completion banner seen earlier, if still fresh (cleared either way)."""
-    global pending_completion
-    pc, pending_completion = pending_completion, None
+    pc, S.pending_completion = S.pending_completion, None
     if pc and time.time() - pc["t"] <= PENDING_COMPLETION_MAX_AGE:
         return pc
     return None
@@ -1745,7 +1715,7 @@ def checked_wait(total, label, waiting_for_load=True):
         r = mid_wait_check(label)
         if r["handled"]:
             return "handled"
-        if pending_completion is not None and not r["loading"]:
+        if S.pending_completion is not None and not r["loading"]:
             logger.info(f"{label}: an event completed during the wait.")
             return "handled"
         if waiting_for_load and not r["loading"]:
@@ -1795,7 +1765,7 @@ def wait_after_join(target_priority=None):
                 i -= 1
                 continue
         if (target_priority is not None and is_fast_travelling(words)
-                and not fast_travel_friend_checked and fast_travel_friend_check()):
+                and not S.fast_travel_friend_checked and fast_travel_friend_check()):
             return True
         if (target_priority is not None and is_fast_travelling(words)
                 and cancel_allowed() and better_event_on_screen(words, target_priority)):
@@ -1860,8 +1830,7 @@ def wait_after_join(target_priority=None):
 
 def close_friends_menu():
     """Close the social menu, verifying by the tab images. Only presses while it is still open."""
-    global friends_list_at_top
-    friends_list_at_top = False
+    S.friends_list_at_top = False
     forget_friend_list()
     via_map = _social["via_map"]
     # Opened through the map: Ctrl would crouch in the world, so Tab / Esc first and Ctrl+Tab last.
@@ -1886,12 +1855,11 @@ def close_friends_menu():
 
 def reset_friends_selection():
     """On the Friends tab: Right, Left puts the selection back at the top of the list."""
-    global friends_list_at_top
     inputs.arrow("right")
     time.sleep(0.5)
     inputs.arrow("left")
     time.sleep(0.5)
-    friends_list_at_top = True
+    S.friends_list_at_top = True
 
 
 def open_friends_tab(reset=True, over_menu=False):
@@ -1944,7 +1912,7 @@ def note_friend_reading(raw_name, state):
             return
         # Stricter than same_friend: the whole list goes by here, and "Friend03" must not be taken for "Friend05".
         best, score = None, 0.0
-        for f in friends_config:
+        for f in S.friends_config:
             k = norm_friend_name(f["name"])
             if k == n:
                 best, score = f, 2.0
@@ -1962,7 +1930,6 @@ def note_friend_reading(raw_name, state):
 
 def set_friends(friends):
     """Friends list from the UI: [{"name", "star", "heart"}, ...]. None keeps the default (+Homelander starred)."""
-    global friends_config
     if friends is None:
         return
     clean = []
@@ -1972,23 +1939,23 @@ def set_friends(friends):
             clean.append({"name": name, "star": bool(f.get("star")), "heart": bool(f.get("heart")),
                           "follow": bool(f.get("follow")),
                           "emotes": [str(e) for e in (f.get("emotes") or []) if e]})
-    friends_config = clean
-    friend_board.track([f["name"] for f in friends_config])
+    S.friends_config = clean
+    friend_board.track([f["name"] for f in S.friends_config])
     if follow_from_main_menu():
         logger.info(f"Follow from Main Menu: ON. On the main menu the bot looks for {starred_names()[0]} in the "
                     "social menu first (PLAY / Adventure if he isn't online).")
     logger.info(f"Starred (join first): {starred_names() or 'none'}. Hearted (join if no star is online): "
-                f"{[f['name'] for f in friends_config if f['heart']] or 'none'}.")
+                f"{[f['name'] for f in S.friends_config if f['heart']] or 'none'}.")
 
 
 def follow_from_main_menu():
     """The Friends tab's 'Follow from Main Menu?' switch, on the top starred friend."""
-    top = next((f for f in friends_config if f["star"]), None)
+    top = next((f for f in S.friends_config if f["star"]), None)
     return bool(top and top.get("follow"))
 
 
 def starred_names():
-    return [f["name"] for f in friends_config if f["star"]]
+    return [f["name"] for f in S.friends_config if f["star"]]
 
 
 rabbit_last = {"state": "unknown"}     # the starred friend's last read state (see live_status.rabbit_labels)
@@ -2002,24 +1969,23 @@ def post_rabbit(state=_KEEP, finding=False):
         if state is not _KEEP:
             rabbit_last["state"] = state
         names = starred_names()
-        name = ((star_target or {}).get("name") if star_target else None) or (names[0] if names else None)
+        name = ((S.star_target or {}).get("name") if S.star_target else None) or (names[0] if names else None)
         live_status.post_rabbit(name, rabbit_last["state"] if names else "unknown",
-                                joining=bool(homelander_join_pending), finding=bool(finding))
+                                joining=bool(S.homelander_join_pending), finding=bool(finding))
     except Exception:
         pass
 
 
 def hearted_norms():
-    return [norm_friend_name(f["name"]) for f in friends_config if f["heart"]]
+    return [norm_friend_name(f["name"]) for f in S.friends_config if f["heart"]]
 
 
 def read_selected_friend_row():
     """[(name, state), ...] read from the selected Friends row (both OCR polarities), or [] if no row is selected."""
-    global last_row_box
     box = selected_row_box()
     if not box:
         return []
-    last_row_box = box
+    S.last_row_box = box
     left, top, w, h = box
     readings = read_region_text(left, top - 2, w, h + 4, as_list=True,
                                 accept=lambda s: parse_friend_row(s) is not None)
@@ -2046,11 +2012,10 @@ def scan_friend_list(force=False):
     list order; state 'online' (another world) / 'visiting' (private) / 'same_server' / 'other'. Every friend read is
     noted for the Control Panel's Friends tab statuses.
     """
-    global friends_list_at_top
     c = _friend_list_cache
     if not force and c["rows"] is not None and time.time() - c["t"] < FRIEND_LIST_CACHE_SECONDS:
         return list(c["rows"])
-    if not friends_list_at_top:
+    if not S.friends_list_at_top:
         reset_friends_selection()
     seen, rows = [], []
     window_top = 0
@@ -2081,7 +2046,7 @@ def scan_friend_list(force=False):
         for _ in range(bottom - sel):             # to the bottom row of this page (no scrolling yet)
             inputs.arrow("down")
             time.sleep(0.12)
-        friends_list_at_top = False
+        S.friends_list_at_top = False
         time.sleep(FRIEND_PAGE_KEY_WAIT)
         scrolled = 0
         for _ in range(tv.FRIEND_ROWS):           # one page more, a row at a time
@@ -2144,8 +2109,7 @@ def scan_friend_rows(targets):
     which cuts each friend's icon from the selected row as it passes; friend STATES come from scan_friend_list.)
     targets: normalised names. Returns {target: (state, downs_from_top)}. Stops when all are found or the list ends.
     """
-    global friends_list_at_top
-    if not friends_list_at_top:
+    if not S.friends_list_at_top:
         reset_friends_selection()
     found, last, misses, iconned = {}, None, 0, set()
     for i in range(MAX_FRIEND_DOWN_PRESSES + 1):
@@ -2172,7 +2136,7 @@ def scan_friend_rows(targets):
                 break
         if i < MAX_FRIEND_DOWN_PRESSES:
             inputs.arrow("down")
-            friends_list_at_top = False
+            S.friends_list_at_top = False
             time.sleep(FRIEND_ROW_STEP_WAIT)
     return found
 
@@ -2191,7 +2155,7 @@ FRIEND_ICON_READ_ENABLED = True
 ICON_ROW_TEXT_WIDTH = 260      # px left of a row's icon that can hold "name (status)" (right-aligned, so it ends at the icon)
 ICON_ROW_TEXT_GAP = 4          # px kept clear between the text and the icon
 ICON_NAME_PARTIAL = 0.5        # an OCR name this alike the one expected still counts when it is the icon's only candidate
-_icon_geom = None              # (inset, top, side) of the icon inside a row, from the last selected row measured
+S._icon_geom = None              # (inset, top, side) of the icon inside a row, from the last selected row measured
 
 
 def friend_list_rows(names):
@@ -2201,7 +2165,6 @@ def friend_list_rows(names):
     coordinates, who = normalised names whose icon it is (more than one when they share an avatar).
     [] when nothing is selected, no icon is saved yet for these friends, or the feature is off.
     """
-    global _icon_geom
     if not FRIEND_ICON_READ_ENABLED:
         return []
     known = friend_icons.load_known(names)
@@ -2214,10 +2177,10 @@ def friend_list_rows(names):
     frame = grab_frame()
     bar_picture = row_picture(bar)
     geom = friend_icons.icon_geometry(bar_picture) if bar_picture is not None else None
-    geom = geom or _icon_geom
+    geom = geom or S._icon_geom
     if geom is None:
         return []
-    _icon_geom = geom
+    S._icon_geom = geom
     rows = []
     for offset, box, icon in friend_icons.visible_row_icons(frame, bar, geom, origin=GAME_REGION[:2]):
         who = [n for n, _ in friend_icons.candidates(icon, known)]
@@ -2229,7 +2192,7 @@ def friend_list_rows(names):
 def icon_row_text_box(box):
     """(left, top, w, h) of the part of a row that holds its name and status: everything left of the icon."""
     left, top, w, h = box
-    inset, _, side = _icon_geom
+    inset, _, side = S._icon_geom
     right = left + w - inset - side - ICON_ROW_TEXT_GAP
     x0 = max(GAME_REGION[0], right - ICON_ROW_TEXT_WIDTH)
     return x0, top - 2, right - x0, h + 4
@@ -2286,12 +2249,11 @@ def read_icon_states(names):
 def step_to_icon_row(name, offset):
     """The Friends list is open with the selection `offset` rows from the friend: Down / Up that many times, then
     check the selection really is them (name read, or their icon in the selected row). True once selected."""
-    global friends_list_at_top
     key = norm_friend_name(name)
     for _ in range(abs(offset)):
         inputs.arrow("down" if offset > 0 else "up")
         time.sleep(0.25)
-    friends_list_at_top = False
+    S.friends_list_at_top = False
     time.sleep(FRIEND_ROW_STEP_WAIT)
     if any(same_friend(n, key) for n, _ in read_selected_friend_row()):
         return True
@@ -2310,53 +2272,52 @@ FRIEND_ICONS_ENABLED = True
 FRIEND_ICON_RECHECK_SECONDS = 1800   # every tracked friend is looked at again this often (dedicated pass)
 FRIEND_ICON_RETRY_SECONDS = 600      # ... or this often while a tracked friend still has no icon (not on the list?)
 FRIEND_ICON_NOTE_GAP = 20            # seconds before the same friend's icon is cut out again by an ordinary list scan
-last_friend_icon_pass = 0.0
-_in_icon_pass = False
-last_row_box = None                  # (left, top, w, h), screen coordinates, of the selected row bar last read
-row_geometry = None                  # (left, w, h) of a list row: for rows that are not selected (no bar to measure)
+S.last_friend_icon_pass = 0.0
+S._in_icon_pass = False
+S.last_row_box = None                  # (left, top, w, h), screen coordinates, of the selected row bar last read
+S.row_geometry = None                  # (left, w, h) of a list row: for rows that are not selected (no bar to measure)
 
 
 def tracked_friends():
     """[(name as typed in the Control Panel, normalised name)] of every friend in the Friends box."""
-    return [(f["name"], norm_friend_name(f["name"])) for f in friends_config if norm_friend_name(f["name"])]
+    return [(f["name"], norm_friend_name(f["name"])) for f in S.friends_config if norm_friend_name(f["name"])]
 
 
 def friend_icon_work_allowed():
     """False while the bot is starting up (title screen join, starred friend check, team creation): joining first."""
-    return bool(FRIEND_ICONS_ENABLED and not (title_join_pending or startup_star_pending or homelander_join_pending
-                                              or team_check_pending))
+    return bool(FRIEND_ICONS_ENABLED and not (S.title_join_pending or S.startup_star_pending or S.homelander_join_pending
+                                              or S.team_check_pending))
 
 
 def friend_icon_pass_due():
-    if not friend_icon_work_allowed() or _in_icon_pass or not tracked_friends():
+    if not friend_icon_work_allowed() or S._in_icon_pass or not tracked_friends():
         return False
     missing = any(friend_icons.icon_path(n) is None for n, _ in tracked_friends())
     wait = FRIEND_ICON_RETRY_SECONDS if missing else FRIEND_ICON_RECHECK_SECONDS
-    return time.time() - last_friend_icon_pass >= wait
+    return time.time() - S.last_friend_icon_pass >= wait
 
 
 def note_friend_icons(rows, done):
     """`rows` = [(name, state)] just read from the SELECTED Friends row: cut out the icon of the tracked friend it
     is (once per friend per scan, and not again within FRIEND_ICON_NOTE_GAP seconds)."""
-    global row_geometry
-    if not (_in_icon_pass or friend_icon_work_allowed()) or last_row_box is None:
+    if not (S._in_icon_pass or friend_icon_work_allowed()) or S.last_row_box is None:
         return
-    left, top, w, h = last_row_box
-    row_geometry = (left, w, h)
+    left, top, w, h = S.last_row_box
+    S.row_geometry = (left, w, h)
     for name, key in tracked_friends():
         if key in done or time.time() - _icon_noted.get(key, 0.0) < FRIEND_ICON_NOTE_GAP:
             continue
         if any(same_friend(n, key) for n, _ in rows):
             done.add(key)
-            capture_friend_icon(name, last_row_box, selected=True)
+            capture_friend_icon(name, S.last_row_box, selected=True)
 
 
 def capture_visible_friend_icons():
     """Friends whose name pictures (icons/friends/...) are on screen right now: their row is cut out whether it is
     selected or not (rows are all the same size, measured from a selected one). Returns how many were cut."""
-    if row_geometry is None:
+    if S.row_geometry is None:
         return 0
-    left, w, h = row_geometry
+    left, w, h = S.row_geometry
     cut = 0
     invalidate_frame()
     for name, key in tracked_friends():
@@ -2376,9 +2337,8 @@ def friend_icon_pass():
     Idle work, called from the map when a scan found no event: open the Friends list, go down it once and cut out
     the icon of every tracked friend that is on it, then close it. Runs every FRIEND_ICON_RECHECK_SECONDS.
     """
-    global last_friend_icon_pass, _in_icon_pass
-    last_friend_icon_pass = time.time()
-    _in_icon_pass = True
+    S.last_friend_icon_pass = time.time()
+    S._in_icon_pass = True
     try:
         names = [n for n, _ in tracked_friends()]
         logger.info(f"Friend icons: looking at the Friends list for {names}.")
@@ -2393,18 +2353,17 @@ def friend_icon_pass():
         close_friends_menu()
         return True
     finally:
-        _in_icon_pass = False
+        S._in_icon_pass = False
 
 
 def select_friend_row(index, name):
     """Put the selection on the starred friend found `index` Downs from the top. True once it is selected."""
-    global friends_list_at_top
     norm = norm_friend_name(name)
     reset_friends_selection()
     for _ in range(index):
         inputs.arrow("down")
         time.sleep(0.25)
-    friends_list_at_top = index == 0
+    S.friends_list_at_top = index == 0
     time.sleep(FRIEND_ROW_STEP_WAIT)
     if any(same_friend(n, norm) for n, _ in read_selected_friend_row()):
         return True
@@ -2420,8 +2379,7 @@ def read_homelander_state():
     the first starred friend (list order) online in another server, else 'visiting', else None.
     The friend it is about is left in star_target. With only +Homelander starred this is exactly the image check.
     """
-    global star_target
-    star_target = None
+    S.star_target = None
     stars = starred_names()
     states = {}
     post_rabbit(finding=True)          # Control Panel: "Finding"
@@ -2452,7 +2410,7 @@ def read_homelander_state():
     for wanted in ("same_server", "online", "visiting"):
         for n in stars:   # list order = join order
             if n in states and states[n][0] == wanted:
-                star_target = {"name": n, "kind": states[n][1], "index": states[n][2],
+                S.star_target = {"name": n, "kind": states[n][1], "index": states[n][2],
                                "pools": by_image.get(n) or friend_image_pools(n)}
                 if not is_homelander_name(n) or len(stars) > 1:
                     logger.info(f"Starred friend {n} is {wanted}.")
@@ -2480,30 +2438,28 @@ def homelander_status():
 
 
 def note_new_server():
-    global server_since, tier4_since, tier4_check_suppressed, seasonal_active, head_hunt_open, star_confirmed
-    server_since = time.time()
+    S.server_since = time.time()
     forget_no_event()                      # a new world: events first again, whatever the last map said
-    star_confirmed = not starred_names()   # a new world: the starred friend has to be seen in it again
+    S.star_confirmed = not starred_names()   # a new world: the starred friend has to be seen in it again
     if rabbit_last["state"] == "same_server":
         post_rabbit("unknown")             # he was in the world we just left
     forget_too_close("new server")
-    seasonal_active = None         # a seasonal / head hunt event belongs to one server
-    head_hunt_open = False
-    tier4_since = None             # a new server starts a fresh tier-4 run
-    tier4_check_suppressed = False
+    S.seasonal_active = None         # a seasonal / head hunt event belongs to one server
+    S.head_hunt_open = False
+    S.tier4_since = None             # a new server starts a fresh tier-4 run
+    S.tier4_check_suppressed = False
 
 
 def note_event_activity():
-    global last_event_activity, in_game_confirmed
-    last_event_activity = time.time()
-    in_game_confirmed = True  # inside / joining an event: definitely in the game world
+    S.last_event_activity = time.time()
+    S.in_game_confirmed = True  # inside / joining an event: definitely in the game world
 
 
 def friend_hop_allowed():
     """The first hop of a session goes straight away. After that, only once this server has been event-less long enough."""
     if not friend_memory["joined"]:
         return True
-    idle = time.time() - max(server_since, last_event_activity)
+    idle = time.time() - max(S.server_since, S.last_event_activity)
     if idle >= FRIEND_HOP_AFTER_SECONDS:
         return True
     logger.info(f"+Homelander still not online, but only {idle:.0f}s without events here "
@@ -2514,7 +2470,7 @@ def friend_hop_allowed():
 def join_selected_friend(name):
     """The selected row is an online friend in another world: Enter, Up x5, Enter x2, then the loading check."""
     logger.info(f"Joining friend {name!r}: Enter, Up x5, Enter x2.")
-    loading_ctx.note_intent(None, None, "friend")
+    S.loading_ctx.note_intent(None, None, "friend")
     inputs.press("enter", 0.1)
     time.sleep(1)
     for _ in range(5):
@@ -2575,14 +2531,13 @@ def friend_world_hop():
 
 def confirm_homelander_join(head_hunt_seen=False):
     """After joining +Homelander and the loading screen clears: a Head Hunt, or him showing in our server, confirms it."""
-    global homelander_join_pending
-    homelander_join_pending = False
+    S.homelander_join_pending = False
     post_rabbit()
     if head_hunt_seen:
         wipe_friend_memory("Head Hunt seen after joining +Homelander")
         return True
     if checked_wait(5, "Homelander join settle", waiting_for_load=False) == "handled":  # let the world settle (checked halfway)
-        homelander_join_pending = True   # something needed handling first: confirm on the next loop
+        S.homelander_join_pending = True   # something needed handling first: confirm on the next loop
         post_rabbit()
         return True
     state = homelander_status()
@@ -2595,9 +2550,8 @@ def confirm_homelander_join(head_hunt_seen=False):
 
 def friend_join(stop_if_missing=True, hop_if_missing=False):
     """Ctrl+Tab -> Friends tab -> find +Homelander -> select -> Enter, wait 1s, Enter."""
-    global last_friend_check, fast_travel_friend_checked
-    last_friend_check = time.time()
-    fast_travel_friend_checked = True  # we ARE the fast travel now; don't re-check mid-travel
+    S.last_friend_check = time.time()
+    S.fast_travel_friend_checked = True  # we ARE the fast travel now; don't re-check mid-travel
     logger.info("Checking friends list for +Homelander.")
 
     if not open_friends_tab():
@@ -2608,12 +2562,10 @@ def friend_join(stop_if_missing=True, hop_if_missing=False):
 
 def join_homelander_from_open_menu(state, stop_if_missing=True, hop_if_missing=False):
     """The social menu is open on the Friends tab and +Homelander's state is known: act on it."""
-    global last_friend_check, fast_travel_friend_checked, last_homelander_state
-    global homelander_private
-    last_friend_check = time.time()
-    fast_travel_friend_checked = True
-    last_homelander_state = state
-    homelander_private = (state == "visiting")  # private: watched after every map opening / loading screen
+    S.last_friend_check = time.time()
+    S.fast_travel_friend_checked = True
+    S.last_homelander_state = state
+    S.homelander_private = (state == "visiting")  # private: watched after every map opening / loading screen
 
     # Private / offline and the Auto Scrap Bot is about to run: no friend world hop, no stop. Scrap while he's away.
     if state not in ("online", "same_server") and auto_scrap["pending"] and not auto_scrap["active"]:
@@ -2656,8 +2608,7 @@ def select_and_join_star():
     Enter. True if a loading screen / limbo follows (then homelander_join_pending, new server). False otherwise
     (the menu is closed).
     """
-    global homelander_join_pending
-    target = star_target or {"name": "+Homelander", "kind": "image", "index": None,
+    target = S.star_target or {"name": "+Homelander", "kind": "image", "index": None,
                              "pools": friend_image_pools("+Homelander")}
     if target["kind"] == "image" and not target["pools"]["selected"]:
         # found by picture, but there's no "selected" picture to stop on: find the row by reading the list
@@ -2684,7 +2635,7 @@ def select_and_join_star():
             close_friends_menu()
             return False
     else:
-        if not friends_list_at_top and not find_any(target["pools"]["selected"]):
+        if not S.friends_list_at_top and not find_any(target["pools"]["selected"]):
             reset_friends_selection()   # not selected yet: from the top of the list, Down until he is
         # Online: move the selection down until he is selected
         selected = False
@@ -2700,7 +2651,7 @@ def select_and_join_star():
             return False
 
     logger.info(f"{target['name']} selected. Enter, wait 1s, Enter.")
-    loading_ctx.note_intent(None, None, "friend")
+    S.loading_ctx.note_intent(None, None, "friend")
     inputs.press("enter", 0.1)
     time.sleep(1)
     inputs.press("enter", 0.1)
@@ -2709,7 +2660,7 @@ def select_and_join_star():
     # success = loading or limbo
     if wait_after_join():
         logger.info("Joined +Homelander (loading / limbo detected).")
-        homelander_join_pending = True  # confirmed later: Head Hunt seen, or him showing in our server
+        S.homelander_join_pending = True  # confirmed later: Head Hunt seen, or him showing in our server
         post_rabbit()
         note_new_server()
         return True
@@ -2720,9 +2671,8 @@ def select_and_join_star():
 
 
 def reset_respawn_state():
-    global respawn_active, dying_only_loops
-    respawn_active = False
-    dying_only_loops = 0
+    S.respawn_active = False
+    S.dying_only_loops = 0
 
 
 def respawn_pick_top_friend(on_friends_tab=False):
@@ -2739,7 +2689,7 @@ def respawn_pick_top_friend(on_friends_tab=False):
             logger.warning("Respawn: could not get onto the Friends tab. Will try again.")
             return True
     logger.info("Respawn: on the Friends tab. Right, Left, Enter, Up x5, Enter.")
-    loading_ctx.note_intent(None, None, "respawn")
+    S.loading_ctx.note_intent(None, None, "respawn")
     inputs.arrow("right")
     time.sleep(0.5)
     inputs.arrow("left")
@@ -2765,15 +2715,14 @@ def respawn_step(words):
       'Respawn' (without Give up)    -> Space
       only 'Critically Injured'      -> wait for a prompt; after 3 loops without one, Tab
     """
-    global respawn_active, dying_only_loops
-    respawn_active = True
+    S.respawn_active = True
     give_up, respawn, select_loc, dying = respawn_signals(words)
 
     if find_friend_tab():
         return respawn_pick_top_friend()
 
     if select_loc:
-        dying_only_loops = 0
+        S.dying_only_loops = 0
         logger.info("Select Respawn Location is open. Opening the social menu (Ctrl+Tab).")
         if not open_friends_tab(reset=False):   # respawn_pick_top_friend does its own Right, Left
             logger.warning("Social menu did not open from the respawn map, will retry next loop.")
@@ -2781,23 +2730,23 @@ def respawn_step(words):
         return respawn_pick_top_friend(on_friends_tab=True)
 
     if give_up:
-        dying_only_loops = 0
+        S.dying_only_loops = 0
         logger.info("'Give up' on screen. Pressing Tab.")
         inputs.press("tab", 0.1)
         time.sleep(1.5)
         return True
 
     if respawn:
-        dying_only_loops = 0
+        S.dying_only_loops = 0
         logger.info("'Respawn' on screen (no Give up). Pressing Space.")
-        loading_ctx.note_intent(None, None, "respawn")
+        S.loading_ctx.note_intent(None, None, "respawn")
         inputs.press("space", 0.1)
         time.sleep(3)
         return True
 
-    dying_only_loops += 1
-    if dying_only_loops >= 3:
-        dying_only_loops = 0
+    S.dying_only_loops += 1
+    if S.dying_only_loops >= 3:
+        S.dying_only_loops = 0
         logger.info("Critically Injured but no prompt readable. Pressing Tab.")
         inputs.press("tab", 0.1)
         time.sleep(1.5)
@@ -2809,11 +2758,10 @@ def respawn_step(words):
 
 def log_completion_near_miss(words):
     """While waiting in a Head Hunt: say so (at most every 30s) if completion-like words are on screen but did not match."""
-    global _last_near_miss_log
     toks = norm_text(" ".join(words)).split()
     near = [tok for tok in toks if completion_kind(tok)]
-    if near and time.time() - _last_near_miss_log > 30:
-        _last_near_miss_log = time.time()
+    if near and time.time() - S._last_near_miss_log > 30:
+        S._last_near_miss_log = time.time()
         logger.warning(f"Head Hunt wait: completion-like words {near} on screen but not read as a finished Head Hunt. "
                        f"Words: {words}")
 
@@ -2827,8 +2775,8 @@ def celebrate(words=None, event=None):
     rule = emote_rule_for(text)
     if rule and emote(rule["emotes"], f"Event completed ({rule['when']})"):
         return
-    if emote_settings["completed"]:
-        emote(emote_settings["completed"], "Event completed")
+    if S.emote_settings["completed"]:
+        emote(S.emote_settings["completed"], "Event completed")
     elif not _wheel.get("no_completed_logged"):
         _wheel["no_completed_logged"] = True
         logger.info("Event completed: no 'Event completed' emote chosen (Control Panel > Emotes), so no emote.")
@@ -2840,13 +2788,12 @@ def party_favor_step(words):
     it is only armed again after the text has been gone for PARTY_FAVOR_REARM seconds.
     Returns True if the emote was played (the caller then returns, and the next loop carries on as normal).
     """
-    global party_favor_last_seen
     now = time.time()
-    gap = now - party_favor_last_seen
-    party_favor_last_seen = now           # every sighting counts, so a text that stays up never re-triggers
+    gap = now - S.party_favor_last_seen
+    S.party_favor_last_seen = now           # every sighting counts, so a text that stays up never re-triggers
     if gap < PARTY_FAVOR_REARM:
         return False
-    emote(emote_settings["party_favor"], "'Your Party Favor' on screen")
+    emote(S.emote_settings["party_favor"], "'Your Party Favor' on screen")
     return True
 
 
@@ -2862,12 +2809,11 @@ EMOTE_DEFAULTS = {
     "party_favor": ["love"],
     "greet": ["love", "robot"],                                  # heart, then robot (in this order)
 }
-emote_settings = {}             # filled from EMOTE_DEFAULTS just below, and from the Control Panel by main()
+S.emote_settings = {}             # filled from EMOTE_DEFAULTS just below, and from the Control Panel by main()
 
 
 def set_emote_settings(cfg):
     """Control Panel emote choices (missing keys keep the defaults)."""
-    global emote_settings
     s = {k: (list(v) if k != "rules" else [dict(x) for x in v]) for k, v in EMOTE_DEFAULTS.items()}
     for k, v in (cfg or {}).items():
         if k == "rules" and isinstance(v, list):
@@ -2875,7 +2821,7 @@ def set_emote_settings(cfg):
                           for x in v if isinstance(x, dict) and str(x.get("when", "")).strip()]
         elif k in s and isinstance(v, list):
             s[k] = [str(e) for e in v]
-    emote_settings = s
+    S.emote_settings = s
 
 
 set_emote_settings(None)
@@ -2883,7 +2829,7 @@ set_emote_settings(None)
 
 def emote_rule_for(text):
     t = norm_text(text)
-    for rule in emote_settings["rules"]:
+    for rule in S.emote_settings["rules"]:
         if rule.get("emotes") and norm_text(rule["when"]) in t:
             return rule
     return None
@@ -2891,7 +2837,7 @@ def emote_rule_for(text):
 
 def friend_emotes(key):
     """A greeted friend's own emotes (Friends tab), by normalised name."""
-    for f in friends_config:
+    for f in S.friends_config:
         if same_friend(norm_friend_name(f["name"]), key):
             return list(f.get("emotes") or [])
     return []
@@ -2901,7 +2847,7 @@ def emote_scan_due():
     """Asked for in the Control Panel, or never learned / the wheel changed (then tried in downtime)."""
     if emote_scan_requested():
         return True
-    if title_join_pending or startup_star_pending or homelander_join_pending or team_check_pending:
+    if S.title_join_pending or S.startup_star_pending or S.homelander_join_pending or S.team_check_pending:
         return False              # starting up (joining the starred friend, making the team) comes first
     m = wheel_map()
     if m.known() and not m.stale:
@@ -2991,7 +2937,7 @@ def say_emote(choices, why):
 def greet_names():
     """{normalised name: display name} of everyone who gets greeted: GREET_ALWAYS + hearted + starred friends."""
     names = {}
-    for n in GREET_ALWAYS + [f["name"] for f in friends_config if f.get("heart") or f.get("star")]:
+    for n in GREET_ALWAYS + [f["name"] for f in S.friends_config if f.get("heart") or f.get("star")]:
         key = norm_friend_name(n)
         if len(key) >= FRIEND_NAME_MIN_LEN:
             names.setdefault(key, n)
@@ -3041,7 +2987,7 @@ def greet_pending(words=None):
         plain.append(k)
     if plain:
         who = ", ".join(names.get(k, k) for k in plain)
-        for e in emote_settings["greet"]:
+        for e in S.emote_settings["greet"]:
             emote([e], f"Greeting {who}")
     return True
 
@@ -3103,7 +3049,7 @@ def map_team_peek():
     """
     names = greet_names()
     tg = team_greet
-    if not names or (team_check_pending and not tg["pending"]):   # nobody can join a team that doesn't exist yet
+    if not names or (S.team_check_pending and not tg["pending"]):   # nobody can join a team that doesn't exist yet
         return False
     now = time.time()
     gap = TEAM_MAP_PEEK_BACKOFF if tg["peek_misses"] >= 3 else TEAM_MAP_PEEK_SECONDS
@@ -3125,23 +3071,21 @@ def map_team_peek():
 
 def completed_step(salute=True, words=None):
     """The event / head hunt is done: forget it and open the map for the next one."""
-    global last_completed_handled, events_finished
-    if time.time() - last_completed_handled < COMPLETED_COOLDOWN:
+    if time.time() - S.last_completed_handled < COMPLETED_COOLDOWN:
         logger.info("Completed banner still on screen, waiting for it to clear.")
         time.sleep(3)
         return True
-    last_completed_handled = time.time()
-    global pending_completion
-    pending_completion = None      # this is it: not handled a second time
+    S.last_completed_handled = time.time()
+    S.pending_completion = None      # this is it: not handled a second time
     # Session stats: which kind finished. The banner names the event; else what we were in.
     banner_kind = classify_event(" ".join(words))[0] if words else None
-    kind = banner_kind if banner_kind is not None else (1 if head_hunt_open else joined_priority)
+    kind = banner_kind if banner_kind is not None else (1 if S.head_hunt_open else S.joined_priority)
     if kind is not None:
         event_stats.record(kind, "completed" if salute else "failed", PRIORITY_LABELS.get(kind, ""))
     end_head_hunt("completed / failed")
-    events_finished += 1
+    S.events_finished += 1
     if salute:  # before anything else
-        celebrate(words, event=last_scan_name)
+        celebrate(words, event=S.last_scan_name)
     clear_joined_priority()
     if not open_map_after_completion:
         logger.info("'Completed' on screen: event finished.")
@@ -3160,8 +3104,7 @@ def fast_travel_friend_check():
       private / not found  -> carry on as normal
     Returns True if the travel was cancelled and a friend join was started.
     """
-    global fast_travel_friend_checked
-    fast_travel_friend_checked = True
+    S.fast_travel_friend_checked = True
     state = homelander_status()
     logger.info(f"Fast travelling. +Homelander is: {state or 'private / not found'}.")
     if state == "online":
@@ -3191,7 +3134,7 @@ friend_team = {"last": 0.0, "invite": None, "dot_skip": {}}     # invite: {"name
 def team_friend_names():
     """{normalised name: display name} of hearted + starred friends (the ones whose teams the bot joins)."""
     out = {}
-    for f in friends_config:
+    for f in S.friends_config:
         if f.get("heart") or f.get("star"):
             k = norm_friend_name(f["name"])
             if len(k) >= FRIEND_NAME_MIN_LEN:
@@ -3508,8 +3451,8 @@ def auto_scrap_due():
     """A scrap run is waiting and nothing more important is going on (Head Hunt, seasonal event, a join under way)."""
     if not auto_scrap["pending"] or auto_scrap["active"] or auto_scrap["settings"] is None:
         return False
-    busy = ("a Head Hunt" if head_hunt_in_progress() else "a seasonal event" if seasonal_active is not None
-            else "a friend join" if homelander_join_pending else "the respawn screen" if respawn_active else None)
+    busy = ("a Head Hunt" if head_hunt_in_progress() else "a seasonal event" if S.seasonal_active is not None
+            else "a friend join" if S.homelander_join_pending else "the respawn screen" if S.respawn_active else None)
     if busy:
         if time.time() - auto_scrap["deferred_logged"] > 60:
             auto_scrap["deferred_logged"] = time.time()
@@ -3551,8 +3494,7 @@ def scrap_friend_check(where):
     The Scrap Bot's look at the starred friend (social menu; Ctrl+Tab opens and closes it, in the scrap menu too).
     Returns 'online' / 'same_server' when scrapping should stop, else None (carry on scrapping).
     """
-    global last_friend_check
-    last_friend_check = time.time()
+    S.last_friend_check = time.time()
     logger.info(f"Scrap Bot: checking {', '.join(starred_names()) or 'the starred friend'} ({where}).")
     if not open_friends_tab(over_menu=(where == "while scrapping")):
         close_friends_menu()
@@ -3676,7 +3618,6 @@ def scan_map(words=None, daily=None, panel=None):
     first row after Daily Op (Down x1), EXCEPT a seasonal event, which sits one row lower when a
     Head Hunt is listed above it (only one Head Hunt can be active at a time).
     """
-    global last_seasonal_quoted_only, last_scan_seasonal_name
     if words is None:
         words = read_screen_words()
     # Re-used words (join paths) come with their World Activity panel read; fresh words need a fresh panel read.
@@ -3685,8 +3626,8 @@ def scan_map(words=None, daily=None, panel=None):
     text = strip_blocked_seasonals(" ".join(words))  # a seasonal event that already completed / failed does not count
     norm = norm_text(text)
     unq, qonly = seasonal_names(text)
-    last_seasonal_quoted_only = bool(qonly) and not unq
-    if last_seasonal_quoted_only:
+    S.last_seasonal_quoted_only = bool(qonly) and not unq
+    if S.last_seasonal_quoted_only:
         logger.info(f"Seasonal name only inside quotes {qonly}: challenge-list text, event not running.")
     if daily is None:  # priority_check reads the map from a captured frame and passes this in
         daily = bool(find_map_icons(MAP_OPS_ICONS))
@@ -3703,9 +3644,8 @@ def scan_map(words=None, daily=None, panel=None):
         logger.info(f"World Activity panel: public event name {title!r} -> {p2} ({n2}). Full panel: {panel.strip()!r}")
     if better(p2, priority):
         priority, name = p2, n2
-    last_scan_seasonal_name = name if priority == 0 else None
-    global last_scan_name
-    last_scan_name = name
+    S.last_scan_seasonal_name = name if priority == 0 else None
+    S.last_scan_name = name
     logger.info(f"Map scan: priority={priority} ({name}) head_hunt={has_head} daily_op={daily}")
     if priority is None:
         return None, None
@@ -3714,17 +3654,16 @@ def scan_map(words=None, daily=None, panel=None):
 
 
 def cancel_allowed():
-    return (time.time() - last_fast_travel_cancel) >= FAST_TRAVEL_CANCEL_COOLDOWN
+    return (time.time() - S.last_fast_travel_cancel) >= FAST_TRAVEL_CANCEL_COOLDOWN
 
 
 def cancel_fast_travel():
     """Press Escape and confirm the fast travel text went away."""
-    global last_fast_travel_cancel, joined_priority
-    last_fast_travel_cancel = time.time()
+    S.last_fast_travel_cancel = time.time()
     logger.info("Pressing Escape to cancel fast travel.")
     inputs.press("esc", 0.1)
     time.sleep(2)
-    joined_priority = None
+    S.joined_priority = None
     if is_fast_travelling(read_screen_words()):
         logger.warning("Fast travel text still on screen after Escape. Not pressing it again.")
         return False
@@ -3746,22 +3685,21 @@ def fast_travel_step(words):
     Waits it out, or cancels and rejoins if a better event is on screen.
     Returns True when handled, None to fall through (text stuck on screen too long).
     """
-    global fast_travel_since
     now = time.time()
-    if fast_travel_since is None:
-        fast_travel_since = now
-    elif now - fast_travel_since > FAST_TRAVEL_MAX_WAIT:
+    if S.fast_travel_since is None:
+        S.fast_travel_since = now
+    elif now - S.fast_travel_since > FAST_TRAVEL_MAX_WAIT:
         logger.warning("Fast travel text stuck on screen too long, ignoring it.")
         return None
 
-    if joined_priority is not None and not fast_travel_friend_checked:
+    if S.joined_priority is not None and not S.fast_travel_friend_checked:
         if fast_travel_friend_check():
-            fast_travel_since = None
+            S.fast_travel_since = None
             return True
 
-    if (joined_priority is not None and cancel_allowed()
-            and better_event_on_screen(words, joined_priority)):
-        fast_travel_since = None
+    if (S.joined_priority is not None and cancel_allowed()
+            and better_event_on_screen(words, S.joined_priority)):
+        S.fast_travel_since = None
         cancel_fast_travel_and_rejoin()
         return True
 
@@ -3771,16 +3709,14 @@ def fast_travel_step(words):
 
 
 def reset_fast_travel_timer():
-    global fast_travel_since, fast_travel_friend_checked
-    fast_travel_since = None
-    fast_travel_friend_checked = False
+    S.fast_travel_since = None
+    S.fast_travel_friend_checked = False
 
 
 def block_activity():
     """An Activity row got selected: reset the list with Tab, then check +Homelander and proceed as usual."""
-    global last_activity_block, joined_priority
-    last_activity_block = time.time()
-    joined_priority = None
+    S.last_activity_block = time.time()
+    S.joined_priority = None
     logger.warning("Never joining an Activity / Nuke Blast Zone. Pressing Tab to reset the list, then checking +Homelander.")
     inputs.press("tab", 0.1)
     time.sleep(1)
@@ -3790,13 +3726,11 @@ def block_activity():
 
 def finish_join(priority):
     """After the join Enters were sent: overweight check, wait for loading, seasonal confirmation."""
-    global joined_priority, last_priority_check, caps_interrupt
-    global too_close_interrupt
-    if caps_interrupt:   # a caps prompt was answered during the Enters: not joined, rescan next loop
-        caps_interrupt = False
+    if S.caps_interrupt:   # a caps prompt was answered during the Enters: not joined, rescan next loop
+        S.caps_interrupt = False
         return
-    if too_close_interrupt:   # "too close to fast travel": handle_too_close already set us up as in this event
-        too_close_interrupt = False
+    if S.too_close_interrupt:   # "too close to fast travel": handle_too_close already set us up as in this event
+        S.too_close_interrupt = False
         return
     if find_icon_positions(OVERWEIGHT_ICON):
         logger.error("Player overweight, cannot fast travel. Stopping bot.")
@@ -3805,23 +3739,23 @@ def finish_join(priority):
 
     if not map_visible():
         logger.info("Map closed after join keys.")
-        retravel = (priority == 0 and seasonal_active is not None
-                    and seasonal_active["name"] == (last_scan_seasonal_name or "seasonal event"))
+        retravel = (priority == 0 and S.seasonal_active is not None
+                    and S.seasonal_active["name"] == (S.last_scan_seasonal_name or "seasonal event"))
         if not retravel:   # the seasonal followthrough travels to the same event every 20s: count it once
             event_stats.record(priority, "joined", PRIORITY_LABELS.get(priority, ""),
-                               last_scan_seasonal_name if priority == 0 else "")
-        joined_priority = priority
-        last_priority_check = time.time()
+                               S.last_scan_seasonal_name if priority == 0 else "")
+        S.joined_priority = priority
+        S.last_priority_check = time.time()
         note_event_activity()
         note_event_tier(priority)
         if priority == 0:  # seasonal: follow it through (also resets its repeat timer on every fast travel)
-            seasonal_start(last_scan_seasonal_name)
+            seasonal_start(S.last_scan_seasonal_name)
         ok = wait_after_join(priority)
         if ok and private_watch_due():  # loading finished and +Homelander is in a private world: look again
             private_homelander_watch("loading finished")
-            if homelander_join_pending:  # we left for his server
+            if S.homelander_join_pending:  # we left for his server
                 return
-        if ok and priority == 0 and joined_priority == 0:
+        if ok and priority == 0 and S.joined_priority == 0:
             wait_for_seasonal_event()
     else:
         if too_close_visible():   # the message may have come up after the last Enter
@@ -3855,7 +3789,7 @@ def join_current_selection():
     already be selected. Look at what it is and continue the normal logic.
     Returns True if it acted (blocked an Activity / Nuke Blast Zone, or joined), False if nothing to do.
     """
-    if time.time() - last_activity_block < ACTIVITY_COOLDOWN:
+    if time.time() - S.last_activity_block < ACTIVITY_COOLDOWN:
         return False
     row, pos = selected_row_type()
     if row is None:
@@ -3879,23 +3813,22 @@ def join_current_selection():
             return True
         if result is None:  # nothing joined: rescan
             return True
-        finish_join(last_joined_kind if last_joined_kind is not None else best)
+        finish_join(S.last_joined_kind if S.last_joined_kind is not None else best)
         return True
-    if too_close_blocked(kind, last_selected_public_name):
-        at_event_already(kind, last_selected_public_name, "told earlier we are too close to fast travel")
+    if too_close_blocked(kind, S.last_selected_public_name):
+        at_event_already(kind, S.last_selected_public_name, "told earlier we are too close to fast travel")
         return True
     logger.info(f"Joining the selected {PRIORITY_LABELS[kind]}.")
-    note_join_attempt(kind, last_selected_public_name)
+    note_join_attempt(kind, S.last_selected_public_name)
     press_join_enters()
     finish_join(kind)
     return True
 
 
 def do_join(downs, priority):
-    global fast_travel_friend_checked
-    fast_travel_friend_checked = False
+    S.fast_travel_friend_checked = False
 
-    if time.time() - last_activity_block < ACTIVITY_COOLDOWN:
+    if time.time() - S.last_activity_block < ACTIVITY_COOLDOWN:
         logger.info("An Activity was just blocked, leaving the event list alone for a moment.")
         time.sleep(3)
         return
@@ -3907,7 +3840,7 @@ def do_join(downs, priority):
     if result is None:  # nothing joined (vendor reset / list changed / list and map disagree): rescan
         return
 
-    finish_join(last_joined_kind if last_joined_kind is not None else priority)   # what was really joined
+    finish_join(S.last_joined_kind if S.last_joined_kind is not None else priority)   # what was really joined
 
 
 SEASONAL_SHOW_WAIT = 25  # seconds
@@ -3936,18 +3869,17 @@ def note_event_tier(priority):
     Track how long ONLY tier 4 events (normal public events) have been running. Anything better (Head Hunt,
     seasonal, mutated, nuke) breaks the run and lifts the "+Homelander is here" suppression.
     """
-    global tier4_since, tier4_check_suppressed
     if priority is None or priority != 4:         # only plain public events; an Infestation (5) is not one
-        tier4_since = None
-        tier4_check_suppressed = False
+        S.tier4_since = None
+        S.tier4_check_suppressed = False
         return
-    if tier4_since is None:
-        tier4_since = time.time()
+    if S.tier4_since is None:
+        S.tier4_since = time.time()
 
 
 def tier4_check_due():
-    return (tier4_since is not None and not tier4_check_suppressed and not head_hunt_in_progress()
-            and time.time() - tier4_since > TIER4_ONLY_CHECK_SECONDS)
+    return (S.tier4_since is not None and not S.tier4_check_suppressed and not head_hunt_in_progress()
+            and time.time() - S.tier4_since > TIER4_ONLY_CHECK_SECONDS)
 
 
 def tier4_homelander_check():
@@ -3957,7 +3889,6 @@ def tier4_homelander_check():
       offline / private        -> friend world join protocol (TIER4_CHECK_HOPS), which has its own pacing
     The clock restarts, so the next check needs another full minute of tier 4 only.
     """
-    global tier4_since, tier4_check_suppressed, last_homelander_state
     # Make sure the current event is not a Head Hunt: if it is, finish it first. The run is broken, so the
     # loop carries on and the tier-4 check comes round again once only normal events are running.
     if is_head_hunt(read_screen_words()) or head_hunt_in_progress():
@@ -3966,30 +3897,29 @@ def tier4_homelander_check():
         logger.info("A Head Hunt is in progress: finishing it first. The tier 4 check waits.")
         return
     logger.info(f"Only tier 4 events for over {TIER4_ONLY_CHECK_SECONDS}s. Checking +Homelander.")
-    tier4_since = time.time()
-    last_homelander_state = "unchecked"
+    S.tier4_since = time.time()
+    S.last_homelander_state = "unchecked"
     friend_join(stop_if_missing=False, hop_if_missing=TIER4_CHECK_HOPS)
-    if last_homelander_state == "same_server":
-        tier4_check_suppressed = True
+    if S.last_homelander_state == "same_server":
+        S.tier4_check_suppressed = True
         logger.info("+Homelander is in our server: no more tier 4 checks until a better event shows up.")
 
 
 def clear_joined_priority():
-    global joined_priority
-    joined_priority = None
+    S.joined_priority = None
     current_event.update(name=None, kind=None, how=None)
 
 
 def priority_check_due():
     if op_locked("events"):
         return False          # Events locked in: finish this one, no hopping to a better one
-    return (time.time() - last_priority_check) >= PRIORITY_CHECK_INTERVAL
+    return (time.time() - S.last_priority_check) >= PRIORITY_CHECK_INTERVAL
 
 
 def current_event_priority(words):
     """Priority of the event we're in: from the HUD text and/or what we joined (best of both)."""
     p, _ = classify_event(" ".join(words))
-    known = [x for x in (p, joined_priority) if x is not None]
+    known = [x for x in (p, S.joined_priority) if x is not None]
     if head_hunt_in_progress():  # even if the HUD text was not read this loop
         known.append(1)
     return best_kind(known) if known else 4
@@ -3997,8 +3927,7 @@ def current_event_priority(words):
 
 def priority_check(current):
     """In an event (not a Head Hunt): look at the map and jump to a strictly higher priority event."""
-    global last_priority_check
-    last_priority_check = time.time()
+    S.last_priority_check = time.time()
     logger.info(f"In a {PRIORITY_LABELS[current]}. Checking the map for a higher priority event.")
     if not open_map():  # open_map already confirmed the map: no second check
         return
@@ -4014,7 +3943,7 @@ def priority_check(current):
         logger.exception("Could not read the captured map. Staying.")
         return
     priority, downs = scan_map(words, daily=daily, panel=getattr(get_result, "panel", None))
-    if better(priority, current) and too_close_blocked(priority, last_scan_name):
+    if better(priority, current) and too_close_blocked(priority, S.last_scan_name):
         logger.info(f"The better {PRIORITY_LABELS[priority]} is one we are already at (too close). Staying.")
         return
     if better(priority, current):
@@ -4028,7 +3957,6 @@ def priority_check(current):
 
 
 def map_step(icons=None, words=None):
-    global empty_map_scans
 
     if not joinable_event_on_map(words) and op_may_run("teams", words) and map_team_peek():   # downtime work
         return True
@@ -4048,11 +3976,11 @@ def map_step(icons=None, words=None):
         priority, downs = 4, 1
 
     if priority is None:
-        if last_seasonal_quoted_only and join_current_selection():
+        if S.last_seasonal_quoted_only and join_current_selection():
             return True
-        empty_map_scans += 1
+        S.empty_map_scans += 1
         note_no_event()
-        logger.info(f"No event on map (scan {empty_map_scans}/{EMPTY_SCANS_BEFORE_FRIEND_CHECK}).")
+        logger.info(f"No event on map (scan {S.empty_map_scans}/{EMPTY_SCANS_BEFORE_FRIEND_CHECK}).")
         if friend_icon_pass_due() and op_may_run("housekeeping", words):   # nothing to join: friend icons may be looked at
             op_ran("housekeeping")
             close_map()              # the social menu opens from the game view
@@ -4062,8 +3990,8 @@ def map_step(icons=None, words=None):
             op_ran("housekeeping")
             close_map()
             return emote_scan()
-        if empty_map_scans >= EMPTY_SCANS_BEFORE_FRIEND_CHECK:
-            empty_map_scans = 0
+        if S.empty_map_scans >= EMPTY_SCANS_BEFORE_FRIEND_CHECK:
+            S.empty_map_scans = 0
             logger.info("Nothing to join after repeated scans. Checking +Homelander.")
             close_map()  # leave the map so the social menu opens from the game view
             # Online elsewhere -> join him. Same server / private -> back to the loop, which reopens the map
@@ -4073,9 +4001,9 @@ def map_step(icons=None, words=None):
             time.sleep(2)
         return True
 
-    empty_map_scans = 0
-    if too_close_blocked(priority, last_scan_name):
-        at_event_already(priority, last_scan_name, "told earlier we are too close to fast travel")
+    S.empty_map_scans = 0
+    if too_close_blocked(priority, S.last_scan_name):
+        at_event_already(priority, S.last_scan_name, "told earlier we are too close to fast travel")
         return True
     logger.info(f"Joining {PRIORITY_LABELS[priority]} (Down x{downs}).")
     do_join(downs, priority)
@@ -4099,7 +4027,7 @@ def step():
         return title_screen_join()
 
     # Mid respawn and the social menu is open: finish picking the friend
-    if respawn_active and find_friend_tab():
+    if S.respawn_active and find_friend_tab():
         return respawn_pick_top_friend()
 
     # Sitting in a workbench menu (scrap / craft)? Leave it, then carry on as normal. Pixel check: ~free.
@@ -4117,7 +4045,7 @@ def step():
         return title_screen_join()
 
     # An event finished while the bot was busy with something else (seen by an earlier screen read): handle it now.
-    if pending_completion is not None:
+    if S.pending_completion is not None:
         pc = take_pending_completion()
         if pc:
             logger.info("Event completed (banner seen a moment ago).")
@@ -4138,8 +4066,7 @@ def step():
     # The HUD team panel title ("HUNTING TEAM", "EVENT TEAM" ...) is not an event: without this, 'hunting' looked
     # like a Head Hunt and 'event' like being in an event, and the bot sat idle waiting for nothing.
     words = strip_team_labels(words)
-    global current_words
-    current_words = words
+    S.current_words = words
     # The Challenges screen: its rows say "Event" / "Mischief Night", which used to read as a running event
     # ("Already in a Other Public Event, waiting" for ever). Checked before any event / HUD logic.
     if challenges_screen_text(words):
@@ -4257,7 +4184,7 @@ def step():
     if is_head_hunt(words):
         mark_head_hunt()
         note_event_activity()
-        if homelander_join_pending:  # joined +Homelander and a Head Hunt is up: it worked
+        if S.homelander_join_pending:  # joined +Homelander and a Head Hunt is up: it worked
             confirm_homelander_join(head_hunt_seen=True)
         current = current_event_priority(words)  # 1, or 0 if we are in a seasonal event
         note_event_tier(current)  # a Head Hunt / seasonal event breaks a tier-4-only run
@@ -4274,7 +4201,7 @@ def step():
     loading = loading_now(words)
 
     # Joined +Homelander and the loading screen cleared: confirm we are really in his server
-    if homelander_join_pending and not loading:
+    if S.homelander_join_pending and not loading:
         return confirm_homelander_join()
 
     # Loading screen just cleared and +Homelander is in a private world: look for him again
@@ -4311,7 +4238,7 @@ def step():
 
     clear_joined_priority()  # not in an event, not loading
     reset_respawn_state()
-    if not team_check_pending and friend_team_seek_due() and op_may_run("teams", words):
+    if not S.team_check_pending and friend_team_seek_due() and op_may_run("teams", words):
         op_ran("teams")
         friend_team_seek("no friend on our team")
         return True
@@ -4347,15 +4274,12 @@ def main(tesseract_path, ini_path, height, width, loc_x, loc_y, fullscreen, bord
          scrap=None, live=None, emotes=None):
     """scrap = the Control Panel's Scrap Bot settings {"tabs", "db_url", "skip_mods"} for the Auto Scrap Bot;
     live = a multiprocessing.Queue for the Control Panel's Current Action box and boost badge."""
-    global last_friend_check, last_priority_check, team_check_pending, team_check_attempts
-    global in_game_confirmed, unknown_screen_count, team_create_failures
-    global startup_star_pending, star_confirmed, last_star_check
-    last_friend_check = last_priority_check = time.time()
-    team_check_pending = True   # check once, as soon as we KNOW we are in game, that the player is on a team
-    team_check_attempts = 0
-    team_create_failures = 0
-    in_game_confirmed = False
-    unknown_screen_count = 0
+    S.last_friend_check = S.last_priority_check = time.time()
+    S.team_check_pending = True   # check once, as soon as we KNOW we are in game, that the player is on a team
+    S.team_check_attempts = 0
+    S.team_create_failures = 0
+    S.in_game_confirmed = False
+    S.unknown_screen_count = 0
     setup_logger()
     live_status.attach(live, logger)
     set_emote_settings(emotes)
@@ -4366,14 +4290,13 @@ def main(tesseract_path, ini_path, height, width, loc_x, loc_y, fullscreen, bord
     set_auto_scrap_settings(scrap)
     seed_auto_scrap_from_last_run()
     pause_control.on_resume(apply_resume_settings)   # settings changed in the Control Panel while paused
-    global loading_ctx
-    loading_ctx = event_context.LoadingContext()   # event_loading_cards.json next to fo76bot.log
+    S.loading_ctx = event_context.LoadingContext()   # event_loading_cards.json next to fo76bot.log
     # The starred friend is checked before the team is created (startup_step); with nobody starred there is
     # nothing to wait for.
-    startup_star_pending = bool(starred_names())
-    star_confirmed = not starred_names()
+    S.startup_star_pending = bool(starred_names())
+    S.star_confirmed = not starred_names()
     post_rabbit("unknown", finding=bool(starred_names()))
-    last_star_check = 0.0
+    S.last_star_check = 0.0
     tesseract_path_init(tesseract_path)
     sv.tesseract_cmd = tesseract_path
     tv.tesseract_cmd = tesseract_path

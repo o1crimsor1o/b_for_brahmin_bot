@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Make Fallout 76 (Steam app 1151340) run as an XWayland / X11 window under Proton, which John76 needs to find the game.
+Make Fallout 76 (Steam app 1151340) run as an XWayland / X11 window under Proton, which B for Brahmin needs to find the game.
 
-Newer Proton builds can give the game a native Wayland window. John76 drives the game through X11 (screenshots, mouse,
+Newer Proton builds can give the game a native Wayland window. B for Brahmin drives the game through X11 (screenshots, mouse,
 keys, window lookup), so it cannot see such a window. The fix is the game's Steam launch option
 
         PROTON_ENABLE_WAYLAND=0 %command%
@@ -14,7 +14,7 @@ is closed, adds it. It changes nothing else in that file (a text edit of one val
     linux_steam_options.py apply    ask, then set it (Steam must be closed; otherwise it prints what to type in Steam)
     linux_steam_options.py show     print where it looked and what it found
 
-It lives in launcher/ so the Wayland logic stays separate from John76.sh.
+It lives in launcher/ so the Wayland logic stays separate from brahmin.sh.
 """
 import glob
 import os
@@ -271,12 +271,12 @@ def apply(assume_yes=False):
     text = _read(path)
     existing = current_options(text) or ""
     new = wanted_options(existing)
-    print("John76 needs Fallout 76 to run as an X11 / XWayland window (Proton's native Wayland window can't be driven).")
+    print("B for Brahmin needs Fallout 76 to run as an X11 / XWayland window (Proton's native Wayland window can't be driven).")
     print(f"Steam launch options for Fallout 76:  {existing or '(none)'}")
     print(f"They would become:                    {new}")
     if steam_running():
         print("\nSteam is running, and it would overwrite a change made now. Either close Steam completely and run")
-        print("this again (./John76.sh --steam-options), or set it by hand:\n")
+        print("this again (./brahmin.sh --steam-options), or set it by hand:\n")
         print(manual_text(existing))
         return 1
     if not assume_yes:
@@ -292,9 +292,9 @@ def apply(assume_yes=False):
         out = edited_text(text, new)
         if current_options(out) != new:               # the edit must read back exactly, or nothing is written
             raise ValueError("the edited file didn't read back as expected")
-        backup = f"{path}.john76-{time.strftime('%Y%m%d-%H%M%S')}.bak"
+        backup = f"{path}.brahmin-{time.strftime('%Y%m%d-%H%M%S')}.bak"
         shutil.copy2(path, backup)
-        tmp = path + ".john76.tmp"
+        tmp = path + ".brahmin.tmp"
         with open(tmp, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
             f.write(out)
         shutil.copystat(path, tmp)
@@ -305,7 +305,7 @@ def apply(assume_yes=False):
         return 2
     print(f"\nDone. Fallout 76 will start with: {new}")
     print(f"(backup: {backup})")
-    print("If the game is already running, close it and let John76 start it again.")
+    print("If the game is already running, close it and let B for Brahmin start it again.")
     return 0
 
 
