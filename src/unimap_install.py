@@ -24,11 +24,14 @@ The download itself needs a Nexus login (free accounts download in the browser),
     unimap_install.install(exe, prefs, archive)  -> (ok, text)
 """
 import glob
+import logging
 import os
 import shutil
 import subprocess
 import tempfile
 import zipfile
+
+log = logging.getLogger("Fo76Bot")
 
 NEXUS_URL = "https://www.nexusmods.com/fallout76/mods/1534?tab=files"
 MOD_ID = "1534"
@@ -98,8 +101,8 @@ def update_ini(ini, names=BA2S):
     try:
         with open(ini, "rb") as f:
             raw = f.read()
-    except OSError:
-        pass
+    except FileNotFoundError:
+        pass                    # an unreadable ini raises: writing over it would lose the player's settings
     bom = raw.startswith(b"\xef\xbb\xbf")
     text = raw.decode("utf-8-sig", errors="replace")
     eol = "\r\n" if "\r\n" in text or not text else "\n"
@@ -139,8 +142,8 @@ def update_ini(ini, names=BA2S):
     if raw and not os.path.exists(bak):
         try:
             shutil.copyfile(ini, bak)
-        except OSError:
-            pass
+        except OSError as e:
+            log.warning(f"UniMap: couldn't back up {ini}: {e}")
     out = eol.join(lines) + eol
     with open(ini, "wb") as f:
         f.write((b"\xef\xbb\xbf" if bom else b"") + out.encode("utf-8"))
@@ -224,8 +227,10 @@ def list_archive(path):
     """File names inside the archive ([] when it can't be read)."""
     try:
         if path.lower().endswith(".zip") and zipfile.is_zipfile(path):
-            return zipfile.ZipFile(path).namelist()
-    except Exception:
+            with zipfile.ZipFile(path) as z:
+                return z.namelist()
+    except (OSError, zipfile.BadZipFile) as e:
+        log.debug(f"UniMap: couldn't list {path}: {e}")
         return []
     tar = _tar()
     if tar:
@@ -233,8 +238,9 @@ def list_archive(path):
             r = subprocess.run([tar, "-tf", path], capture_output=True, text=True, timeout=60)
             if r.returncode == 0:
                 return [l.strip() for l in r.stdout.splitlines() if l.strip()]
-        except Exception:
-            pass
+            log.debug(f"UniMap: {tar} couldn't list {path}: {r.stderr.strip()[:200]}")
+        except (OSError, subprocess.SubprocessError) as e:
+            log.debug(f"UniMap: {tar} couldn't list {path}: {e}")
     return []
 
 
@@ -342,8 +348,8 @@ def install(exe, prefs, archive):
         try:
             done = copy_mod(root, data)
         except PermissionError:
-            return False, "Windows wouldn't let John write to the game's Data folder (is the game running, or does " \
-                          "the folder need Administrator rights?). Close the game and try again."
+            return False, "John isn't allowed to write to the game's Data folder (is the game running, or is the " \
+                          "folder read-only?). Close the game and try again."
         missing = [b for b in BA2S if not os.path.isfile(os.path.join(data, b))]
         if missing:
             return False, "The archive didn't contain " + ", ".join(missing) + ": download the Uni Map MAIN file."

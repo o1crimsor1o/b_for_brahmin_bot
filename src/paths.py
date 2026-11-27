@@ -119,6 +119,36 @@ def read_private(path):
         return f.read()
 
 
+def write_atomic(path, text):
+    """Write a file atomically (a temp file next to it, then a rename): a reader never sees half of it, and a crash
+    mid-write leaves the old file whole."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def quarantine(path, log=None, why=""):
+    """Move an unreadable file aside (<name>.corrupt-<time>) so nothing saves over it. Returns the new path or None."""
+    import time
+    dst = f"{path}.corrupt-{time.strftime('%Y%m%d-%H%M%S')}"
+    try:
+        os.replace(path, dst)
+    except OSError:
+        return None
+    if log:
+        log.warning(f"{os.path.basename(path)} couldn't be read ({why}); kept as {os.path.basename(dst)}, "
+                    "starting from defaults.")
+    return dst
+
+
 def _copy_missing(src, dst):
     """Copy a file, or a folder's files, to dst without replacing anything already there. Returns files copied."""
     if os.path.isfile(src):

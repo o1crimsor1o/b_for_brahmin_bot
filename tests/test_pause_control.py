@@ -90,4 +90,5 @@ class Pause(TempStateCase):
 
     def test_garbage_settings_are_ignored(self):
         paths.write_private(pause_control.settings_path(), "{not json")
-        self.assertIsNone(pause_control.read_settings())
+        with self.assertLogs("Fo76Bot", "WARNING"):
+            self.assertIsNone(pause_control.read_settings())
