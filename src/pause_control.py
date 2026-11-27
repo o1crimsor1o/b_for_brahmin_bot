@@ -13,38 +13,50 @@ deletes it, the bot looks at it. While it exists the bot sends nothing to the ga
 Resuming carries on from the screen as it is NOW: the bot reads the screen again before it acts, so anything done
 by hand meanwhile (closing a menu, moving) is fine.
 """
+import json
 import logging
 import os
-import tempfile
 import time
+
+import paths
 
 log = logging.getLogger("Fo76Bot")
 
-FLAG_PATH = os.path.join(tempfile.gettempdir(), "fo76bot_paused.flag")
+FLAG_FILE = "paused.flag"
 # Settings changed in the Control Panel while paused: written here just before Resume, read by the bot right after.
-SETTINGS_PATH = os.path.join(tempfile.gettempdir(), "fo76bot_resume_settings.json")
+SETTINGS_FILE = "resume_settings.json"
 _resume_hooks = []
 POLL = 0.1
 _logged = {"waiting": False}
 
 
 
+def flag_path():
+    return paths.runtime(FLAG_FILE)
+
+
+def settings_path():
+    return paths.runtime(SETTINGS_FILE)
+
+
 def is_paused():
     try:
-        return os.path.exists(FLAG_PATH)
-    except Exception:
+        return os.path.lexists(flag_path())
+    except OSError:
         return False
 
 
 def set_paused(paused):
-    """Create / delete the flag. Returns the new state."""
+    """Create / delete the flag (in the private runtime folder). Returns the new state."""
     try:
         if paused:
-            with open(FLAG_PATH, "w") as f:
-                f.write(str(time.time()))
-        elif os.path.exists(FLAG_PATH):
-            os.remove(FLAG_PATH)
-    except Exception as e:
+            paths.write_private(flag_path(), str(time.time()))
+        else:
+            try:
+                os.remove(flag_path())
+            except FileNotFoundError:
+                pass
+    except OSError as e:
         log.warning(f"Could not {'set' if paused else 'clear'} the pause flag: {e}")
     return is_paused()
 
@@ -76,26 +88,25 @@ def wait_if_paused(sleep=None):
 
 def write_settings(settings):
     """Control Panel, on Resume: the settings as they are now (they may have been changed while paused)."""
-    import json
     try:
-        with open(SETTINGS_PATH, "w", encoding="utf-8") as f:
-            json.dump({"t": time.time(), "settings": settings}, f)
+        paths.write_private(settings_path(), json.dumps({"t": time.time(), "settings": settings}))
         return True
-    except Exception as e:
+    except (OSError, TypeError, ValueError) as e:
         log.warning(f"Could not hand the new settings to the bot: {e}")
         return False
 
 
 def read_settings(max_age=120):
     """The settings written at the last Resume (None if none / too old)."""
-    import json
     try:
-        with open(SETTINGS_PATH, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        data = json.loads(paths.read_private(settings_path()))
         if time.time() - float(data.get("t", 0)) > max_age:
             return None
         return data.get("settings")
-    except Exception:
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        log.warning(f"Ignoring the resume settings file: {e}")
         return None
 
 

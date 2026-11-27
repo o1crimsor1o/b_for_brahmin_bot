@@ -71,5 +71,8 @@ branch and tag, and open a PR `development` → `main` (merge with a merge commi
   `paths.state(...)` = everything written at runtime (`config.json`, `fo76bot.log`, learned JSON, friend pictures,
   `picture_cache/`, `debug/`), in `~/.local/share/John76/` or `$JOHN76_HOME`. Never write into the repo or rely on
   the working directory. `paths.migrate()` (run by `ui.py` at start, once per state folder, marked by `.migrated`)
-  copies older versions' files in and seeds from `src/data/`.
+  copies older versions' files in and seeds from `src/data/`. Files the panel and the bot hand each other while running (pause flag,
+  resume settings) go in `paths.runtime(...)`: `$XDG_RUNTIME_DIR/john76` or `<state>/run`, checked to be a real
+  0700 folder owned by the user, written with `paths.write_private` (0600, atomic, no symlink following). Never
+  use the shared `/tmp`.
 - **Version**: `src/version.py` (`VERSION`, shown in the title bar), also in `START HERE.txt`. History in `CHANGELOG.md`.
