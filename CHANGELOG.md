@@ -2,7 +2,7 @@
 
 All notable changes to John76 (Linux fork). Newest first.
 
-## Unreleased
+## 2.4 - 2026-11-27
 
 ### Changed
 - +LuxDafuqs no longer ships as a starred and hearted friend (lists you already saved are unchanged).
