@@ -39,9 +39,10 @@ except ImportError:
 import testmain as tm
 import scrap_vision as sv
 import pause_control
+import game
 
-logger = tm.logger
-inputs = tm.inputs
+logger = game.logger
+inputs = game.inputs
 
 DOWNS_TO_NORTH_ENTRANCE = 15
 UNIMAP_TITLE_REGION = (1040, 125, 240, 40)      # "UniMap: Quick FT"
@@ -96,8 +97,8 @@ class WalkFailed(Exception):
 
 # ---------------------------------------------------------------- screen reading (frames are 800x1280 RGB arrays)
 def frame():
-    tm.invalidate_frame()
-    return sv.to_frame(tm.grab_frame())
+    game.invalidate_frame()
+    return sv.to_frame(game.grab_frame())
 
 
 def bench_prompt(f=None):
@@ -153,7 +154,7 @@ _templates = {}
 def _template(name):
     if name not in _templates:
         from PIL import Image
-        path = tm.resource_path(os.path.join("icons", "walk", f"{name}.png"))
+        path = game.resource_path(os.path.join("icons", "walk", f"{name}.png"))
         _templates[name] = cv2.cvtColor(np.asarray(Image.open(path).convert("RGB")), cv2.COLOR_RGB2GRAY)
     return _templates[name]
 
@@ -354,11 +355,11 @@ class Walker:
     def friend_checkpoint(self, where):
         if self.checkpoint is not None:
             self.checkpoint(where)
-            tm.switch_to_application(open_if_not_found=False)
+            game.switch_to_application(open_if_not_found=False)
 
     def run(self):
         """True once a SCRAP ITEMS prompt is on screen. Raises WalkFailed if it can't get there."""
-        tm.switch_to_application(open_if_not_found=False)
+        game.switch_to_application(open_if_not_found=False)
         if bench_prompt():
             logger.info("WalkToScrapBench: already at a bench (SCRAP ITEMS prompt on screen).")
             return True
@@ -460,7 +461,7 @@ class Walker:
             if not tm.map_visible():
                 if not tm.open_map():
                     raise WalkFailed("the map would not open")
-            tm.switch_to_application(open_if_not_found=False)   # the click must land in the game
+            game.switch_to_application(open_if_not_found=False)   # the click must land in the game
             mouse_to_corner()
             time.sleep(0.3)
             inputs.left_click()  # UniMap's Quick FT panel only opens on a left click there
@@ -581,8 +582,8 @@ class Walker:
 
     # -- the walk
     def walk(self):
-        tm.switch_to_application(open_if_not_found=False)
-        tm.stand_up()              # crouched ([ HIDDEN ]) the timed legs fall short and the bench is missed
+        game.switch_to_application(open_if_not_found=False)
+        game.stand_up()              # crouched ([ HIDDEN ]) the timed legs fall short and the bench is missed
         for i, (k, secs, ref, label) in enumerate(WALK):
             logger.info(f"Walking: {k} for {secs}s (to the {label}).")
             if i >= len(WALK) - PROMPT_WATCH_LEGS:

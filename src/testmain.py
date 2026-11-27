@@ -14,17 +14,11 @@ import os
 import paths
 import sys
 import time
-import logging
-import logging.handlers
-import subprocess
 import re
 import difflib
 import threading
 
-import psutil
-import desktop
 
-from press import InputSimulator
 import pause_control        # F7 / Pause button: the bot sends and reads nothing while paused
 import game_io               # screenshots and key / mouse events, paused-aware
 from difflib import SequenceMatcher
@@ -48,6 +42,10 @@ import random
 # two events are compared (better(), best_kind()).
 from event_data import (classify_event_kind as classify_event, classify_row_kind as classify_row, norm_text,
                         seasonal_names, KIND_LABELS as PRIORITY_LABELS, kind_rank)
+from game import (GAME_REGION, _menu_frame, _needle, close_exe, find_any, find_icon_positions, game_unreachable,
+                  grab_frame, icon_exists, icons_in_frame, inputs, invalidate_frame, logger, menu_frame,
+                  press_chord, resource_path, screen_is_dark, setup_logger, stop_bot,
+                  switch_to_application)
 
 
 def better(a, b):
@@ -68,73 +66,13 @@ def is_top_kind(kind):
 # --------------------------------------------------------------------------
 # Paths / logging
 # --------------------------------------------------------------------------
-def resource_path(relative_path):
-    """A shipped file (icons/...) by its path inside src/; an absolute path is returned as it is."""
-    if os.path.isabs(relative_path):
-        return relative_path
-    return paths.assets(*relative_path.replace("\\", "/").split("/"))
-
-
-LOG_FILENAME = paths.state("fo76bot.log")
-logger = logging.getLogger('Fo76Bot')
-
-
-def setup_logger():
-    if logger.hasHandlers():
-        logger.handlers.clear()
-    logger.setLevel(logging.DEBUG)
-    fmt = logging.Formatter(
-        '%(asctime)s - %(levelname)s - %(funcName)s:%(lineno)d - %(message)s')
-
-    fh = logging.handlers.RotatingFileHandler(
-        LOG_FILENAME, maxBytes=5 * 1024 * 1024, backupCount=3,
-        mode='a', encoding='utf-8')
-    fh.setLevel(logging.INFO)
-    fh.setFormatter(fmt)
-    logger.addHandler(fh)
-
-    ch = logging.StreamHandler(sys.stdout)
-    ch.setLevel(logging.DEBUG)
-    ch.setFormatter(fmt)
-    logger.addHandler(ch)
-
-    logger.propagate = False
-    import todd
-    todd.install(logger, ch)       # "It just works." on an error or a loop over 4 passes
-    logger.info("Fo76Bot logger setup complete.")
 
 
 # --------------------------------------------------------------------------
 # Globals / icon sets
 # --------------------------------------------------------------------------
-GAME_PROCS = ["Fallout76.exe", "Project76.exe", "Project76_GamePass.exe"]
-
-class _Inputs(InputSimulator):
-    """Same API; every key press marks the cached screenshot stale (the screen is about to change)."""
-    LONG_HOLD = 0.6      # a hold this long (the walk's W / D legs) pauses and resumes mid-hold
-
-    def press(self, key, time2):
-        if time2 > self.LONG_HOLD:
-            code = self.scan_codes[key.upper()]
-            pause_control.hold(lambda: self.press_key(code), lambda: self.release_key(code), time2)
-        else:
-            super().press(key, time2)
-        invalidate_frame()
-
-    def arrow(self, key, hold=0.05):
-        super().arrow(key, hold)
-        invalidate_frame()
-
-    def scroll(self, clicks=-1):
-        super().scroll(clicks)
-        invalidate_frame()
-
-    def left_click(self, hold=0.06):
-        super().left_click(hold)
-        invalidate_frame()
 
 
-inputs = _Inputs()
 empty_map_scans = 0
 
 EVENT_ICONS = ["icons/lowresicon.png", "icons/mutieevent.png", "icons/lowresicon1.png"]
@@ -190,7 +128,6 @@ _panel_cache = {"t": 0.0, "origin": None}
 # The "C.A.M.P. SLOTS" label of the map menu: it only exists on the map screen, so it is strong evidence by itself.
 CAMP_SLOTS_ICON = "icons/camp_slots.png"
 CAMP_SLOTS_CONFIDENCE = 0.8   # looser than the 0.9 default, matched in grayscale
-LOG_ICON_MISSES = False       # True = log every "image not found" (with its best confidence) at DEBUG level
 OK_ICON = "icons/ok.png"
 OVERWEIGHT_ICON = "icons/overweight.png"
 LOADING_ICON = "icons/loading.png"
@@ -675,253 +612,11 @@ def handle_too_close(where):
 # --------------------------------------------------------------------------
 # Game process / window management
 # --------------------------------------------------------------------------
-def fo76running():
-    for process in psutil.process_iter(['pid', 'name']):
-        try:
-            if process.info['name'] in GAME_PROCS:
-                return True
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            pass
-    return False
-
-
-def close_exe():
-    killed = False
-    for proc in psutil.process_iter(['pid', 'name']):
-        try:
-            if proc.info['name'] in GAME_PROCS:
-                proc.kill()
-                killed = True
-                logger.info("Game process killed via psutil.")
-        except (psutil.NoSuchProcess, psutil.AccessDenied) as e:
-            logger.warning(f"Could not kill game process: {e}")
-    if killed:
-        time.sleep(5)
-    while fo76running():
-        logger.info("Game still running, attempting pkill.")
-        subprocess.call(["pkill", "-9", "-f", "Fallout76.exe"])
-        time.sleep(2)
-    logger.info("Game process closed.")
-
-
-STEAM_APP_ID = "1151340"
-
-
-def launch_game():
-    """The game runs through Steam (Proton), so Steam starts it by its app id. True if a launch was asked."""
-    import shutil
-    flatpak_steam = os.path.isdir(os.path.expanduser("~/.var/app/com.valvesoftware.Steam"))
-    for cmd in (["steam", "-applaunch", STEAM_APP_ID],
-                ["flatpak", "run", "com.valvesoftware.Steam", "-applaunch", STEAM_APP_ID] if flatpak_steam else None,
-                ["xdg-open", f"steam://rungameid/{STEAM_APP_ID}"]):
-        if cmd and shutil.which(cmd[0]):
-            logger.info(f"Launching game through Steam: {' '.join(cmd)}")
-            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-            return True
-    logger.error("Could not start Fallout 76: no Steam found (steam, the Steam Flatpak or xdg-open).")
-    return False
-
-
-def open_exe():
-    try:
-        if not launch_game():
-            return False
-
-        tries = 0
-        while not fo76running() and tries < 6:
-            time.sleep(10)
-            tries += 1
-        if not fo76running():
-            logger.warning("Game did not start after 60 seconds.")
-            return False
-
-        for i in range(10):
-            if switch_to_application(open_if_not_found=False, tries=1):
-                return True
-            logger.warning(f"Failed to switch window, attempt {i + 1}. Retrying in 5s.")
-            time.sleep(5)
-        logger.error("Failed to switch to game window after multiple tries.")
-        return False
-    except Exception:
-        logger.exception("Exception during open_exe:")
-        return False
-
-
-GAME_WINDOW_TITLES = ("Fallout76", "Project76")
-FOCUS_TRIES = 10                 # tries to bring the game window to the front before the self-destruct warning
-FOCUS_RETRY_WAIT = 2.0
-SELF_DESTRUCT_SECONDS = 30       # the warning's countdown before the game client is restarted
-SELF_DESTRUCT_WAIT = 120         # after NOOOO!: how long to wait for the player to click the game window
-
-
-def find_game_window():
-    """The game's X window, or 0."""
-    try:
-        return desktop.find_window(GAME_WINDOW_TITLES)
-    except Exception:
-        return 0
-
-
-def game_is_foreground():
-    hwnd = find_game_window()
-    try:
-        return bool(hwnd) and desktop.active_window() == hwnd and not desktop.is_minimized(hwnd)
-    except Exception:
-        return False
-
-
-FOCUS_ASKS = 3        # window-manager activation requests per focus_window()
-
-
-def focus_window(hwnd):
-    """One go at putting the window in front: ask the window manager to activate it, a few times (a minimized
-    window first has to map again). True if the window is in front afterwards."""
-    for _ in range(FOCUS_ASKS):
-        try:
-            desktop.activate(hwnd)
-        except Exception:
-            pass
-        time.sleep(0.1)
-        try:
-            if desktop.active_window() == hwnd:
-                return True
-        except Exception:
-            pass
-    return False
-
-
-def switch_to_application(open_if_not_found=True, tries=FOCUS_TRIES):
-    """
-    Bring the game window to the front. Not running at all: start it (open_if_not_found). Running: up to `tries`
-    goes at focusing its window (waiting for the window if the game is still starting). False if it never came to
-    the front: the caller decides (the event bot asks before restarting it: game_unreachable).
-    """
-    pause_control.wait_if_paused()     # F7: the game is never brought back to the front while paused
-    hwnd = find_game_window()
-    if not hwnd:
-        if fo76running():
-            logger.warning("Fallout 76 is running but its window isn't there (yet). Waiting for it.")
-            for _ in range(tries):
-                time.sleep(FOCUS_RETRY_WAIT)
-                hwnd = find_game_window()
-                if hwnd:
-                    break
-            else:
-                logger.error(f"Fallout 76 is running but no game window appeared in "
-                             f"{int(tries * FOCUS_RETRY_WAIT)}s.")
-                return False
-        else:
-            logger.warning("Fallout 76 window not found (the game isn't running).")
-            if open_if_not_found:
-                time.sleep(5)
-                return open_exe()
-            return False
-
-    try:
-        if desktop.active_window() == hwnd and not desktop.is_minimized(hwnd):
-            return True   # already focused: skip the 0.1s focus dance every step
-    except Exception:
-        pass
-    for attempt in range(tries):
-        if focus_window(hwnd):
-            if attempt:
-                logger.info(f"Game window in front (attempt {attempt + 1}/{tries}).")
-            return True
-        logger.warning(f"Game window not in front yet (attempt {attempt + 1}/{tries}).")
-        time.sleep(FOCUS_RETRY_WAIT)
-        hwnd = find_game_window() or hwnd
-    logger.error(f"Could not bring Fallout 76 to the front after {tries} tries.")
-    return False
-
-
-def game_unreachable():
-    """
-    The game window wouldn't come to the front. Not running: False (the main loop starts it). Running: never
-    killed straight away. The self-destruct warning counts down first: NOOOO! stops it (then the player clicks the
-    game window), clicking the game window stops it too, and only a countdown that runs out restarts the game.
-    Returns False = restart the game client, True = carry on.
-    """
-    if not fo76running():
-        return False
-    logger.warning(f"Fallout 76 is open but won't come to the front. Self-destruct warning: "
-                   f"{SELF_DESTRUCT_SECONDS}s to stop it (NOOOO!) or click the game window.")
-    import self_destruct
-    answer = self_destruct.countdown(SELF_DESTRUCT_SECONDS, focused=game_is_foreground)
-    if answer == "focused":
-        logger.info("Self-destruct stopped: the game window is in front again. Carrying on.")
-        return True
-    if answer == "stopped":
-        logger.info(f"Self-destruct stopped (NOOOO!). Waiting up to {SELF_DESTRUCT_WAIT}s for you to click the "
-                    "game window.")
-        end = time.time() + SELF_DESTRUCT_WAIT
-        while time.time() < end:
-            if game_is_foreground():
-                logger.info("Game window in front. Carrying on.")
-                return True
-            time.sleep(1)
-        logger.info("The game window still isn't in front. Trying again (the warning comes back if it can't).")
-        return True
-    logger.warning("Self-destruct countdown ran out: restarting the game client.")
-    return False
 
 
 # --------------------------------------------------------------------------
 # Image helpers
 # --------------------------------------------------------------------------
-GAME_REGION = (0, 0, 1280, 800)   # the game is forced to 1280x800 at 0,0 by main(); no need to scan the whole monitor
-FRAME_MAX_AGE = 0.35              # seconds a screenshot may be shared between icon searches
-_frame = {"t": 0.0, "img": None}
-_needles = {}
-
-
-def invalidate_frame():
-    _frame["t"] = 0.0
-
-
-def grab_frame():
-    """One shared screenshot for all icon searches in the same moment (was: one full-screen grab PER icon)."""
-    now = time.time()
-    if _frame["img"] is None or now - _frame["t"] > FRAME_MAX_AGE:
-        _frame["img"] = game_io.screenshot(region=GAME_REGION)
-        _frame["t"] = time.time()
-    return _frame["img"]
-
-
-def _needle(path):
-    img = _needles.get(path)
-    if img is None:
-        from PIL import Image
-        img = Image.open(path).convert("RGB")
-        _needles[path] = img
-    return img
-
-
-def find_icon_positions(icon_image, confidence=0.9, grayscale=False):
-    try:
-        path = resource_path(icon_image)
-        hay = grab_frame()
-        ox, oy = GAME_REGION[0], GAME_REGION[1]
-        out = []
-        for loc in desktop.locate_all(_needle(path), hay, confidence=confidence, grayscale=grayscale):
-            cx, cy = desktop.center(loc)
-            out.append((cx + ox, cy + oy))
-        if not out and LOG_ICON_MISSES:
-            logger.debug(f"{icon_image}: not on screen (confidence {confidence})")
-        return out
-    except Exception as e:
-        logger.error(f"Icon search error for {icon_image}: {e}")
-        return []
-
-
-def find_any(icon_list, **kw):
-    found = []
-    for icon in icon_list:
-        found += find_icon_positions(icon, **kw)
-    return found
-
-
-def icon_exists(icon):
-    return os.path.exists(resource_path(icon))
 
 
 def team_panel_rect():
@@ -1948,15 +1643,15 @@ def reset_unknown_screen():
     unknown_screen_count = 0
 
 
+UNKNOWN_SCREEN_GUARD_AT = 1   # unrecognised screens in a row (the map would not open) before the screen guard steps in
+
+
 def settle_to_world(purpose, allow=(), timeout=None):
     """screen_guard: get out of whatever is on screen (loading, title screen, menus, prompts ...) to the normal game
     view. True when there. Never raises, never hangs; see screen_guard.py."""
     import screen_guard
     kw = {} if timeout is None else {"timeout": timeout}
     return screen_guard.settle(sys.modules[__name__], purpose, allow=allow, **kw)
-
-
-UNKNOWN_SCREEN_GUARD_AT = 1   # unrecognised screens in a row (the map would not open) before the screen guard steps in
 
 
 def note_unknown_screen(words):
@@ -2099,35 +1794,6 @@ def selected_social_tab():
 _social = {"via_map": False}
 
 
-CROUCH_TRIES = 3
-
-
-def crouching():
-    """True while the character is crouching: the [ HIDDEN ] brackets are up top."""
-    try:
-        return bool(mv.is_crouched(menu_frame()))
-    except Exception as e:
-        logger.warning(f"Could not check for crouching: {e}")
-        return False
-
-
-def stand_up():
-    """
-    Crouching ([ HIDDEN ]) makes the Whitespring walk fall short of the bench every time, so before walking the bot
-    looks, and a crouching character presses Ctrl (the crouch toggle) and looks again. True once standing.
-    """
-    for attempt in range(1, CROUCH_TRIES + 1):
-        if not crouching():
-            return True
-        logger.info(f"Crouching ([ HIDDEN ]): pressing Ctrl to stand up (try {attempt}/{CROUCH_TRIES}).")
-        inputs.press("LEFT_CTRL", 0.1)
-        time.sleep(1.0)
-    standing = not crouching()
-    if not standing:
-        logger.warning("Still crouching after trying to stand up.")
-    return standing
-
-
 def open_social_menu(over_menu=False):
     """
     Open the social menu and wait for its tabs: True once it is open.
@@ -2258,12 +1924,6 @@ def team_check():
 MAIN_MENU_UP_PRESSES = 10   # Up x10 from anywhere in the main menu lands on PLAY (the top)
 MAIN_MENU_WAIT = 6           # seconds to wait for the main menu to come up (after Tab) CONTINUE)
 PLAY_SELECT_WAIT = 8         # seconds to wait for the play select screen after Enter on PLAY
-
-
-def menu_frame():
-    """A fresh screenshot of the game window as an RGB array, for menu_vision."""
-    invalidate_frame()
-    return sv.to_frame(grab_frame())
 
 
 def main_menu_visible(words=None):
@@ -2859,15 +2519,6 @@ def world_ready(action):
     return False
 
 
-def screen_is_dark(threshold=18):
-    """A (nearly) black frame: the gap between the fast travel text and the loading screen, not a game view."""
-    try:
-        import numpy as np
-        return float(np.asarray(grab_frame().convert("L")).mean()) < threshold
-    except Exception:
-        return False
-
-
 POST_JOIN_DETECT_TRIES = 8
 POST_JOIN_QUIET_NEEDED = 2   # consecutive "normal game view, no loading, no travel" reads = already loaded in (1/4 of the tries)
 
@@ -3035,16 +2686,6 @@ def wait_after_join(target_priority=None):
 # --------------------------------------------------------------------------
 # Friend follow (+Homelander)
 # --------------------------------------------------------------------------
-def press_chord(*keys, hold=0.1):
-    """Hold several keys together (e.g. LEFT_CTRL + TAB)."""
-    codes = [inputs.scan_codes[k] for k in keys]
-    for c in codes:
-        inputs.press_key(c)
-        time.sleep(0.05)
-    time.sleep(hold)
-    for c in reversed(codes):
-        inputs.release_key(c)
-        time.sleep(0.05)
 
 
 def find_friend_tab():
@@ -3056,15 +2697,6 @@ def find_friend_tab():
         if find_any(icons):
             return name
     return None
-
-
-def stop_bot(message):
-    logger.error(message)
-    try:
-        desktop.message_box(message, "John76 stopped")
-    except Exception:
-        pass
-    sys.exit(0)
 
 
 def close_friends_menu():
@@ -4899,11 +4531,6 @@ def friend_team_seek_due():
     return bool(team_friend_names()) and time.time() - friend_team["last"] >= FRIEND_TEAM_SEEK_SECONDS
 
 
-def _menu_frame():
-    invalidate_frame()
-    return sv.to_frame(grab_frame())
-
-
 TEAM_CARD_STEPS = 30          # arrow presses at most while walking the Public Teams cards (scrolling included)
 TEAM_GRID_REGION = (955, 180, 315, 470)
 
@@ -5871,19 +5498,6 @@ def current_event_priority(words):
     if head_hunt_in_progress():  # even if the HUD text was not read this loop
         known.append(1)
     return best_kind(known) if known else 4
-
-
-def icons_in_frame(frame, icons):
-    """True if any of the icons is in an already captured frame (no new screenshot: safe in a background thread)."""
-    for icon in icons:
-        if not icon_exists(icon):
-            continue
-        try:
-            if desktop.locate_all(_needle(resource_path(icon)), frame, confidence=0.9, limit=1):
-                return True
-        except Exception:
-            pass
-    return False
 
 
 def analyze_map_async(frame):

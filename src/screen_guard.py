@@ -36,6 +36,7 @@ game (tests/test_screen_guard.py).
 """
 import time
 import paths
+import game
 
 # what a screen can be called (env.classify returns one of these)
 WORLD = "world"                # the normal game view
@@ -190,10 +191,10 @@ class TmEnv:
     sleep = staticmethod(time.sleep)
 
     def log(self, msg):
-        self.tm.logger.info(msg)
+        game.logger.info(msg)
 
     def key(self, name):
-        self.tm.inputs.press(name, 0.1)
+        game.inputs.press(name, 0.1)
 
     def shot(self, label):
         tm = self.tm
@@ -208,20 +209,20 @@ class TmEnv:
     def classify(self):
         tm = self.tm
         try:
-            if not tm.switch_to_application(open_if_not_found=False):
+            if not game.switch_to_application(open_if_not_found=False):
                 return "unreachable"
             if tm.caps_prompt_visible():
                 return "caps"
-            tm.invalidate_frame()
+            game.invalidate_frame()
             words = tm.read_screen_words()
             self._words = words
             if tm.is_caps_prompt_text(words):
                 return "caps"
-            if tm.find_icon_positions(tm.OK_ICON):
+            if game.find_icon_positions(tm.OK_ICON):
                 return "ok_popup"
             if tm.tab_continue_visible():
                 return "tab_continue"
-            if tm.find_any(tm.MENU_ICONS) or tm.main_menu_visible(words):
+            if game.find_any(tm.MENU_ICONS) or tm.main_menu_visible(words):
                 return "main_menu"
             if tm.mv.play_select_words_hint(words) and tm.play_select_visible():
                 return "play_select"
@@ -236,7 +237,7 @@ class TmEnv:
                 return "scrap_menu"
             if wb:
                 return "workbench"
-            if tm.sv.popup_box(tm.sv.to_frame(tm.grab_frame())) is not None:
+            if tm.sv.popup_box(tm.sv.to_frame(game.grab_frame())) is not None:
                 return "dialog"
             if tm.is_too_close_text(" ".join(words)):
                 return "too_close"
@@ -258,20 +259,20 @@ class TmEnv:
                 return WORLD
             return UNKNOWN
         except Exception:
-            tm.logger.exception("Screen guard: couldn't read the screen:")
+            game.logger.exception("Screen guard: couldn't read the screen:")
             return UNKNOWN
 
     def _seasons_open(self):
         tm = self.tm
         try:
-            return bool(tm.score_boost.seasons_screen(tm.sv.to_frame(tm.grab_frame())))
+            return bool(tm.score_boost.seasons_screen(tm.sv.to_frame(game.grab_frame())))
         except Exception:
             return False
 
     def _emote_wheel_open(self):
         tm = self.tm
         try:
-            return bool(tm.ew.is_open(tm.sv.to_frame(tm.grab_frame())))
+            return bool(tm.ew.is_open(tm.sv.to_frame(game.grab_frame())))
         except Exception:
             return False
 
@@ -336,5 +337,5 @@ def settle(tm, purpose, allow=(), timeout=DEFAULT_TIMEOUT):
     except SystemExit:
         raise
     except Exception:
-        tm.logger.exception("Screen guard crashed:")
+        game.logger.exception("Screen guard crashed:")
         return False

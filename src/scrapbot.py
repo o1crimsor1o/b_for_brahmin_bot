@@ -63,9 +63,10 @@ import scrap_db
 import todd
 import scrap_vision as sv
 import walk_to_bench
+import game
 
-logger = tm.logger
-inputs = tm.inputs
+logger = game.logger
+inputs = game.inputs
 
 STATUS_FILE = "scrap_status.json"
 TAB_ORDER_DEFAULT = ["armor", "weapons"]
@@ -224,12 +225,12 @@ def read_status():
 
 # ---------------------------------------------------------------- screen helpers
 def frame():
-    tm.invalidate_frame()
-    return sv.to_frame(tm.grab_frame())
+    game.invalidate_frame()
+    return sv.to_frame(game.grab_frame())
 
 
 def focus():
-    if not tm.switch_to_application(open_if_not_found=False):
+    if not game.switch_to_application(open_if_not_found=False):
         raise StopScrap("The Fallout 76 window was not found / could not be focused.")
 
 
@@ -1175,8 +1176,7 @@ class ScrapBot:
         # started on a loading screen, the title screen, a menu, a prompt ...? Walk out of it first (the scrap
         # menu already being open is fine: that's where this is going)
         self.status.set(message="Checking what is on screen.")
-        settle = getattr(tm, "settle_to_world", None)
-        if settle is not None and not settle("the Scrap Bot", allow=("scrap_menu",)):
+        if not tm.settle_to_world("the Scrap Bot", allow=("scrap_menu",)):
             logger.warning("Scrap Bot: couldn't confirm the normal game view. Trying anyway.")
         self.ensure_menu_open()
         if self.clear_popup(why="when the Scrap Bot started") == "stuck":
@@ -1254,7 +1254,7 @@ def _leave_menus(bot):
 
 def scrap_main(tesseract_path, tabs=None, db_url=None, skip_mods=None, friends=None, live=None,
                sort=DEFAULT_SORT, weight_limit=DEFAULT_WEIGHT_LIMIT, lock_in=False):
-    tm.setup_logger()
+    game.setup_logger()
     live_status.attach(live, logger)
     readtext.tesseract_path_init(tesseract_path)
     sv.tesseract_cmd = tesseract_path
