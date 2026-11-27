@@ -1,6 +1,5 @@
 """
-ASCII art for the launcher's terminal. Plain ASCII only, so it shows the
-same in every Windows console and code page.
+ASCII art for the launcher's terminal. Plain ASCII only, so it shows the same in every terminal and locale.
 
     console_art.happy_event_running()          # printed when Start event bot is pressed
     console_art.happy_event_running("SCRAP BOT RUNNING!")

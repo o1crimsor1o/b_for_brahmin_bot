@@ -36,7 +36,6 @@ HISTORY_CHOICES = ("Off", "1", "3", "5", "10", "15", "20")
 DEFAULT_HISTORY = 5
 FADE_NEWEST, FADE_OLDEST = 0.62, 0.16   # how much of a row's colour shows (the rest is the panel behind it)
 HIST_VIEW_H = 128   # px of earlier-session rows shown before the list scrolls
-HIST_MIN_H = 44     # the least it is squeezed to when the column is short
 
 
 def fade_for(i, shown):
@@ -257,16 +256,6 @@ class StatsPane(T.Panel):
         else:
             self.hist_note.config(text="")
         self._hist_rescroll()
-
-    def set_hist_height(self, h):
-        """Height of the earlier-sessions viewport: the window shrinks it (never below ~3 rows) when the column is short,
-        so the 'Session since / Last' lines under it always stay on screen."""
-        h = max(HIST_MIN_H, min(HIST_VIEW_H, int(h)))
-        try:
-            if int(self.hist_canvas.cget("height")) != h:
-                self.hist_canvas.configure(height=h)
-        except tk.TclError:
-            pass
 
     def _hist_rescroll(self):
         try:

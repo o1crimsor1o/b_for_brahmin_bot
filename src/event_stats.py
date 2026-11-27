@@ -159,9 +159,8 @@ def record(kind, what, label="", detail=""):
 ARCHIVE_FILE = "sessions_archive.json"
 ARCHIVE_MAX = 500
 SEARCH_VISITS = 6000            # folders looked at, at most, when looking for other John76 installs
-SKIP_DIRS = {"windows", "$recycle.bin", "programdata", "appdata", "system volume information", "node_modules",
-             "runtime", "tesseract", "__pycache__", "icons", "debug", "steamapps", ".git", "program files",
-             "program files (x86)", ".cache", ".local", ".var", "snap", "proc", "sys", "usr", "lib"}
+SKIP_DIRS = {"node_modules", "runtime", "tesseract", "__pycache__", "icons", "debug", "steamapps", ".git", ".cache",
+             ".local", ".var", "snap", "proc", "sys", "usr", "lib"}
 
 
 def data_dir():

@@ -1315,18 +1315,11 @@ def setup_main_app_window(root_window, start_tab=0):
         bot_h, bot_w, bot_x, bot_y, bot_fs, bot_bl = bot_ini
 
         try:
-            # Pass the selected game path as fp1 (the game executable)
-            # main(fp2, fp1, fp3, h, w, x, y, fs, bl)
             # The bot values are passed because the game is already set up above; main() closes and relaunches
             # the game whenever these differ from the bot resolution.
             bot_process = multiprocessing.Process(
-                target=main, 
-                args=(
-                    fp2, 
-                    game_path_to_use, # Use the selected path
-                    ini_path_to_use, # Use the selected INI path 
-                    bot_h, bot_w, bot_x, bot_y, bot_fs, bot_bl
-                ),
+                target=main,
+                args=(fp2, ini_path_to_use, bot_h, bot_w, bot_x, bot_y, bot_fs, bot_bl),
                 kwargs={"friends": friends_pane.get_friends(),   # starred / hearted friends from the Friends box
                         # Auto Scrap Bot (starred friend away) uses the Scrap Bot box's settings
                         "scrap": {"tabs": scrap_pane.get_tabs(), "db_url": scrap_db_url(),

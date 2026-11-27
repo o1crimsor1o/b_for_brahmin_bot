@@ -6361,7 +6361,7 @@ def emote_scan_main(tesseract_path, live=None):
 # --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
-def main(tesseract_path, fallout_path, ini_path, height, width, loc_x, loc_y, fullscreen, borderless, friends=None,
+def main(tesseract_path, ini_path, height, width, loc_x, loc_y, fullscreen, borderless, friends=None,
          scrap=None, live=None, emotes=None):
     """scrap = the Control Panel's Scrap Bot settings {"tabs", "db_url", "skip_mods"} for the Auto Scrap Bot;
     live = a multiprocessing.Queue for the Control Panel's Current Action box and boost badge."""

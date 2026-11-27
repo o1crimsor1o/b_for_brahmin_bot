@@ -2,6 +2,19 @@
 
 All notable changes to John76 (Linux fork). Newest first.
 
+## 2.2 - 2026-11-27
+
+### Removed
+- The remaining Windows code paths: registry / drive-letter / OneDrive / Program Files lookups, `taskkill`, the
+  dark title bar, repaint batching, DPI awareness, the console title, Windows focus stealing, PyInstaller paths and
+  the `C:\` default paths. The game is always started through Steam (app 1151340).
+- The bot's unused `fallout_path` argument (the Fallout76.exe field is still used to find the game's Data folder
+  for UniMap).
+
+### Changed
+- Every screenshot, including the old OCR helper's, now goes through `game_io` (waits while paused).
+- Configuration hints for the Tesseract and Fallout76Prefs.ini fields show Linux paths.
+
 ## 2.1 - 2026-11-27
 
 ### Removed

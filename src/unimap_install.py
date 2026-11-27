@@ -197,10 +197,6 @@ def downloads_dirs():
     out = []
     home = os.path.expanduser("~")
     out.append(os.path.join(home, "Downloads"))
-    prof = os.environ.get("USERPROFILE")
-    if prof:
-        out.append(os.path.join(prof, "Downloads"))
-    out.append(os.path.join(os.environ.get("OneDrive", home), "Downloads"))
     seen, res = set(), []
     for d in out:
         d = os.path.normpath(d)
