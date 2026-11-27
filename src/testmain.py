@@ -1,14 +1,13 @@
 """
-Fo76Bot - simplified event loop.
+The event bot: main() sets it up, then step() runs in a loop, reading the screen and deciding what to press.
 
-Loop:
-  1. Map open?  -> look for event icons.
-        found     -> UP x5, DOWN x1, ENTER x2  (keyboard only)
-        not found -> wait a bit, close/reopen map to refresh
-  2. Map closed -> if loading / already in an event, wait.
-                   otherwise press M to open the map.
+Each step first gets the game in front, then deals with what is on screen (loading, the title screen, menus, prompts,
+respawn, a completed event, the Pay Caps box), then works down Operations Priority: join the best event on the map
+(World Activity panel / event list, keyboard only), follow the starred friend into their world, make or join a team
+and greet friends, housekeeping (S.C.O.R.E. booster, friend icons, emote scan), scrapping (the Auto Scrap Bot).
 
-No mouse clicking anywhere. No server hopping.
+What it remembers between steps lives on bot_state.S. Stateless helpers live in game, screen_text, map_screen,
+social_menu, friend_rows and emotes.
 """
 import os
 import paths

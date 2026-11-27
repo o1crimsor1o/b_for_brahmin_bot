@@ -1,78 +1,91 @@
-# John76
+# B for Brahmin
 
-A Python-based event automation bot for Fallout 76 (a fork of Fo76Bot).
+A Fallout 76 event bot for Linux (Steam / Proton): it joins public events, follows a friend into their world, keeps
+your team and S.C.O.R.E. boost going, greets friends with emotes, and scraps your junk at a workbench, reading the
+screen with OpenCV and Tesseract and pressing keys through X11.
 
-## Features
-
--   **Automated Event Farming**: Detects and joins public events. It serverhops in a loop looking for the public event icon on the map, then fast travels there and waits until the event is over, this provides a modest but decent amount of loot even though you just afked.  
--   **Game Management**: Can close and relaunch the game on a crash.
--   **Stuck-screen guards**: leaves any workbench menu it finds itself in; on "You are too close to fast travel" it
-    remembers that event for a while (it is already there) instead of trying to join it again and again.
--   **Scrap Bot**: Scraps your armor and weapons at a workbench, skipping locked items and a Do Not Scrap list, then starts the event bot.
--   **Auto Scrap Bot**: while the starred friend is private / offline, the event bot scraps at the Whitespring Mall and
-    goes back to events (joining him) as soon as he is online again.
--   **S.C.O.R.E. booster**: uses a booster when the running one has 1 minute left.
--   **Current Action**: the Control Panel shows what the bot is doing right now.
+B for Brahmin is a Linux-only, offline fork of **John76** (itself a fork of **Fo76Bot**). It phones home to nobody:
+no auto-update, no shared scoreboard, nothing that tells anyone else you run it.
 
 ## Disclaimer
 
-This bot interacts with the game client and will violate the terms of service of Fallout 76. Use at your own risk. I am not responsible for any consequences that may arise from using this bot. 
+This bot drives the game client and violates Fallout 76's terms of service. Use it at your own risk; nobody behind
+it is responsible for what happens to your account.
 
-## Developer Disclaimer
+## Features
 
-The bot has badly doc'd and unmanaged code. It was written as a personal project initially and I dont intend to address the issues.
-It's a state machine, effectively just a spaghetti code mealy state machine. When testing and coding it I treated it as if it is stochastic in nature due to how annoying it is to debug its edge cases.
-It does work. If you want new features, fork and make them yourself, I will merge if I approve. I will not be adding new features. 
+-   **Event farming:** reads the map's World Activity panel and event list, joins the event you rank highest
+    (Events tab > Event Priority; any kind can be ignored), and waits it out until the "Event Completed" banner.
+-   **Follow a friend:** the starred friend (the "rabbit") is looked for on the Friends list; online in another world,
+    the bot joins them. Hearted friends are joined when no starred friend is online.
+-   **Teams and greetings:** makes or joins a team (a friend's public team first) and greets friends who join it
+    with emotes learned off your own emote wheel.
+-   **Scrap Bot and Auto Scrap Bot:** scraps armor, weapons and apparel at a workbench, skipping locked items, a Do Not
+    Scrap list and mods you name. While the starred friend is away the event bot walks to the Whitespring Mall bench
+    and scraps (needs the UniMap mod), and goes back to events as soon as one is listed.
+-   **S.C.O.R.E. booster:** uses a booster when the running one has a minute left.
+-   **Never stuck, never spends Caps:** walks out of whatever screen it finds itself on, answers "Pay Caps to travel?"
+    with No, and brings the game back if it crashes.
+-   **Control Panel:** Fallout-style tabs, the Current Action box, Session Stats, Rabbit Status, F4-F7 hotkeys.
 
-## Linux (Steam / Proton)
+## Quick start
 
-Clone or unpack the repository and run **John76.sh** (in a terminal, or double-click > Run in Terminal). The first run sets up Python 3 with Tk, Tesseract
-and the X11 test library (it shows the one `sudo` command it would run for apt / dnf / pacman / zypper and asks
-first; no, or SteamOS / an immutable distro, = a private copy from conda-forge via micromamba inside `runtime/`),
-installs `requirements-linux.txt` into `runtime/`, and adds a John76 app-menu entry. Start Event Bot launches the
-game through Steam (app 1151340) when it isn't running.
+```bash
+./brahmin.sh            # first run sets everything up, then opens the Control Panel
+./brahmin.sh --doctor   # check everything the bot needs, one line each (safe with the game open)
+```
 
-How it works: `src/desktop.py` finds, captures and drives the game window, and template-matches with OpenCV, on
-top of `src/x11.py` (libX11 / libXtst through ctypes, no extra package); keys and clicks go out through XTest.
-Proton gives the game an X11 window, so the same code drives it on an X11 desktop and under XWayland on Wayland.
-The bot's coordinates are the game window's own (its top-left = 0, 0) wherever the desktop put it,
-so a top panel or a second monitor doesn't shift anything. Fallout76Prefs.ini is found in the Proton prefix
-(`steamapps/compatdata/1151340/pfx/.../Documents/My Games/Fallout 76`).
+The first run checks for Python 3 with Tk, Tesseract and the X11 test library (it shows the one `sudo` command it
+would run for apt / dnf / pacman / zypper and asks first; no, or SteamOS / an immutable distro, = a private copy from
+conda-forge inside `runtime/`), installs `requirements-linux.txt` into `runtime/`, and adds a **B for Brahmin**
+app-menu entry. Later runs go straight to the Control Panel. Other options: `--setup` (redo the setup),
+`--steam-options` (set / check the game's Steam launch option, see Wayland below), `--help`.
 
-### Where John keeps its files
+**Wayland:** the bot drives the game through X11, so Fallout 76 must run as an X11 / XWayland window. Newer Proton can
+give it a native Wayland window, which the bot can't see; the fix is the Steam launch option
+`PROTON_ENABLE_WAYLAND=0 %command%`. `brahmin.sh` offers to set it (only while Steam is closed, with a backup of the
+Steam file), or set it by hand in Steam > Fallout 76 > Properties > Launch Options.
 
-Everything John writes lives in `~/.local/share/John76/` (`$XDG_DATA_HOME/John76`; set `JOHN76_HOME` to use another
-folder): `config.json`, `fo76bot.log`, session stats, the learned loading cards and emote wheel, the Do Not Scrap
-lists, friend pictures and icons, `picture_cache/` and `debug/`. The John76 folder itself only holds code and the
-shipped pictures, so it can be replaced or `git pull`ed freely. On the first start of 2.3 or later, files left in the
-John76 folder by older versions are copied in (never moved or overwritten), and what is still missing comes from
-`src/data/`.
+**How it works:** `src/desktop.py` finds, captures and drives the game window and template-matches with OpenCV, on top
+of `src/x11.py` (libX11 / libXtst through ctypes, no extra package); keys and clicks go out through XTest. The bot's
+coordinates are the game window's own (its top-left = 0, 0) wherever the desktop put it, so a top panel or a second
+monitor doesn't shift anything. Start Event Bot launches the game through Steam (app 1151340) when it isn't running.
 
 ## Requirements
 
 -   Linux with an X11 desktop, or Wayland with XWayland
--   Fallout 76 through Steam (Proton), in Borderless / Windowed mode
--   Python 3 with Tk, Tesseract OCR, libX11 and libXtst (`./John76.sh` checks for these and offers to install them)
+-   Fallout 76 through Steam (Proton), played once on this PC (it makes its settings file), in Borderless / Windowed
+-   Python 3 with Tk, Tesseract OCR (English data), libX11 and libXtst (`./brahmin.sh` checks and offers to install)
+
+## Where it keeps its files
+
+Everything the bot writes lives in `~/.local/share/brahmin/` (`$XDG_DATA_HOME/brahmin`; set `BRAHMIN_HOME` to use
+another folder): `config.json`, `fo76bot.log`, `panel.log`, session stats, the learned loading cards and emote wheel,
+the Do Not Scrap lists, friend pictures and icons, `picture_cache/` and `debug/`. The app folder itself only holds
+code and the shipped pictures, so it can be replaced or `git pull`ed freely.
+
+-   **Upgrading from John76:** the old `~/.local/share/John76/` folder is renamed on the first start; settings that
+    older versions kept in the app folder itself are copied in (never moved or overwritten).
+-   **A damaged file** (`config.json`, the stats, a Do Not Scrap list with a typo) is kept as
+    `<name>.corrupt-<time>` and the bot starts that file from defaults instead of saving over it.
+-   **Pause and resume** hand-overs between the panel and the bot use a private folder, `$XDG_RUNTIME_DIR/brahmin`.
 
 ## Usage
 
-1.  Run the control panel:
-    ```bash
-    ./John76.sh
-    ```
-2.  **Configuration**: the game, `Fallout76Prefs.ini` and Tesseract are found automatically; set them on the
-    Configuration tab if not.
-3.  Click **Start Bot**.
-4.  Press **F5** to stop the bot.
-    Press **F4** to switch between the event bot and the Scrap Bot (the running one stops, the other starts;
-    nothing running: the event bot starts). Alt+F4 is ignored.
-5.  Press **F7** (or the **Pause bot** button) to pause the bot, and again to resume. Paused, the bot sends no key or
-    mouse press and reads no screen, and a key it was holding (a walk leg) is let go at once; a timed hold picks up
-    for the time it had left. It carries on from whatever is on screen when you resume.
-    While paused the settings are unlocked (friends, Event Priority, Scrap Bot box, emotes,
-    Player Resolution): change what you like, and Resume hands the new settings to the running bot (a Scrap Bot
-    run picks up new tabs / sort / weight limit / Mods to skip / Lock In from the next row or tab).
-6.  **Hints** (top right, or H) opens the field manual in a side panel docked to the Control Panel.
+1.  Run `./brahmin.sh` (or the app-menu entry). The game, `Fallout76Prefs.ini` and Tesseract are found by themselves;
+    set them on the Configuration tab if not.
+2.  **Start event bot** (or **Start Scrap Bot**). The game is put at Bot Resolution (1280x800 borderless) first.
+3.  **F5** stops the bot. **F4** switches between the event bot and the Scrap Bot (the running one stops, the other
+    starts; nothing running: the event bot starts). **F6** switches the game window between Bot and Player
+    Resolution. Alt+F4 is ignored.
+4.  **F7** (or **Pause bot**) pauses and resumes. Paused, the bot sends no key or mouse press and reads no screen, and
+    a key it was holding (a walk leg) is let go at once; a timed hold picks up for the time it had left. It carries on
+    from whatever is on screen when you resume. While paused the settings are unlocked (friends, Event Priority, the
+    Scrap Bot box, emotes, Player Resolution): Resume hands the new settings to the running bot.
+5.  **Hints** (top right, or H) opens the field manual in a side panel docked to the Control Panel.
+
+On a Wayland desktop the F-keys only reach the bot while an X11 / XWayland window (like the game) has focus; the
+Control Panel's buttons always work. `--doctor` says whether hotkeys can work here.
 
 The Control Panel uses Fallout 76's own menu language: black panels, cream text, the yellow selection bar, and
 `KEY) LABEL` hints. Its settings sit on tabs (Events, Friends, Scrap Bot, Configuration; Z / C switch them, like the
@@ -83,8 +96,8 @@ The window opens big enough for its tallest tab (Configuration, with the second-
 the monitor, and back where it was when you last closed or moved it (`window` in config.json). If that monitor is
 gone it opens centred on the main one.
 
-**Your own branding:** put pictures in `src/brand/` as `emblem.*` (header emblem + window icon), `logo.*` (maker's
-mark in the header) and `tab_events.*`, `tab_friends.*`, `tab_scrap.*`, `tab_configuration.*` (under Session Stats,
+**Branding:** the emblem (header and window icon) and the logo (maker's mark in the header) are original two-headed
+brahmin marks drawn by `tools/brahmin_art.py`. To use your own, put pictures in `src/brand/` as `emblem.*`, `logo.*` and `tab_events.*`, `tab_friends.*`, `tab_scrap.*`, `tab_configuration.*` (under Session Stats,
 one per open tab; an animated GIF plays). White, black or checkerboard backgrounds, frame lines and small watermarks are cut away automatically
 (`src/brand/README.txt`). Cutting a long GIF out takes a few seconds, so it is done once, in the background, and
 kept in `picture_cache/` (in the state folder, see below); after that, starting up or changing the display colour is instant.
@@ -177,11 +190,10 @@ each with its date, length and levels made, fading the older they are. The **Sho
 
 ### Earlier sessions from other opens, folders and versions
 
-Every finished session is also kept in a per-user John76 folder that every install and version shares
-(`~/.local/share/John76/sessions_archive.json`). At each start the Control Panel
-reads the `event_stats.json` of other John76 folders on the PC (Desktop, Downloads, Documents, a few levels
-deep; any version, any folder name) into it, so Session Stats' earlier sessions include runs from older versions
-unpacked elsewhere.
+Every finished session is also kept in `~/.local/share/brahmin/sessions_archive.json`, which every install and
+version shares. At each start the Control Panel also reads the `event_stats.json` of other installs on the PC (John76
+or B for Brahmin folders in Desktop, Downloads, Documents, a few levels deep) into it, so Session Stats' earlier
+sessions include runs from older versions unpacked elsewhere.
 
 ### Friend statuses on the Friends tab
 
@@ -220,9 +232,8 @@ answer because it's a bot). A friend who leaves and rejoins (after 3 minutes) is
   freezes while a busy game resizes.
 - **Rabbit picture:** light grey fur is held down to the display colour's tone instead of washing out to white
   (real whites like teeth and shine stay pale).
-- **Friends / Configuration tabs:** the tab pictures are cut out once and kept in `picture_cache/` (shipped in the
-  update, so the first start no longer cuts the 84-frame Configuration picture); the picture of the tab you open
-  jumps the queue; the Friends list asks "does this friend have pictures?" from ONE folder listing instead of one
+- **Friends / Configuration tabs:** the tab pictures are cut out once and kept in `picture_cache/`; the picture of the
+  tab you open jumps the queue; the Friends list asks "does this friend have pictures?" from ONE folder listing instead of one
   per friend and picture slot; the window is measured once at start instead of twice.
 
 ### The bot never spends Caps (`src/caps_vision.py`)
@@ -246,8 +257,7 @@ answered No (never Yes, Esc, Tab or M). A screen it has never seen first gets th
 opens, that screen was the game view with a HUD the bot can't read (the vanilla HUD, another HUD colour: the
 bot's HUD words come from a HUD mod), so it closes the map and carries on. Only if M opens nothing does it try
 Esc / Tab, one key at a time, looking after each (never Enter / Space / a click). The keys it presses for
-unknown screens are capped (14), so it can never loop: before v1.07, Tab in the game view opened the Pip-Boy on
-its MAP tab, the map was closed, the game view still wasn't recognised, Tab again ... for ever. If nothing
+unknown screens are capped (14), so it can never loop. If nothing
 works it saves a screenshot to `debug/` and carries on instead of hanging. The Seasons screen is closed with
 Tab (M there would use a booster). The log line is "Screen guard (...): ...".
 
@@ -294,16 +304,16 @@ on your wheel is simply not said. The old blind "G, scroll N, click" keys are go
 ## When the game window won't come to the front
 
 An open game is never closed straight away. The bot tries 10 times to bring the Fallout 76 window to the front
-(working round the window manager refusing the switch now and then). If it still can't, the **JOHN76 IS SELF DESTRUCTING**
+(working round the window manager refusing the switch now and then). If it still can't, the **THE BRAHMIN IS SELF DESTRUCTING**
 warning pops up on top with a 30 second countdown:
 
 - **NOOOO!** (or Enter / Space / Esc) stops it; then click the game window and the bot carries on (it waits up to
   2 minutes, then tries again, and the warning comes back if it still can't).
 - Clicking the game window during the countdown stops it too.
-- Let it run out and John rebirths the 76 universe: the game client is closed and started again.
+- Let it run out and the brahmin rebirths the 76 universe: the game client is closed and started again.
 
 If the game isn't running at all it is simply started, as before. (`SELF_DESTRUCT_SECONDS`, `FOCUS_TRIES` in
-`src/testmain.py`; the warning is `src/self_destruct.py`.)
+`src/game.py`; the warning is `src/self_destruct.py`.)
 
 ## Scrap Bot
 
@@ -339,11 +349,8 @@ If the game isn't running at all it is simply started, as before. (`SELF_DESTRUC
 
 **Walk to a scrap bench** (`src/walk_to_bench.py`, needs the UniMap mod). Not at a bench when the Scrap Bot starts?
 
-1.  It opens the map, moves the mouse to the bottom-right corner and left clicks, which opens UniMap's Quick FT
-    panel (it never opens without the click). The cursor is held inside the game window for this (ClipCursor) and
-    placed relative to where the window really is, then pushed into the corner with relative moves. It used to
-    land one pixel outside the window (or anywhere, with the game not at 0,0), so the click hit the desktop. That
-    only ever worked while Steam streaming captured the cursor.
+1.  It opens the map, pushes the mouse into the bottom-right corner of the game window with relative moves and left
+    clicks, which opens UniMap's Quick FT panel (it never opens without the click).
     -   Panel doesn't open, map closed: it opens the map and tries again.
     -   Panel doesn't open, map still open: Tab, close the map, run one event, then try again (up to 5 rounds).
 2.  It presses Down x15 to The Whitespring North Entrance. The highlighted row is read and corrected if it's a
@@ -449,8 +456,8 @@ The bot works out which event it is joining from the loading screen (`src/event_
     respawn, title screen join or the Whitespring walk, a card-less load is **not an event**.
 -   The card naming a different event than the one it meant to join wins: the joined event type, seasonal
     followthrough and Head Hunt tracking follow the card.
--   It learns per event how often it loaded with and without a card (`event_loading_cards.json`, next to
-    `fo76bot.log`). An event seen 3+ times and never with a card is known to have no special loading screen.
+-   It learns per event how often it loaded with and without a card (`event_loading_cards.json` in the state folder,
+    seeded from `src/data/`). An event seen 3+ times and never with a card is known to have no special loading screen.
 
 The event shows in the log ("Loading screen card: joining Free Range ..."), in "Already in a Other Public Event (Free
 Range), waiting.", and in the Current Action box's title.
@@ -462,26 +469,37 @@ coded), then the action, with the three before it underneath. OCR word dumps and
 chatty lines are summarised ("World Activity panel: ... Full panel: ..." -> "Checking World Activity Panel"). The
 full detail is still in `fo76bot.log`. (`src/live_status.py`)
 
-## Project Structure
+## Project structure
 
--   `src/ui.py`: Main entry point and configuration UI. The most readable code because AI wrote most of it.
--   `src/testmain.py`: the event bot's state machine and the steps that need its state. Beside it: `src/game.py`
-    (game process / window, screenshots, icon search), `src/screen_text.py` (what the OCR words say),
-    `src/map_screen.py`, `src/social_menu.py`, `src/friend_rows.py`, `src/emotes.py`.
--   `src/press.py`: input simulation; `src/game_io.py`: the single, pause-aware path for every screenshot and
-    key / mouse event.
--   `src/readtext.py`: OCR helpers.
--   `John76.sh`, `launcher/linux_steam_options.py`: first-run setup and launcher, and the Proton Wayland launch
-    option. `src/autodetect.py` finds the game / ini / Tesseract, `src/console_art.py` is the terminal art.
--   `src/emote_wheel.py`, `src/emote_pane.py`: the emote wheel (reading, learning, picking) and the Friends tab's
-    Emotes box. Named emote pictures: `icons/emotes/`.
--   `src/scrapbot.py`, `src/scrap_vision.py`, `src/scrap_db.py`, `src/scrap_pane.py`: the Scrap Bot (loop, screen
-    reading, Do Not Scrap list, Control Panel box).
--   `src/team_vision.py`: HUD team panel names and the "joined the team" notice (team greeting).
--   `src/walk_to_bench.py`: the Scrap Bot's walk to the Whitespring Mall scrap bench.
--   `src/score_boost.py`: the S.C.O.R.E. boost timer and the "use a booster" sequence.
--   `src/theme.py`: the Control Panel's look (palette, type, buttons, tabs, message boxes).
--   `src/event_context.py`: which event a loading screen belongs to.
--   `src/live_status.py`: the Control Panel's Current Action box and boost badge (log lines summarised).
+-   `brahmin.sh`: first-run setup and launcher; `launcher/linux_steam_options.py`: the Proton Wayland launch option.
+-   `src/ui.py`: the Control Panel (entry point), with `src/settings.py` (config.json), `src/panel_widgets.py`
+    (header, hints, Current Action, fields, tabs), `src/window_place.py`, `src/theme.py` (the look) and the `*_pane.py`
+    boxes (Events priority, Operations, Friends, Emotes, Scrap Bot, Session Stats, Rabbit Status).
+-   `src/testmain.py`: the event bot's state machine (`main()`, `step()`). What it remembers between steps lives on
+    `src/bot_state.py`'s `S`. Beside it, without state of their own: `src/game.py` (game process / window, shared
+    screenshot, icon search, `inputs`), `src/screen_text.py` (what the OCR words say), `src/map_screen.py`,
+    `src/social_menu.py`, `src/friend_rows.py`, `src/emotes.py`.
+-   `src/scrapbot.py`, `src/scrap_vision.py`, `src/scrap_db.py`, `src/walk_to_bench.py`: the Scrap Bot (loop, reading
+    the scrap menu, the Do Not Scrap list, the walk to the Whitespring Mall bench); `src/unimap_install.py` installs
+    the UniMap mod the walk needs.
+-   Reading the screen: `src/readtext.py` (OCR), `src/team_vision.py`, `src/menu_vision.py`, `src/caps_vision.py`,
+    `src/emote_wheel.py`, `src/event_data.py` / `src/event_context.py` (which event is which / loading),
+    `src/screen_guard.py` (walk out of any screen), `src/score_boost.py`.
+-   Driving the desktop: `src/x11.py` (libX11 / libXtst via ctypes), `src/desktop.py`, `src/game_io.py` (the one
+    pause-aware way to press or look), `src/press.py` (keys by name), `src/pause_control.py` (F7).
+-   `src/paths.py` (where files live), `src/autodetect.py` (finds the game, prefs and Tesseract), `src/doctor.py`
+    (`--doctor`), `src/live_status.py` (Current Action), `src/console_art.py` (terminal banner).
+-   `src/icons/` (templates the bot looks for), `src/brand/` (emblem, logo, tab pictures), `src/data/` (seeds for a
+    new state folder).
 
+## Development
 
+```bash
+tools/check.py                  # compile, pyflakes and the unit tests (uses runtime/venv)
+git config core.hooksPath tools/hooks   # run tools/check.py before every commit
+tools/release.py 2.5            # on development: CHANGELOG "## Unreleased" -> "## 2.5", bump, commit
+tools/release.py --tag          # after the PR to main is merged: tag main
+```
+
+Work happens on `development`; `main` only gets pull requests from it, merged with a merge commit. Note changes under
+`## Unreleased` in `CHANGELOG.md` as you go. `CLAUDE.md` has the architecture notes and the rules the code follows.

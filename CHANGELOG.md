@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to John76 (Linux fork). Newest first.
+All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first.
 
 ## Unreleased
 
@@ -12,7 +12,7 @@ All notable changes to John76 (Linux fork). Newest first.
   photo and the Vault-Tec logo.
 
 ### Added
-- `./John76.sh --doctor`: one line per thing the bot needs (packages, X display, XTest, hotkeys, Tesseract, the
+- `./brahmin.sh --doctor`: one line per thing the bot needs (packages, X display, XTest, hotkeys, Tesseract, the
   game install, the Steam launch option, UniMap, the game window and capture, the state folder), OK / WARN / FAIL.
   Changes nothing, so it is safe with the game open.
 
