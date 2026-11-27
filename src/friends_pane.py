@@ -22,8 +22,7 @@ import friend_images
 import friend_status
 import theme as T
 
-DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False},
-                   {"name": "+LuxDafuqs", "star": True, "heart": True}]
+DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False}]
 MIN_NAME_CHARS = 3   # letters / digits, same rule as the bot
 
 STAR, HEART, UP, REMOVE, PICTURE, EMOTE = "\u2605", "\u2665", "\u25b2", "\u2715", "\u25a3", "\u263a"

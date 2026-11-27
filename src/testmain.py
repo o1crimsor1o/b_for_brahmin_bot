@@ -224,8 +224,7 @@ HOMELANDER_SAME_SERVER = ["icons/homelander_in_server.png", "icons/homelander_in
 # Starred = "+Homelander" role: joined first, in list order. Hearted = preferred by the friend world join protocol
 # when no starred friend is online. Everything below still says "+Homelander": it now means "the starred friend(s)".
 # "+Homelander" itself keeps the image checks above; any other name is read from the selected list row by OCR.
-DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False},
-                   {"name": "+LuxDafuqs", "star": True, "heart": True}]
+DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False}]
 friends_config = [dict(f) for f in DEFAULT_FRIENDS]
 star_target = None   # starred friend the last state read acted on: {"name", "kind": "image" | "ocr" | "icon", "index"}
 # Selected list row = a filled yellow bar. Its colour pulses between ~(180,157,82) and ~(254,215,100) (RGB).

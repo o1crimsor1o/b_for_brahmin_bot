@@ -40,7 +40,6 @@ from emote_pane import EmotesSection              # which emote when (learned of
 from stats_pane import StatsPane
 from rabbit_pane import RabbitStatus            # "Rabbit Status": the starred friend's state, in the command bar
 from scrap_pane import ScrapPane
-import friend_images
 import resolution as res_mod
 from version import VERSION
 import pause_control                              # F7 / Pause bot: the bot sends and reads nothing while paused
@@ -1104,34 +1103,6 @@ def _watch_window_moves(root):
     root.bind("<Configure>", moved, add="+")
 
 
-# --- Friends that ship with a version: added ONCE to a list the player already saved ---
-SHIPPED_FRIENDS = [{"name": "+LuxDafuqs", "star": True, "heart": True}]    # new in v1.05
-SHIPPED_FRIENDS_KEY = "shipped_friends_added"   # config.json: which of them were already offered (never re-added)
-
-
-def add_shipped_friends(saved):
-    """A saved friends list gets each SHIPPED_FRIENDS entry once (starred / hearted as shipped), unless it is already
-    in the list. After that the player's choice stands: remove or change one and it is not put back. No saved list
-    yet (None): the defaults apply and the entries are just marked as offered."""
-    try:
-        cfg = load_config()
-        done = [str(n) for n in (cfg.get(SHIPPED_FRIENDS_KEY) or [])]
-        todo = [f for f in SHIPPED_FRIENDS if friend_images.norm(f["name"]) not in done]
-        if not todo:
-            return saved
-        if isinstance(saved, list):
-            saved = [dict(f) for f in saved if isinstance(f, dict)]
-            have = {friend_images.norm(f.get("name", "")) for f in saved}
-            for f in todo:
-                if friend_images.norm(f["name"]) not in have:
-                    saved.append(dict(f))
-            save_config_value("friends", saved)
-        save_config_value(SHIPPED_FRIENDS_KEY, done + [friend_images.norm(f["name"]) for f in todo])
-    except Exception as e:
-        print(f"Could not add the shipped friends: {e}")
-    return saved
-
-
 def event_stats_import():
     """Background, once per start: earlier sessions kept by other John76 folders (older versions unpacked
     elsewhere, this folder from before v1.14) go into the per-user archive the Session Stats box reads."""
@@ -1542,7 +1513,7 @@ def setup_main_app_window(root_window, start_tab=0):
 
     # Friends: starred = join first (the +Homelander role), hearted = join if no starred friend is online.
     # Saved to config.json, handed to the bot when it starts, locked while it runs.
-    saved_friends = add_shipped_friends(load_config().get("friends"))
+    saved_friends = load_config().get("friends")
     friends_page = tk.Frame(pages, bg=T.P["bg"])   # the Friends tab: the list, then the Emotes box under it
     friends_pane = FriendsPane(friends_page, friends=saved_friends if isinstance(saved_friends, list) else None,
                                on_change=lambda f: save_config_value("friends", f))
