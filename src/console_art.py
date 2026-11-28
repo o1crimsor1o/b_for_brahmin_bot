@@ -1,25 +1,27 @@
 """
 ASCII art for the launcher's terminal. Plain ASCII only, so it shows the same in every terminal and locale.
 
-    console_art.happy_event_running()          # printed when Start event bot is pressed
+    console_art.happy_event_running()          # the two-headed brahmin, printed when Start event bot is pressed
     console_art.happy_event_running("SCRAP BOT RUNNING!")
 """
 import sys
 
-VAULT_DOOR = r"""
-                     _______________
-              ______|               |______
-             |                             |
-          ___|      .---------------.      |___
-         |        .'                 '.        |
-         |___    /     .---------.     \    ___|
-             |  |     |  J O H N  |     |  |
-          ___|  |     |    7 6    |     |  |___
-         |       \     '---------'     /       |
-         |___     '.                 .'     ___|
-             |      '---------------'      |
-             |_______               _______|
-                     |_____________|
+BRAHMIN_HEADS = r"""
+       \\_                    _//      \\_                    _//
+         \\__              __//          \\__              __//
+            \\___      ___//                \\___      ___//
+         .-.   \\_.--._//   .-.          .-.   \\_.--._//   .-.
+        (   '--'        '--'   )        (   '--'        '--'   )
+         '--.   ()    ()   .--'          '--.   ()    ()   .--'
+             |              |                |              |
+             |              |                |              |
+              \   .----.   /                  \   .----.   /
+               | ( o  o ) |                    | ( o  o ) |
+                \ '----' /                      \ '----' /
+                 '------'                        '------'
+                    \                              /
+                     \____________    ____________/
+                                  |  |
 """
 
 BANNER = r"""
@@ -39,7 +41,7 @@ def boxed(text, width=62):
 def happy_event_running(text="HAPPY EVENT RUNNING!"):
     """Big friendly banner in the console. Never raises (no console = nothing happens)."""
     try:
-        out = "\n".join([VAULT_DOOR.rstrip("\n"), "", "    " + boxed(text).replace("\n", "\n    "), "",
+        out = "\n".join([BRAHMIN_HEADS.rstrip("\n"), "", "    " + boxed(text).replace("\n", "\n    "), "",
                          "    The log of what the bot does scrolls below. F5 stops the bot.", ""])
         sys.stdout.write(out + "\n")
         sys.stdout.flush()
