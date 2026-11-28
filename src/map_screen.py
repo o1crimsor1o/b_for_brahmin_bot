@@ -83,7 +83,8 @@ PAY_CAPS_PROMPT_ICON = "icons/PayCapsPrompt.png"    # "Caps to travel to this lo
 CAPS_CONFIDENCE = 0.8      # grayscale: these crops include the dim map behind the dialog
 
 
-_scan_cache = {"t": 0.0, "words": None, "panel": None}   # words of the last map scan (re-used instead of a second OCR)
+_scan_cache = {"t": 0.0, "words": None, "panel": None,   # words of the last map scan (re-used instead of a second OCR)
+               "result": None}                           # and what scan_map made of those very words
 
 
 SCAN_CACHE_MAX_AGE = 20
@@ -327,6 +328,7 @@ def cached_map_words():
 def clear_scan_cache():
     _scan_cache["words"] = None
     _scan_cache["panel"] = None
+    _scan_cache["result"] = None
 
 
 def caps_icons_found():

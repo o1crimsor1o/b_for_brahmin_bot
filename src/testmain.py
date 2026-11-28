@@ -54,7 +54,8 @@ from friend_rows import (FRIEND_NAME_MIN_LEN, LISTED_SAME, _friend_list_cache, _
                          read_image_states, row_picture, same_friend, same_listed, selected_row_box,
                          wipe_friend_memory)
 from map_screen import (EVENT_ICONS, MAP_OPS_ICONS, PLAYER_ON_TEAM_ICON, PLAYER_TEAM_BONUS_ICON, RESET_UP_GAP,
-                        RESET_UP_PRESSES, TOO_CLOSE_MEMORY, TOO_CLOSE_MEMORY_SEASONAL, _same_event, _scan_cache,
+                        RESET_UP_PRESSES, SCAN_CACHE_MAX_AGE, TOO_CLOSE_MEMORY, TOO_CLOSE_MEMORY_SEASONAL, _same_event,
+                        _scan_cache,
                         analyze_map_async, better_event_on_screen, boost, boost_attention_due, boost_note_frame,
                         cached_map_words, camp_label_found, caps_icons_found, caps_prompt_visible, caps_state,
                         clear_scan_cache, close_map, dialog_step, enter_is_safe, find_map_icons, forget_too_close,
@@ -1717,7 +1718,8 @@ def mid_wait_check(label):
         return {"handled": True, "loading": False, "words": words}
     loading = loading_icon_present() or is_loading(words)
     watch_loading(loading, words)
-    logger.info(f"{label}: halfway check, still loading={loading}. Words: {words[:25]}")
+    logger.info(f"{label}: halfway check, still loading={loading}.")
+    logger.debug(f"{label}: halfway check words: {words[:25]}")
     return {"handled": False, "loading": loading, "words": words}
 
 
@@ -1780,7 +1782,7 @@ def wait_after_join(target_priority=None):
             watch_loading(True, read_screen_words())   # the EVENT DETAILS card, if this load has one
             break
         words = read_screen_words()
-        logger.info(f"Post-join OCR words: {words}")
+        logger.debug(f"Post-join OCR words: {words}")
         # The join itself can raise a Yes/No box ("Leave your current team?" after the bot made a team, or the
         # Survival Tent box). Nothing loads until it is answered, so answer it here instead of timing out.
         # Answering it does not use up one of the detect tries.
@@ -3682,6 +3684,13 @@ def scan_map(words=None, daily=None, panel=None):
     """
     if words is None:
         words = read_screen_words()
+    # The same words scanned a moment ago (the operations check, joinable_event_on_map and map_step all ask about one
+    # map read): the same answer, without a second icon search or log line.
+    done = _scan_cache["result"]
+    if (daily is None and panel is None and done is not None and done["words"] is words
+            and time.time() - _scan_cache["t"] < SCAN_CACHE_MAX_AGE):
+        S.last_seasonal_quoted_only, S.last_scan_seasonal_name, S.last_scan_name = done["state"]
+        return done["answer"]
     # Re-used words (join paths) come with their World Activity panel read; fresh words need a fresh panel read.
     panel_cached = (panel is None and words is _scan_cache["words"] and _scan_cache["panel"] is not None)
     _scan_cache["t"], _scan_cache["words"] = time.time(), words
@@ -3703,15 +3712,16 @@ def scan_map(words=None, daily=None, panel=None):
     title = panel_public_title(panel)      # the Public Event row's name, OCR-tolerant
     p2, n2 = classify_row(title) if title else (None, None)
     if panel.strip():
-        logger.info(f"World Activity panel: public event name {title!r} -> {p2} ({n2}). Full panel: {panel.strip()!r}")
+        logger.info(f"World Activity panel: public event name {title!r} -> {p2} ({n2}).")
+        logger.debug(f"World Activity panel text: {panel.strip()!r}")
     if better(p2, priority):
         priority, name = p2, n2
     S.last_scan_seasonal_name = name if priority == 0 else None
     S.last_scan_name = name
     logger.info(f"Map scan: priority={priority} ({name}) head_hunt={has_head} daily_op={daily}")
-    if priority is None:
-        return None, None
-    downs = (1 if daily else 0) + (1 if priority == 0 and has_head else 0)
+    downs = None if priority is None else (1 if daily else 0) + (1 if priority == 0 and has_head else 0)
+    _scan_cache["result"] = {"words": words, "answer": (priority, downs),
+                             "state": (S.last_seasonal_quoted_only, S.last_scan_seasonal_name, S.last_scan_name)}
     return priority, downs
 
 
@@ -4161,7 +4171,7 @@ def _rule_read_words(look):
     # not the map by its icons: read the screen (every rule from here on goes by its words)
     if look.words is None:
         look.words = read_screen_words()
-    logger.info(f"UI words: {look.words}")
+    logger.debug(f"UI words: {look.words}")
     # The HUD team panel title ("HUNTING TEAM", "EVENT TEAM" ...) is not an event: without this, 'hunting' looked
     # like a Head Hunt and 'event' like being in an event, and the bot sat idle waiting for nothing.
     look.words = strip_team_labels(look.words)
