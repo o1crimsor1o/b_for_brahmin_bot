@@ -5,6 +5,8 @@ All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first
 ## Unreleased
 
 ### Changed
+- The README is a short front page with a picture of the Control Panel; the details moved to the field guide
+  (`docs/guide.md`).
 - The terminal shows a two-headed brahmin when a bot starts, instead of the old vault door.
 - **A new look: Brahmin.** The Control Panel's default colours are now warm aubergine panels, bone text and a
   brahmin-pink selection bar under a deep berry band; S.C.O.R.E. shows in teal and errors in an orange red, so
