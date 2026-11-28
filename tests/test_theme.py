@@ -48,3 +48,12 @@ class StandIn(unittest.TestCase):
                 self.assertLessEqual(((x - 100) ** 2 + (y - 100) ** 2) ** 0.5, 50 * 2 ** 0.5 + 1e-9)
             if kind == "poly":   # everything drawn inside the ring stays inside it
                 self.assertTrue(all(((x - 100) ** 2 + (y - 100) ** 2) ** 0.5 <= 43 for x, y in zip(xy[0::2], xy[1::2])))
+
+
+class Alarm(unittest.TestCase):
+    def test_the_self_destruct_warning_reads(self):
+        B, A = T.BRAHMIN, T.ALARM
+        self.assertGreaterEqual(T.contrast(A["red_text"], B["panel"]), 4.5)    # SECONDS
+        self.assertGreaterEqual(T.contrast(A["red"], B["panel"]), 3.0)         # the big countdown
+        self.assertGreaterEqual(T.contrast(B["ink"], A["red"]), 4.5)           # NOOOO! and the title
+        self.assertGreaterEqual(T.contrast(B["text"], A["red_dim"]), 7.0)      # the title on the off beat

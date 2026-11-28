@@ -47,6 +47,13 @@ BRAHMIN = {
     "off":        "#725B66",   # locked / disabled text
     "off_panel":  "#1D1519",
 }
+# The self-destruct warning's alarm red: the same in every display colour, it is an alarm.
+ALARM = {
+    "red":      "#FF3B2E",   # the band, the countdown, the NOOOO! button
+    "red_hi":   "#FF6A5E",   # the button under the mouse
+    "red_dim":  "#7A1D17",   # the band's off beat when it blinks
+    "red_text": "#E5675B",   # small red text on the panel
+}
 P = dict(BRAHMIN)            # the live palette: every widget reads it when it is built
 
 # Display colours, like the Pip-Boy's: Brahmin is the full pink-on-berry look; every other one turns the whole
