@@ -19,4 +19,4 @@ borderless game at the Bot Resolution), listed in expected.json:
 
 Detectors that can be named (src/frame_replay.py, DETECTORS): map_state (open / weak / closed),
 caps_prompt_visible (true / false), workbench_menu ("scrap menu" / "workbench menu" / null),
-camp_label_found (true / false).
+camp_label_found (true / false), head_hunt_on_screen (true / false).

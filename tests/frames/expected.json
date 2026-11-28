@@ -1,1 +1,8 @@
-{}
+{
+  "quest_tracker_head_hunts.png": {
+    "map_state": "closed",
+    "caps_prompt_visible": false,
+    "workbench_menu": null,
+    "head_hunt_on_screen": false
+  }
+}

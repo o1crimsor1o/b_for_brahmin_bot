@@ -38,12 +38,18 @@ def _camp_label_found():
     return bool(map_screen.camp_label_found())
 
 
+def _head_hunt_on_screen():
+    import testmain
+    return bool(testmain.is_head_hunt(testmain.strip_team_labels(testmain.read_screen_words())))
+
+
 # What a frame can be checked for, by name (tests/frames/expected.json uses these names).
 DETECTORS = {
     "map_state": _map_state,                       # "open" / "weak" / "closed"
     "caps_prompt_visible": _caps_prompt_visible,   # True / False
     "workbench_menu": _workbench_menu,             # "scrap menu" / "workbench menu" / None
     "camp_label_found": _camp_label_found,         # True / False
+    "head_hunt_on_screen": _head_hunt_on_screen,   # True / False: the screen's words say a Head Hunt is on
 }
 
 
