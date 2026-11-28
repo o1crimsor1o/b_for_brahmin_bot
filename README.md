@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/banner.png" alt="B for Brahmin: a pink two-headed brahmin badge beside the name" width="100%"></p>
+
 # B for Brahmin
 
 A Fallout 76 event bot for Linux (Steam / Proton): it joins public events, follows a friend into their world, keeps
@@ -96,15 +98,21 @@ The window opens big enough for its tallest tab (Configuration, with the second-
 the monitor, and back where it was when you last closed or moved it (`window` in config.json). If that monitor is
 gone it opens centred on the main one.
 
-**Branding:** the emblem (header and window icon) and the logo (maker's mark in the header) are original two-headed
-brahmin marks drawn by `tools/brahmin_art.py`. To use your own, put pictures in `src/brand/` as `emblem.*`, `logo.*` and `tab_events.*`, `tab_friends.*`, `tab_scrap.*`, `tab_configuration.*` (under Session Stats,
-one per open tab; an animated GIF plays). White, black or checkerboard backgrounds, frame lines and small watermarks are cut away automatically
-(`src/brand/README.txt`). Cutting a long GIF out takes a few seconds, so it is done once, in the background, and
-kept in `picture_cache/` (in the state folder, see below); after that, starting up or changing the display colour is instant.
-Replace a picture and it is cut again by itself; deleting `picture_cache/` is always safe.
+**Branding:** everything in `src/brand/` is original art drawn by `tools/brahmin_art.py` (run it to redraw it all):
+the emblem (header, two-headed badge) and the logo (maker's mark, side view), the four tab pictures under Session
+Stats (a brahmin under an event flag, two brahmin face to face, a pack brahmin with a bag of scrap, the badge in a
+gear), the app icon, and `docs/banner.png` at the top of this page. To use your own, put pictures in `src/brand/`
+with the same names (`emblem.*`, `logo.*`, `icon.*`, `tab_events.*`, `tab_friends.*`, `tab_scrap.*`,
+`tab_configuration.*`; an animated GIF plays). Transparent, white, black or checkerboard backgrounds, frame lines and
+small watermarks are cut away automatically (`src/brand/README.txt`). Cutting a long GIF out takes a few seconds, so
+it is done once, in the background, and kept in `picture_cache/` (in the state folder, see below); after that,
+starting up or changing the display colour is instant. Replace a picture and it is cut again by itself; deleting
+`picture_cache/` is always safe.
 
-**Display colour** (Configuration tab), like the Pip-Boy's: Vault-Tec (blue and gold), Pip-Boy Green, Amber, Blue, White,
-Red, or your own from the R / G / B sliders. Every colour but Vault-Tec turns the whole panel into that one colour,
+**Display colour** (Configuration tab), like the Pip-Boy's: Brahmin (the default: warm aubergine panels, bone text,
+a brahmin-pink selection bar under a deep berry band, S.C.O.R.E. in teal), Pip-Boy Green, Amber, Blue, White, Red,
+or your own from the R / G / B sliders. Every text colour in Brahmin meets WCAG contrast on its background (body text
+7:1), and `tests/test_theme.py` keeps it that way. Every colour but Brahmin turns the whole panel into that one colour,
 the brand pictures included (the emblem and logo are drawn as marks in it; the tab pictures become shades of it,
 stretched over five tones so their parts stay distinct). Text colours are lifted until they read on the panel, so a
 dark custom colour still gives readable text. The
@@ -222,8 +230,8 @@ answer because it's a bot). A friend who leaves and rejoins (after 3 minutes) is
 - **Rabbit Status** sits between Resolution and Stop bot: `Rabbit Status:` / `* +Homelander [Online] [Joining]`.
   First badge = where the starred friend is: Online, Offline, Visiting Private (Unknown before the first read).
   Second = what the bot is doing: Joining, In Server, Elsewhere (he's online in another server), Finding (reading
-  the list), Waiting (he's away). The colours are the same in every display colour (green good, red away, gold in
-  progress / private, blue elsewhere). The last status stays up after the bot stops.
+  the list), Waiting (he's away). The colours are the same in every display colour (green good, red away, pink in
+  progress / private, teal elsewhere). The last status stays up after the bot stops.
 - **Resolution** only stretches the game window; it does not change the resolution the game renders at (said on
   the button's tip, the Configuration tab and in the Hints).
 - **Resizing:** while the window is being dragged the tab animation stands still, the header band redraws once

@@ -1,0 +1,40 @@
+import unittest
+
+import theme as T
+
+# (text colour, surface it is drawn on, minimum WCAG contrast)
+READABLE = [("text", s, 7.0) for s in ("bg", "panel", "panel_hi", "header", "band", "field")] + \
+           [("text_dim", s, 4.5) for s in ("bg", "panel", "panel_hi", "header")] + \
+           [("ink", "accent", 7.0), ("ink", "accent_hi", 7.0), ("accent", "panel", 4.5), ("accent", "band", 4.5),
+            ("accent", "header", 4.5), ("score", "panel", 4.5), ("score", "band", 4.5), ("muted", "panel", 3.0),
+            ("off", "panel", 2.6)] + \
+           [(role, "panel", 4.5) for role in ("red", "green", "amber")]
+
+
+class Palette(unittest.TestCase):
+    def check(self, pal, name):
+        for fg, bg, need in READABLE:
+            with self.subTest(palette=name, fg=fg, bg=bg):
+                self.assertGreaterEqual(T.contrast(pal[fg], pal[bg]), need)
+
+    def test_brahmin_colours_are_readable(self):
+        self.check(T.BRAHMIN, "Brahmin")
+
+    def test_every_one_colour_preset_has_the_same_keys(self):
+        for name, accent in T.PRESETS:
+            if accent:
+                self.assertEqual(set(T.monochrome(accent)), set(T.BRAHMIN), name)
+
+    def test_errors_never_look_like_the_pink_accent(self):
+        import colorsys
+
+        def hue(c):
+            return colorsys.rgb_to_hsv(*(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)))[0] * 360
+        gap = abs(hue(T.BRAHMIN["red"]) - hue(T.BRAHMIN["accent"])) % 360
+        self.assertGreaterEqual(min(gap, 360 - gap), 25)
+
+    def test_old_vault_tec_choice_falls_back_to_brahmin(self):
+        self.addCleanup(T.set_palette, T.DEFAULT_PRESET)
+        T.set_palette("Vault-Tec")
+        self.assertEqual(T.current["preset"], "Brahmin")
+        self.assertEqual(T.P["accent"], T.BRAHMIN["accent"])

@@ -59,7 +59,7 @@ def hint_sections():
             "next to Hints shows what it last saw. The USE BOOSTERS tickbox beside it turns using boosters on or off, even "
             "while the bot runs: off, it still reads the timer but never presses a booster.",
             "Display colour (Configuration tab): pick a preset or mix your own with the R / G / B sliders, like the "
-            "Pip-Boy. Everything but Vault-Tec turns the whole panel, pictures included, into one colour.",
+            "Pip-Boy. Everything but Brahmin turns the whole panel, pictures included, into one colour.",
             "Current Action (under the buttons) shows what the bot is doing now: level colour, then the action. "
             "The full detail is still in fo76bot.log.",
         ]),
@@ -129,16 +129,16 @@ class HintsPanel:
         self.win.bind("<Escape>", lambda e: self.close())
         panel = T.Panel(self.win, "Field manual", padx=4, pady=6)
         panel.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
-        text = tk.Text(panel.body, wrap="word", relief="flat", bg=T.P["panel"], fg=T.P["cream"],
+        text = tk.Text(panel.body, wrap="word", relief="flat", bg=T.P["panel"], fg=T.P["text"],
                        font=T.FONT["body"], padx=8, pady=2, cursor="arrow", highlightthickness=0, bd=0,
                        spacing1=1, spacing3=2)
         sb = T.Scrollbar(panel.body, orient="vertical", command=text.yview)
         text.config(yscrollcommand=sb.set)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        text.tag_configure("head", font=T.FONT["h"], foreground=T.P["gold"], spacing1=12, spacing3=5)
-        text.tag_configure("bullet", foreground=T.P["gold_dim"])
-        text.tag_configure("item", lmargin1=4, lmargin2=18, spacing3=6, foreground=T.P["cream"])
+        text.tag_configure("head", font=T.FONT["h"], foreground=T.P["accent"], spacing1=12, spacing3=5)
+        text.tag_configure("bullet", foreground=T.P["accent_dim"])
+        text.tag_configure("item", lmargin1=4, lmargin2=18, spacing3=6, foreground=T.P["text"])
         for title, items in hint_sections():
             text.insert("end", title.upper() + "\n", "head")
             for item in items:
@@ -182,20 +182,20 @@ class ActionPane(T.Panel):
 
     def __init__(self, master):
         super().__init__(master, text="Current action", padx=10, pady=6)
-        self.LEVEL_COLORS = {"DEBUG": T.P["muted"], "INFO": T.P["blue"], "WARNING": T.P["amber"],
+        self.LEVEL_COLORS = {"DEBUG": T.P["muted"], "INFO": T.P["score"], "WARNING": T.P["amber"],
                              "ERROR": T.P["red"], "CRITICAL": T.mix(T.P["red"], "#D46BFF", 0.5)}
         self.event_lbl = tk.Label(self.head_right, text="", font=T.FONT["body_b"], bg=T.P["header"],
-                                  fg=T.P["gold"])
+                                  fg=T.P["accent"])
         self.event_lbl.pack(side="right")
         self.text = tk.Text(self.body, height=self.HISTORY, wrap="none", relief="flat", font=T.FONT["body"],
-                            bg=T.P["panel"], fg=T.P["cream"], cursor="arrow", padx=0, pady=0,
+                            bg=T.P["panel"], fg=T.P["text"], cursor="arrow", padx=0, pady=0,
                             highlightthickness=0, bd=0, spacing1=1, spacing3=1)
         self.text.pack(fill=tk.X, expand=True)
         for lvl, color in self.LEVEL_COLORS.items():
             self.text.tag_configure(f"lvl_{lvl}", foreground=color, font=T.FONT["mono_b"])
             self.text.tag_configure(f"old_{lvl}", foreground=T.P["muted"], font=T.FONT["mono"])
-        self.text.tag_configure("now", font=T.FONT["body_b"], foreground=T.P["cream"])
-        self.text.tag_configure("old", foreground=T.P["cream_dim"])
+        self.text.tag_configure("now", font=T.FONT["body_b"], foreground=T.P["text"])
+        self.text.tag_configure("old", foreground=T.P["text_dim"])
         self.text.tag_configure("idle", foreground=T.P["muted"])
         self.lines = list(live_state["lines"])   # [(level, text)], newest last (kept across a rebuild)
         self._running = None
@@ -245,20 +245,20 @@ USE_BOOSTERS_KEY = "use_boosters"   # config.json: the header tickbox (score_boo
 
 class HeaderBand(tk.Canvas):
     """
-    The product band across the top: Vault blue, the gear emblem, the name, and on the right what the bot is doing
+    The product band across the top: deep berry, the brahmin emblem, the name, and on the right what the bot is doing
     (STANDBY / EVENT BOT RUNNING / SCRAP BOT RUNNING), the S.C.O.R.E. badge and the Hints button.
     """
     HEIGHT = 86
 
     def __init__(self, master):
-        super().__init__(master, height=self.HEIGHT, bg=T.P["blue_band"], highlightthickness=0, bd=0)
+        super().__init__(master, height=self.HEIGHT, bg=T.P["band"], highlightthickness=0, bd=0)
         self.state_text, self.state_on = "STANDBY", False
-        self.boost_text, self.boost_color = "", T.P["cream_dim"]
+        self.boost_text, self.boost_color = "", T.P["text_dim"]
         self.use_boosters = load_config().get(USE_BOOSTERS_KEY, True) is not False   # the tickbox next to it
         self._pulse = 0
-        self.right = tk.Frame(self, bg=T.P["blue_deep"])
+        self.right = tk.Frame(self, bg=T.P["band_deep"])
         self.hints_btn = T.Button(self.right, "Hints", kind="default", key="H", small=True, height=26,
-                                  bg=T.P["blue_deep"])
+                                  bg=T.P["band_deep"])
         self.hints_btn.pack(side="right")
         self._drawn_w, self._redraw_id = None, None
         self.bind("<Configure>", self._on_configure)
@@ -294,7 +294,7 @@ class HeaderBand(tk.Canvas):
         if self.state_on:
             self._pulse = (self._pulse + 1) % 12
             lit = self._pulse < 7
-            self.itemconfigure("light", fill=T.P["gold"] if lit else T.P["gold_dim"])
+            self.itemconfigure("light", fill=T.P["accent"] if lit else T.P["accent_dim"])
         self.after(140, self._tick)
 
     def draw(self):
@@ -304,24 +304,24 @@ class HeaderBand(tk.Canvas):
         self.delete("all")
         self._drawn_w = self.winfo_width()
         w, h = max(self.winfo_width(), 400), self.HEIGHT
-        top, bot = T.P["blue_band"], T.P["blue_deep"]
+        top, bot = T.P["band"], T.P["band_deep"]
         mix = lambda a, b, t: "#" + "".join(f"{int(int(a[i:i + 2], 16) * (1 - t) + int(b[i:i + 2], 16) * t):02x}"
                                            for i in (1, 3, 5))
         for y in range(0, h, 2):
             self.create_rectangle(0, y, w, y + 2, fill=mix(top, bot, y / h), outline="")
-        # the gold rule the band sits on, and a thin cream line above it
-        self.create_rectangle(0, h - 3, w, h, fill=T.P["gold"], outline="")
-        self.create_line(0, h - 5, w, h - 5, fill=mix(T.P["cream"], bot, 0.75))
-        emblem = T.brand_image("emblem", height=60)      # your own picture in src/brand/, else the drawn gear
+        # the pink rule the band sits on, and a thin bone line above it
+        self.create_rectangle(0, h - 3, w, h, fill=T.P["accent"], outline="")
+        self.create_line(0, h - 5, w, h - 5, fill=mix(T.P["text"], bot, 0.75))
+        emblem = T.brand_image("emblem", height=60)      # your own picture in src/brand/, else the drawn stand-in
         if emblem:
             self.create_image(46, h / 2 - 2, image=emblem)
         else:
             T.draw_emblem(self, 46, h / 2 - 2, 27)
-        self.create_text(88, h / 2 - 12, text="B FOR BRAHMIN", font=T.FONT["brand"], fill=T.P["cream"], anchor="w")
+        self.create_text(88, h / 2 - 12, text="B FOR BRAHMIN", font=T.FONT["brand"], fill=T.P["text"], anchor="w")
         x = 88 + T.FONT["brand"].measure("B FOR BRAHMIN") + 10
-        self.create_text(x, h / 2 - 9, text="CONTROL TERMINAL", font=T.FONT["h"], fill=T.P["gold"], anchor="w")
+        self.create_text(x, h / 2 - 9, text="CONTROL TERMINAL", font=T.FONT["h"], fill=T.P["accent"], anchor="w")
         self.create_text(89, h / 2 + 15, text="Automated events, scrapping and S.C.O.R.E. boosts for Fallout 76",
-                         font=T.FONT["brand_sub"], fill=mix(T.P["cream"], bot, 0.25), anchor="w")
+                         font=T.FONT["brand_sub"], fill=mix(T.P["text"], bot, 0.25), anchor="w")
         # right side: status light + state, boost badge under it, Hints button
         rx = w - 20
         logo = T.brand_image("logo", height=60)        # maker's mark between the name and the status
@@ -329,10 +329,10 @@ class HeaderBand(tk.Canvas):
             self.create_image(rx - 300, h / 2 - 2, image=logo, anchor="e")
         self.create_window(rx, 18, window=self.right, anchor="ne")
         sx = rx - self.hints_btn.winfo_reqwidth() - 22
-        light = T.P["gold"] if self.state_on else T.P["muted"]
+        light = T.P["accent"] if self.state_on else T.P["muted"]
         self.create_oval(sx - 9, 24, sx - 1, 32, fill=light, outline="", tags="light")
         self.create_text(sx - 16, 28, text=self.state_text, font=T.FONT["body_b"],
-                         fill=T.P["cream"] if self.state_on else T.P["cream_dim"], anchor="e")
+                         fill=T.P["text"] if self.state_on else T.P["text_dim"], anchor="e")
         badge_w = T.FONT["body_b"].measure(self.boost_text) if self.boost_text else 0
         if self.boost_text:
             self.create_text(rx, 60, text=self.boost_text, font=T.FONT["body_b"], fill=self.boost_color, anchor="e")
@@ -352,14 +352,14 @@ class HeaderBand(tk.Canvas):
             x1, cy = rx, 75
         x0 = x1 - total
         on = self.use_boosters
-        col = T.P["gold"] if on else T.P["cream_dim"]
+        col = T.P["accent"] if on else T.P["text_dim"]
         self.create_rectangle(x0, cy - box / 2, x0 + box, cy + box / 2, outline=col, width=2,
-                              fill=T.P["gold"] if on else T.P["blue_deep"], tags="boostchk")
-        if on:   # the tick, dark on the gold
-            self.create_line(x0 + 3, cy, x0 + 6, cy + 3, x0 + 11, cy - 3, fill=T.P["blue_deep"], width=2,
+                              fill=T.P["accent"] if on else T.P["band_deep"], tags="boostchk")
+        if on:   # the tick, dark on the accent
+            self.create_line(x0 + 3, cy, x0 + 6, cy + 3, x0 + 11, cy - 3, fill=T.P["band_deep"], width=2,
                              tags="boostchk")
         self.create_text(x0 + box + 6, cy, text=label, font=font, anchor="w",
-                         fill=T.P["cream"] if on else T.P["cream_dim"], tags="boostchk")
+                         fill=T.P["text"] if on else T.P["text_dim"], tags="boostchk")
         self.create_rectangle(x0 - 4, cy - 10, x1 + 4, cy + 10, outline="", fill="", tags="boostchk")  # whole click area
         self.tag_bind("boostchk", "<Button-1>", self.toggle_boosters)
         self.tag_bind("boostchk", "<Enter>", lambda e: self.config(cursor="hand2"))
@@ -371,7 +371,7 @@ class Field(tk.Frame):
 
     def __init__(self, master, label, var, browse=None, tip=None):
         super().__init__(master, bg=T.P["panel"])
-        lbl = T.label(self, label, role="body", fg=T.P["cream_dim"], width=17, anchor="w")
+        lbl = T.label(self, label, role="body", fg=T.P["text_dim"], width=17, anchor="w")
         lbl.pack(side="left")
         self.entry = T.Entry(self, textvariable=var)
         self.entry.pack(side="left", fill="x", expand=True, ipady=3)
@@ -391,26 +391,26 @@ class TabStrip(tk.Frame):
         super().__init__(master, bg=T.P["bg"])
         self.names, self.on_select, self.current = names, on_select, 0
         self.labels = []
-        T.label(self, "Z)", role="small", fg=T.P["gold_dim"], bg=T.P["bg"]).pack(side="left", padx=(2, 10))
+        T.label(self, "Z)", role="small", fg=T.P["accent_dim"], bg=T.P["bg"]).pack(side="left", padx=(2, 10))
         for i, n in enumerate(names):
-            lbl = tk.Label(self, text=n.upper(), font=T.FONT["h"], bg=T.P["bg"], fg=T.P["cream_dim"], padx=12,
+            lbl = tk.Label(self, text=n.upper(), font=T.FONT["h"], bg=T.P["bg"], fg=T.P["text_dim"], padx=12,
                            pady=4, cursor="hand2")
             lbl.pack(side="left", padx=1)
             lbl.bind("<Button-1>", lambda e, i=i: self.select(i))
             lbl.bind("<Enter>", lambda e, i=i: self._hover(i, True))
             lbl.bind("<Leave>", lambda e, i=i: self._hover(i, False))
             self.labels.append(lbl)
-        T.label(self, "C)", role="small", fg=T.P["gold_dim"], bg=T.P["bg"]).pack(side="left", padx=(10, 0))
+        T.label(self, "C)", role="small", fg=T.P["accent_dim"], bg=T.P["bg"]).pack(side="left", padx=(10, 0))
         self.paint()
 
     def _hover(self, i, on):
         if i != self.current:
-            self.labels[i].config(fg=T.P["cream"] if on else T.P["cream_dim"])
+            self.labels[i].config(fg=T.P["text"] if on else T.P["text_dim"])
 
     def paint(self):
         for i, lbl in enumerate(self.labels):
             sel = i == self.current
-            lbl.config(bg=T.P["gold"] if sel else T.P["bg"], fg=T.P["ink"] if sel else T.P["cream_dim"])
+            lbl.config(bg=T.P["accent"] if sel else T.P["bg"], fg=T.P["ink"] if sel else T.P["text_dim"])
 
     def select(self, i):
         self.current = i % len(self.names)

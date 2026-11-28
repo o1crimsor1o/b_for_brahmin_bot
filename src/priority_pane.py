@@ -24,12 +24,12 @@ COLORS = {}
 def _colors():   # rebuilt whenever the display colour changes
     COLORS.update({
         "row":        P["panel_hi"],
-        "row_hover":  P["gold"],
-        "row_drag":   P["gold_dim"],
-        "text":       P["cream"],
-        "subtext":    P["cream_dim"],
+        "row_hover":  P["accent"],
+        "row_drag":   P["accent_dim"],
+        "text":       P["text"],
+        "subtext":    P["text_dim"],
         "sel_text":   P["ink"],
-        "indicator":  P["gold"],
+        "indicator":  P["accent"],
         "off_panel":  P["off_panel"],
         "off_row":    P["panel"],
         "off_text":   P["off"],
@@ -116,7 +116,7 @@ class EventPriorityPane(T.Panel):
         for i, kind in enumerate(self.order):
             f = tk.Frame(self.list, bg=COLORS["row"], padx=6, pady=4, cursor="fleur")
             f.pack(fill="x", pady=1)
-            rank = tk.Label(f, text=self._rank_text(kind, i), width=2, font=T.FONT["num"], bg=COLORS["row"], fg=P["gold"])
+            rank = tk.Label(f, text=self._rank_text(kind, i), width=2, font=T.FONT["num"], bg=COLORS["row"], fg=P["accent"])
             rank.pack(side="left", anchor="n")
             body = tk.Frame(f, bg=COLORS["row"])
             body.pack(side="left", padx=(4, 0))      # left-aligned text: only the row's own strip stretches
@@ -167,7 +167,7 @@ class EventPriorityPane(T.Panel):
             return COLORS["row_drag"], COLORS["sel_text"], COLORS["sel_text"], COLORS["sel_text"]
         if i == getattr(self, "_hover_idx", None):
             return COLORS["row_hover"], COLORS["sel_text"], COLORS["sel_text"], COLORS["sel_text"]
-        return COLORS["row"], COLORS["text"], COLORS["subtext"], P["gold"]
+        return COLORS["row"], COLORS["text"], COLORS["subtext"], P["accent"]
 
     def _paint_row(self, i):
         r = self.rows[i]
@@ -310,13 +310,13 @@ class EventPriorityPane(T.Panel):
         if "ignore" not in row:
             return
         on = row["kind"] in self._ignored_now()
-        selected = bg == P["gold"]
+        selected = bg == P["accent"]
         if not self._enabled:
             colour = sub
         elif selected:
             colour = COLORS["sel_text"]
         else:
-            colour = P["gold"] if on else sub
+            colour = P["accent"] if on else sub
         row["ignore"].config(fg=colour, cursor="hand2" if self._enabled else "arrow")
         if on and self._enabled and not selected:       # an ignored row reads dimmed
             row["name"].config(fg=sub)

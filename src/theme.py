@@ -1,6 +1,6 @@
 """
-The Control Panel's look: Fallout 76's own menu language (black glass panels, cream text, the yellow selection
-bar, KEY) LABEL hints) under a blue-and-gold product band. Everything visual lives here; the panes only use it.
+The Control Panel's look: Fallout 76's own menu language (dark panels, KEY) LABEL hints, a selection bar) in
+brahmin colours: warm aubergine panels, bone text, a brahmin-skin pink bar, under a deep berry band. Everything visual lives here; the panes only use it.
 
     import theme as T
     T.init(root)                      # once, after tk.Tk(): fonts, ttk styles, window chrome
@@ -25,36 +25,37 @@ import log_once
 log = logging.getLogger("Brahmin.panel")
 
 # ---------------------------------------------------------------- palette
-VAULT_TEC = {
-    "bg":         "#0F1011",   # window: the black behind the game's menus
-    "panel":      "#17181B",   # panel glass
-    "panel_hi":   "#1E2024",   # rows, fields
-    "header":     "#26282D",   # panel title strip
-    "line":       "#3B3628",   # hairline, a gold gone dark
-    "gold":       "#F7D04A",   # the selection bar (the accent)
-    "gold_hi":    "#FFE070",
-    "gold_dim":   "#9C8237",
-    "cream":      "#F2E4AE",   # the game's text colour
-    "cream_dim":  "#A69C7A",
-    "muted":      "#6F6A57",
-    "ink":        "#17140C",   # text on the yellow bar
-    "field":      "#0B0C0D",
-    "blue":       "#2F86FF",   # S.C.O.R.E. blue
-    "blue_band":  "#16407F",   # the header band
-    "blue_deep":  "#0B2149",
-    "red":        "#E4573F",
-    "green":      "#9ACD5E",
-    "amber":      "#FFB547",
-    "off":        "#4C4940",   # locked / disabled text
-    "off_panel":  "#141517",
+BRAHMIN = {
+    "bg":         "#191216",   # window: hide in shadow, a warm aubergine rather than black
+    "panel":      "#221A1E",   # panel
+    "panel_hi":   "#2C2228",   # rows, fields
+    "header":     "#33252D",   # panel title strip
+    "line":       "#55394A",   # hairline
+    "accent":     "#F4A3BE",   # brahmin-skin pink: the selection bar, keys, highlights
+    "accent_hi":  "#FFC4D7",
+    "accent_dim": "#9A5C72",
+    "text":       "#F7E8EC",   # bone, warmed by the pink
+    "text_dim":   "#BDA3AD",
+    "muted":      "#8E7580",
+    "ink":        "#2B0F1C",   # text on the pink bar
+    "field":      "#130D10",
+    "score":      "#5FD3CB",   # S.C.O.R.E.: teal, so it never reads as the pink accent
+    "band":       "#5B1E3C",   # the header band: deep berry
+    "band_deep":  "#33101F",
+    "red":        "#FF7A4D",   # failed / errors: an orange red, never mistaken for the pink
+    "green":      "#A6DB7E",
+    "amber":      "#FFC46B",
+    "off":        "#725B66",   # locked / disabled text
+    "off_panel":  "#1D1519",
 }
-P = dict(VAULT_TEC)            # the live palette: every widget reads it when it is built
+P = dict(BRAHMIN)            # the live palette: every widget reads it when it is built
 
-# Display colours, like the Pip-Boy's: Vault-Tec is the full blue-and-gold look; every other one turns the whole
-# panel (pictures included) into one colour, the way the Pip-Boy screen does.
-PRESETS = [("Vault-Tec", None), ("Pip-Boy Green", "#1AFF80"), ("Amber", "#FFB642"), ("Blue", "#2ECFFF"),
+# Display colours, like the Pip-Boy's: Brahmin is the full pink-on-berry look; every other one turns the whole
+# panel (pictures included) into one colour, the way the Pip-Boy screen does. Every text colour above meets WCAG
+# contrast on the surface it is used on (body text 7:1, secondary 4.5:1); tests/test_theme.py holds it to that.
+PRESETS = [("Brahmin", None), ("Pip-Boy Green", "#1AFF80"), ("Amber", "#FFB642"), ("Blue", "#2ECFFF"),
            ("White", "#E8F4FF"), ("Red", "#FF4A3D")]
-DEFAULT_PRESET = "Vault-Tec"
+DEFAULT_PRESET = "Brahmin"
 current = {"preset": DEFAULT_PRESET, "accent": None}
 _listeners = []
 
@@ -106,16 +107,16 @@ def monochrome(accent):
     out = {
         "bg": mix(k, a, 0.04), "panel": panel, "panel_hi": mix(k, a, 0.13), "header": mix(k, a, 0.18),
         "line": mix(k, a, 0.34), "field": mix(k, a, 0.02),
-        "gold": a, "gold_hi": mix(a, w, 0.35), "gold_dim": mix(k, a, 0.62),
+        "accent": a, "accent_hi": mix(a, w, 0.35), "accent_dim": mix(k, a, 0.62),
         "ink": mix(k, a, 0.06),
-        "blue_band": mix(k, a, 0.22), "blue_deep": mix(k, a, 0.10),
+        "band": mix(k, a, 0.22), "band_deep": mix(k, a, 0.10),
     }
-    out["cream"] = lift(mix(a, w, 0.30), panel, 7.0)
-    out["cream_dim"] = lift(mix(k, a, 0.80), panel, 4.5)
+    out["text"] = lift(mix(a, w, 0.30), panel, 7.0)
+    out["text_dim"] = lift(mix(k, a, 0.80), panel, 4.5)
     out["muted"] = lift(mix(k, a, 0.55), panel, 3.0)
     out["off"] = lift(mix(k, a, 0.40), panel, 2.6)
     out["off_panel"] = mix(k, a, 0.055)
-    out["blue"] = lift(mix(a, w, 0.45), panel, 7.0)
+    out["score"] = lift(mix(a, w, 0.45), panel, 7.0)
     out["green"] = lift(mix("#7CD84B", a, 0.45), panel, 4.5)
     out["red"] = lift(mix("#FF4A3D", a, 0.22), panel, 4.5)
     out["amber"] = lift(mix("#FFB238", a, 0.45), panel, 4.5)
@@ -140,7 +141,7 @@ def set_palette(preset=None, accent=None):
     elif not (isinstance(accent, str) and len(accent) == 7 and accent.startswith("#")):
         preset, accent = DEFAULT_PRESET, None
     current.update(preset=preset, accent=accent)
-    P.update(VAULT_TEC if accent is None else monochrome(accent))   # same keys: no moment where P is empty
+    P.update(BRAHMIN if accent is None else monochrome(accent))   # same keys: no moment where P is empty
     _brand_cache.clear()
     for fn in list(_listeners):
         try:
@@ -217,8 +218,8 @@ def init(root):
     root.configure(bg=P["bg"])
     root.option_add("*Font", FONT["body"])
     root.option_add("*Background", P["panel"])
-    root.option_add("*Foreground", P["cream"])
-    root.option_add("*selectBackground", P["gold"])
+    root.option_add("*Foreground", P["text"])
+    root.option_add("*selectBackground", P["accent"])
     root.option_add("*selectForeground", P["ink"])
     _ttk_styles(root)
     set_icon(root)
@@ -228,8 +229,8 @@ def restyle(root):
     """After set_palette: window background, option defaults, ttk styles, title bar, icon."""
     root.configure(bg=P["bg"])
     root.option_add("*Background", P["panel"])
-    root.option_add("*Foreground", P["cream"])
-    root.option_add("*selectBackground", P["gold"])
+    root.option_add("*Foreground", P["text"])
+    root.option_add("*selectBackground", P["accent"])
     root.option_add("*selectForeground", P["ink"])
     _ttk_styles(root)
     set_icon(root)
@@ -242,18 +243,18 @@ def _ttk_styles(root):
     except tk.TclError:
         pass
     for orient in ("Vertical", "Horizontal"):
-        s.configure(f"Vault.{orient}.TScrollbar", troughcolor=P["field"], background=P["header"],
+        s.configure(f"Brahmin.{orient}.TScrollbar", troughcolor=P["field"], background=P["header"],
                     bordercolor=P["field"], lightcolor=P["header"], darkcolor=P["header"],
-                    arrowcolor=P["cream_dim"], gripcount=0, relief="flat", arrowsize=12)
-        s.map(f"Vault.{orient}.TScrollbar", background=[("active", P["gold_dim"]), ("pressed", P["gold"])],
+                    arrowcolor=P["text_dim"], gripcount=0, relief="flat", arrowsize=12)
+        s.map(f"Brahmin.{orient}.TScrollbar", background=[("active", P["accent_dim"]), ("pressed", P["accent"])],
               arrowcolor=[("active", P["ink"])])
-    s.configure("Vault.TCombobox", fieldbackground=P["field"], background=P["header"], foreground=P["cream"],
-                arrowcolor=P["gold"], bordercolor=P["line"], lightcolor=P["field"], darkcolor=P["field"],
-                selectbackground=P["field"], selectforeground=P["cream"], insertcolor=P["gold"], padding=3)
-    s.map("Vault.TCombobox", fieldbackground=[("readonly", P["field"])], bordercolor=[("focus", P["gold"])])
+    s.configure("Brahmin.TCombobox", fieldbackground=P["field"], background=P["header"], foreground=P["text"],
+                arrowcolor=P["accent"], bordercolor=P["line"], lightcolor=P["field"], darkcolor=P["field"],
+                selectbackground=P["field"], selectforeground=P["text"], insertcolor=P["accent"], padding=3)
+    s.map("Brahmin.TCombobox", fieldbackground=[("readonly", P["field"])], bordercolor=[("focus", P["accent"])])
     root.option_add("*TCombobox*Listbox.background", P["field"])
-    root.option_add("*TCombobox*Listbox.foreground", P["cream"])
-    root.option_add("*TCombobox*Listbox.selectBackground", P["gold"])
+    root.option_add("*TCombobox*Listbox.foreground", P["text"])
+    root.option_add("*TCombobox*Listbox.selectBackground", P["accent"])
     root.option_add("*TCombobox*Listbox.selectForeground", P["ink"])
 
 
@@ -275,16 +276,25 @@ def bolt_points(cx, cy, s):
 
 
 def draw_emblem(canvas, cx, cy, r, tag="emblem"):
-    canvas.create_polygon(gear_points(cx, cy, r, r * 0.80), fill=P["gold"], outline="", tags=tag)
-    canvas.create_oval(cx - r * 0.66, cy - r * 0.66, cx + r * 0.66, cy + r * 0.66, fill=P["blue_deep"],
-                       outline=P["gold_hi"], width=max(1, int(r * 0.06)), tags=tag)
-    canvas.create_polygon(bolt_points(cx, cy, r * 0.48), fill=P["cream"], outline="", tags=tag)
+    canvas.create_polygon(gear_points(cx, cy, r, r * 0.80), fill=P["accent"], outline="", tags=tag)
+    canvas.create_oval(cx - r * 0.66, cy - r * 0.66, cx + r * 0.66, cy + r * 0.66, fill=P["band_deep"],
+                       outline=P["accent_hi"], width=max(1, int(r * 0.06)), tags=tag)
+    canvas.create_polygon(bolt_points(cx, cy, r * 0.48), fill=P["text"], outline="", tags=tag)
 
 
 def set_icon(win):
-    """Window / taskbar icon: the emblem, rendered with Pillow when it is there."""
+    """Window / taskbar icon: in the Brahmin colours the full-colour app icon (src/brand/icon.png, the same as the
+    app menu's), in a one-colour display the emblem in that colour; the drawn gear if neither is there."""
     try:
         from PIL import Image, ImageDraw, ImageTk
+        icon = brand_file("icon") if not is_monochrome() else None
+        if icon:
+            with Image.open(icon) as src:
+                sq = src.convert("RGBA")
+            imgs = [ImageTk.PhotoImage(sq.resize((n, n), Image.LANCZOS)) for n in (16, 32, 48, 64)]
+            win.iconphoto(True, *imgs)
+            win._brahmin_icons = imgs
+            return
         em = brand_pil("emblem", height=128)
         if em is not None:
             side = max(em.size)
@@ -292,7 +302,7 @@ def set_icon(win):
             sq.paste(em, ((side - em.width) // 2, (side - em.height) // 2))
             imgs = [ImageTk.PhotoImage(sq.resize((n, n), Image.LANCZOS)) for n in (16, 32, 48, 64)]
             win.iconphoto(True, *imgs)
-            win._vault_icons = imgs
+            win._brahmin_icons = imgs
             return
         imgs = []
         for size in (16, 32, 48, 64):
@@ -302,13 +312,13 @@ def set_icon(win):
             c, r = size * k / 2, size * k / 2 - 1
             hexrgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
             pts = gear_points(c, c, r, r * 0.80)
-            d.polygon(list(zip(pts[::2], pts[1::2])), fill=hexrgb(P["gold"]))
-            d.ellipse([c - r * 0.66, c - r * 0.66, c + r * 0.66, c + r * 0.66], fill=hexrgb(P["blue_deep"]))
+            d.polygon(list(zip(pts[::2], pts[1::2])), fill=hexrgb(P["accent"]))
+            d.ellipse([c - r * 0.66, c - r * 0.66, c + r * 0.66, c + r * 0.66], fill=hexrgb(P["band_deep"]))
             b = bolt_points(c, c, r * 0.48)
-            d.polygon(list(zip(b[::2], b[1::2])), fill=hexrgb(P["cream"]))
+            d.polygon(list(zip(b[::2], b[1::2])), fill=hexrgb(P["text"]))
             imgs.append(ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS)))
         win.iconphoto(True, *imgs)
-        win._vault_icons = imgs
+        win._brahmin_icons = imgs
     except Exception:
         log.warning("Couldn't set the window icon", exc_info=True)
 
@@ -516,7 +526,7 @@ def _recolour_lut(pal):
     """256 brightness steps -> RGB in the accent: five stops (near-black outlines, a dark tone, the accent, a pale
     tone, near-white), so the parts of a picture stay distinct instead of collapsing into one flat colour."""
     import numpy as np
-    k, w, acc = "#000000", "#FFFFFF", pal["P"]["gold"]
+    k, w, acc = "#000000", "#FFFFFF", pal["P"]["accent"]
     stops = [(0.0, mix(k, acc, 0.10)), (0.30, mix(k, acc, 0.42)), (0.60, acc), (0.82, mix(acc, w, 0.45)),
              (1.0, mix(acc, w, 0.82))]
     xs = np.linspace(0, 1, 256)
@@ -554,7 +564,7 @@ def _recolour_array(a, rng, lut):
 
 # How each picture is drawn: a one-colour mark in a palette colour, or a picture kept in colour (recoloured for
 # the one-colour displays).
-BRAND_STYLE = {"emblem": ("mark", "gold"), "logo": ("mark", "gold")}   # anything else (tab_*) is a picture
+BRAND_STYLE = {"emblem": ("mark", "accent"), "logo": ("mark", "accent")}   # anything else (tab_*) is a picture
 TAB_PICTURES = ("tab_events", "tab_friends", "tab_scrap", "tab_configuration")   # one per tab, under Session Stats
 TAB_PICTURE_ALIASES = {"tab_configuration": ("tab_settings",)}                      # older names still found
 
@@ -1066,15 +1076,15 @@ def tab_picture(name, height, width):
 
 # ---------------------------------------------------------------- Panel
 class Panel(tk.Frame):
-    """A titled panel: a dark title strip with a gold edge, then the body (put children in .body)."""
+    """A titled panel: a dark title strip with an accent edge, then the body (put children in .body)."""
 
     def __init__(self, master, text="", padx=10, pady=8, **kw):
         super().__init__(master, bg=P["panel"], highlightthickness=1, highlightbackground=P["line"], bd=0)
         self.head = tk.Frame(self, bg=P["header"])
         self.head.pack(fill="x")
-        self.edge = tk.Frame(self.head, bg=P["gold"], width=3)
+        self.edge = tk.Frame(self.head, bg=P["accent"], width=3)
         self.edge.pack(side="left", fill="y")
-        self.title = tk.Label(self.head, text=str(text).upper(), font=FONT["h"], bg=P["header"], fg=P["cream"],
+        self.title = tk.Label(self.head, text=str(text).upper(), font=FONT["h"], bg=P["header"], fg=P["text"],
                               anchor="w", padx=8, pady=4)
         self.title.pack(side="left")
         self.head_right = tk.Frame(self.head, bg=P["header"])
@@ -1083,21 +1093,21 @@ class Panel(tk.Frame):
         self.body.pack(fill="both", expand=True)
 
     def set_locked(self, locked):
-        """A locked panel (bot running): the gold edge and title dim."""
-        self.edge.config(bg=P["gold_dim"] if locked else P["gold"])
-        self.title.config(fg=P["cream_dim"] if locked else P["cream"])
+        """A locked panel (bot running): the accent edge and title dim."""
+        self.edge.config(bg=P["accent_dim"] if locked else P["accent"])
+        self.title.config(fg=P["text_dim"] if locked else P["text"])
 
 
 def label(master, text="", role="body", fg=None, **kw):
     bg = kw.pop("bg", None) or _bg(master)
-    return tk.Label(master, text=text, font=FONT[role], fg=fg or P["cream"], bg=bg, **kw)
+    return tk.Label(master, text=text, font=FONT[role], fg=fg or P["text"], bg=bg, **kw)
 
 
 def note(master, text="", **kw):
     """Small secondary text (explanations under a control)."""
     kw.setdefault("anchor", "w")
     kw.setdefault("justify", "left")
-    return label(master, text, role="small", fg=kw.pop("fg", P["cream_dim"]), **kw)
+    return label(master, text, role="small", fg=kw.pop("fg", P["text_dim"]), **kw)
 
 
 def rule(master, color=None, pady=6):
@@ -1133,9 +1143,9 @@ class Button(tk.Canvas):
     @staticmethod
     def styles():   # rest fill, rest outline, rest text, hover fill, hover text (read each draw: palette can change)
         return {
-            "primary": (P["gold"], P["gold"], P["ink"], P["gold_hi"], P["ink"]),
-            "default": (P["panel_hi"], P["gold_dim"], P["cream"], P["gold"], P["ink"]),
-            "ghost":   (None, None, P["cream_dim"], None, P["gold"]),
+            "primary": (P["accent"], P["accent"], P["ink"], P["accent_hi"], P["ink"]),
+            "default": (P["panel_hi"], P["accent_dim"], P["text"], P["accent"], P["ink"]),
+            "ghost":   (None, None, P["text_dim"], None, P["accent"]),
             "danger":  (P["panel_hi"], P["red"], P["red"], P["red"], P["ink"]),
         }
 
@@ -1205,9 +1215,9 @@ class Button(tk.Canvas):
             fill = hfill if self._kind != "ghost" else None
             fg = hfg
             if self._kind == "default":
-                outline = P["gold"]
+                outline = P["accent"]
         if self._down and self._state != "disabled" and fill:
-            fill = P["gold_dim"] if self._kind in ("primary", "default") else fill
+            fill = P["accent_dim"] if self._kind in ("primary", "default") else fill
         if fill or outline:
             self.create_rectangle(0, 0, w - 1, h - 1, fill=fill or "", outline=outline or "", width=1)
         x = w / 2
@@ -1216,7 +1226,7 @@ class Button(tk.Canvas):
             kw_ = self._keyfont.measure(f"{self._key})") + 6
             total = kw_ + self._font.measure(label)
             x0 = (w - total) / 2
-            keyfg = fg if (self._hover or self._focus or self._kind == "primary") else P["gold"]
+            keyfg = fg if (self._hover or self._focus or self._kind == "primary") else P["accent"]
             if self._state == "disabled":
                 keyfg = P["off"]
             self.create_text(x0, h / 2, text=f"{self._key})", font=self._keyfont, fill=keyfg, anchor="w")
@@ -1265,7 +1275,7 @@ class Check(tk.Frame):
         self._cmd, self._state, self._hover = command, "normal", False
         self.box = tk.Canvas(self, width=14, height=14, bg=self._bgc, highlightthickness=0, bd=0)
         self.box.pack(side="left", pady=1)
-        self.text = tk.Label(self, text=text, font=FONT["body"], bg=self._bgc, fg=P["cream"], padx=5)
+        self.text = tk.Label(self, text=text, font=FONT["body"], bg=self._bgc, fg=P["text"], padx=5)
         self.text.pack(side="left")
         for w in (self, self.box, self.text):
             w.bind("<Button-1>", self._toggle)
@@ -1290,11 +1300,11 @@ class Check(tk.Frame):
         c.delete("all")
         on = bool(self.var.get())
         off = self._state == "disabled"
-        edge = P["off"] if off else (P["gold"] if (self._hover or on) else P["gold_dim"])
+        edge = P["off"] if off else (P["accent"] if (self._hover or on) else P["accent_dim"])
         c.create_rectangle(1, 1, 13, 13, outline=edge, fill=P["field"])
         if on:
-            c.create_rectangle(4, 4, 10, 10, fill=P["off"] if off else P["gold"], outline="")
-        self.text.config(fg=P["off"] if off else P["cream"])
+            c.create_rectangle(4, 4, 10, 10, fill=P["off"] if off else P["accent"], outline="")
+        self.text.config(fg=P["off"] if off else P["text"])
 
     def configure(self, cnf=None, **kw):
         kw = dict(cnf or {}, **kw)
@@ -1314,9 +1324,9 @@ class Check(tk.Frame):
 
 # ---------------------------------------------------------------- Entry / Listbox / Text
 def Entry(master, **kw):
-    opts = dict(bg=P["field"], fg=P["cream"], insertbackground=P["gold"], relief="flat", bd=0,
-                highlightthickness=1, highlightbackground=P["line"], highlightcolor=P["gold"],
-                disabledbackground=P["panel"], disabledforeground=P["off"], selectbackground=P["gold"],
+    opts = dict(bg=P["field"], fg=P["text"], insertbackground=P["accent"], relief="flat", bd=0,
+                highlightthickness=1, highlightbackground=P["line"], highlightcolor=P["accent"],
+                disabledbackground=P["panel"], disabledforeground=P["off"], selectbackground=P["accent"],
                 selectforeground=P["ink"], font=FONT["body"])
     opts.update(kw)
     e = tk.Entry(master, **opts)
@@ -1324,15 +1334,15 @@ def Entry(master, **kw):
 
 
 def style_listbox(lb):
-    lb.config(bg=P["field"], fg=P["cream"], selectbackground=P["gold"], selectforeground=P["ink"],
-              highlightthickness=1, highlightbackground=P["line"], highlightcolor=P["gold"], relief="flat",
+    lb.config(bg=P["field"], fg=P["text"], selectbackground=P["accent"], selectforeground=P["ink"],
+              highlightthickness=1, highlightbackground=P["line"], highlightcolor=P["accent"], relief="flat",
               bd=0, activestyle="none", disabledforeground=P["off"], font=FONT["body"])
     return lb
 
 
 def Scrollbar(master, **kw):
     orient = kw.get("orient", "vertical")
-    return ttk.Scrollbar(master, style=f"Vault.{'Vertical' if orient == 'vertical' else 'Horizontal'}.TScrollbar",
+    return ttk.Scrollbar(master, style=f"Brahmin.{'Vertical' if orient == 'vertical' else 'Horizontal'}.TScrollbar",
                          **kw)
 
 
@@ -1344,10 +1354,10 @@ class Dropdown(tk.Frame):
         super().__init__(master, bg=P["field"], highlightthickness=1, highlightbackground=P["line"],
                          cursor="hand2")
         self.var, self.values, self._cmd, self._state = variable, list(values), command, "normal"
-        self.text = tk.Label(self, textvariable=variable, font=FONT["body"], bg=P["field"], fg=P["cream"],
+        self.text = tk.Label(self, textvariable=variable, font=FONT["body"], bg=P["field"], fg=P["text"],
                              anchor="w", width=width, padx=6, pady=3)
         self.text.pack(side="left", fill="x", expand=True)
-        self.arrow = tk.Label(self, text="▾", font=FONT["body_b"], bg=P["field"], fg=P["gold"], padx=6)
+        self.arrow = tk.Label(self, text="▾", font=FONT["body_b"], bg=P["field"], fg=P["accent"], padx=6)
         self.arrow.pack(side="right")
         self._pop = None
         for w in (self, self.text, self.arrow):
@@ -1357,7 +1367,7 @@ class Dropdown(tk.Frame):
 
     def _edge(self, on):
         if self._state != "disabled":
-            self.config(highlightbackground=P["gold"] if on else P["line"])
+            self.config(highlightbackground=P["accent"] if on else P["line"])
 
     def open(self, _e=None):
         if self._state == "disabled":
@@ -1367,18 +1377,18 @@ class Dropdown(tk.Frame):
             return
         pop = tk.Toplevel(self)
         pop.overrideredirect(True)
-        pop.configure(bg=P["gold_dim"])
+        pop.configure(bg=P["accent_dim"])
         x, y = self.winfo_rootx(), self.winfo_rooty() + self.winfo_height()
         inner = tk.Frame(pop, bg=P["panel"])
         inner.pack(padx=1, pady=1, fill="both")
         for v in self.values:
             sel = v == self.var.get()
             row = tk.Label(inner, text=v, font=FONT["body"], anchor="w", padx=8, pady=3,
-                           bg=P["gold"] if sel else P["panel"], fg=P["ink"] if sel else P["cream"])
+                           bg=P["accent"] if sel else P["panel"], fg=P["ink"] if sel else P["text"])
             row.pack(fill="x")
-            row.bind("<Enter>", lambda e, r=row: r.config(bg=P["gold"], fg=P["ink"]))
-            row.bind("<Leave>", lambda e, r=row, s=sel: r.config(bg=P["gold"] if s else P["panel"],
-                                                                 fg=P["ink"] if s else P["cream"]))
+            row.bind("<Enter>", lambda e, r=row: r.config(bg=P["accent"], fg=P["ink"]))
+            row.bind("<Leave>", lambda e, r=row, s=sel: r.config(bg=P["accent"] if s else P["panel"],
+                                                                 fg=P["ink"] if s else P["text"]))
             row.bind("<Button-1>", lambda e, v=v: self._choose(v))
         pop.update_idletasks()
         pop.geometry(f"{max(self.winfo_width(), pop.winfo_reqwidth())}x{pop.winfo_reqheight()}+{x}+{y}")
@@ -1415,8 +1425,8 @@ class Dropdown(tk.Frame):
         if "state" in kw:
             self._state = "disabled" if str(kw.pop("state")) == "disabled" else "normal"
             off = self._state == "disabled"
-            self.text.config(fg=P["off"] if off else P["cream"])
-            self.arrow.config(fg=P["off"] if off else P["gold"])
+            self.text.config(fg=P["off"] if off else P["text"])
+            self.arrow.config(fg=P["off"] if off else P["accent"])
             for w in (self, self.text, self.arrow):
                 tk.Widget.configure(w, cursor="arrow" if off else "hand2")
         if kw:
@@ -1437,7 +1447,7 @@ class Slider(tk.Canvas):
         self._bgc = bg or _bg(master)
         super().__init__(master, width=length + 40, height=20, bg=self._bgc, highlightthickness=0, bd=0,
                          cursor="hand2", takefocus=1)
-        self.value, self._cmd, self.colour, self.length = int(value), command, colour or P["gold"], length
+        self.value, self._cmd, self.colour, self.length = int(value), command, colour or P["accent"], length
         for ev in ("<Button-1>", "<B1-Motion>"):
             self.bind(ev, lambda e: self.set(round((e.x - 6) / (self.length - 12) * 255)))
         self.bind("<MouseWheel>", lambda e: self.set(self.value + (4 if e.delta > 0 else -4)))
@@ -1462,14 +1472,14 @@ class Slider(tk.Canvas):
         self.create_rectangle(x0, y - 2, x1, y + 2, fill=P["field"], outline=P["line"])
         self.create_rectangle(x0, y - 2, x, y + 2, fill=self.colour, outline="")
         focus = self.focus_get() is self
-        self.create_rectangle(x - 5, y - 7, x + 5, y + 7, fill=P["gold"] if focus else P["cream"], outline="")
-        self.create_text(self.length + 34, y, text=str(self.value), font=FONT["small"], fill=P["cream_dim"],
+        self.create_rectangle(x - 5, y - 7, x + 5, y + 7, fill=P["accent"] if focus else P["text"], outline="")
+        self.create_text(self.length + 34, y, text=str(self.value), font=FONT["small"], fill=P["text_dim"],
                          anchor="e")
 
 
 # ---------------------------------------------------------------- Tooltip
 class Tooltip:
-    """Hover help: a small dark card with a gold edge, after half a second."""
+    """Hover help: a small dark card with an accent edge, after half a second."""
 
     def __init__(self, widget, text, wrap=260):
         self.widget, self.text, self.wrap = widget, text, wrap
@@ -1492,9 +1502,9 @@ class Tooltip:
         y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
         tw = tk.Toplevel(self.widget)
         tw.overrideredirect(True)
-        tw.configure(bg=P["gold_dim"])
+        tw.configure(bg=P["accent_dim"])
         tk.Label(tw, text=self.text, justify="left", wraplength=self.wrap, font=FONT["small"], bg=P["panel"],
-                 fg=P["cream"], padx=8, pady=5).pack(padx=1, pady=1)
+                 fg=P["text"], padx=8, pady=5).pack(padx=1, pady=1)
         tw.geometry(f"+{x}+{y}")
         self._tw = tw
 
@@ -1517,12 +1527,12 @@ def ask(parent, title, message, options=("OK",), default=0, cancel=None, tone="i
     win.title(title)
     win.transient(root)
     win.resizable(False, False)
-    win.configure(bg=P["gold"] if tone != "error" else P["red"])
+    win.configure(bg=P["accent"] if tone != "error" else P["red"])
     box = tk.Frame(win, bg=P["panel"], padx=26, pady=18)
     box.pack(padx=2, pady=2)
     tk.Label(box, text=title, font=FONT["dialog_title"], bg=P["panel"],
-             fg=P["red"] if tone == "error" else P["cream"]).pack()
-    tk.Label(box, text=message, font=FONT["body"], bg=P["panel"], fg=P["cream"], wraplength=440,
+             fg=P["red"] if tone == "error" else P["text"]).pack()
+    tk.Label(box, text=message, font=FONT["body"], bg=P["panel"], fg=P["text"], wraplength=440,
              justify="center").pack(pady=(10, 14))
     state = {"i": default, "result": cancel}
     rows = []
@@ -1530,14 +1540,14 @@ def ask(parent, title, message, options=("OK",), default=0, cancel=None, tone="i
     def paint():
         for i, r in enumerate(rows):
             sel = i == state["i"]
-            r.config(bg=P["gold"] if sel else P["panel"], fg=P["ink"] if sel else P["cream"])
+            r.config(bg=P["accent"] if sel else P["panel"], fg=P["ink"] if sel else P["text"])
 
     def pick(i):
         state["result"] = i
         win.destroy()
 
     for i, opt in enumerate(options):
-        r = tk.Label(box, text=opt, font=FONT["body_b"], bg=P["panel"], fg=P["cream"], pady=3,
+        r = tk.Label(box, text=opt, font=FONT["body_b"], bg=P["panel"], fg=P["text"], pady=3,
                      width=max(12, max(len(o) for o in options) + 4), cursor="hand2")
         r.pack(pady=1)
         r.bind("<Enter>", lambda e, i=i: (state.__setitem__("i", i), paint()))
@@ -1545,7 +1555,7 @@ def ask(parent, title, message, options=("OK",), default=0, cancel=None, tone="i
         rows.append(r)
     paint()
     hints = "ENTER) SELECT" + ("    TAB) CANCEL" if cancel is not None or len(options) > 1 else "")
-    tk.Label(box, text=hints, font=FONT["tiny"], bg=P["panel"], fg=P["cream_dim"]).pack(pady=(14, 0))
+    tk.Label(box, text=hints, font=FONT["tiny"], bg=P["panel"], fg=P["text_dim"]).pack(pady=(14, 0))
 
     def move(d):
         state["i"] = (state["i"] + d) % len(options)

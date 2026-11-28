@@ -976,7 +976,7 @@ def setup_main_app_window(root_window, start_tab=0):
     tk.Frame(footer, bg=T.P["line"], height=1).pack(side=tk.TOP, fill=tk.X)
     bar = tk.Frame(footer, bg=T.P["header"], padx=14, pady=5)
     bar.pack(fill=tk.X)
-    status_label_main = StatusLabel(bar, text="Ready.", anchor='w', bg=T.P["header"], fg=T.P["cream_dim"],
+    status_label_main = StatusLabel(bar, text="Ready.", anchor='w', bg=T.P["header"], fg=T.P["text_dim"],
                                     font=T.FONT["small"])
     status_label_main.pack(side=tk.LEFT, fill=tk.X, expand=True)
     exit_button = T.Button(bar, "Exit", command=on_app_closing, kind="ghost", small=True, height=22,
@@ -986,8 +986,8 @@ def setup_main_app_window(root_window, start_tab=0):
                       ("F4", "Switch bot")):
         cell = tk.Frame(bar, bg=T.P["header"])
         cell.pack(side=tk.RIGHT, padx=(0, 16))
-        tk.Label(cell, text=f"{key})", font=T.FONT["small"], bg=T.P["header"], fg=T.P["gold"]).pack(side=tk.LEFT)
-        tk.Label(cell, text=what.upper(), font=T.FONT["button_s"], bg=T.P["header"], fg=T.P["cream"]).pack(
+        tk.Label(cell, text=f"{key})", font=T.FONT["small"], bg=T.P["header"], fg=T.P["accent"]).pack(side=tk.LEFT)
+        tk.Label(cell, text=what.upper(), font=T.FONT["button_s"], bg=T.P["header"], fg=T.P["text"]).pack(
             side=tk.LEFT, padx=(3, 0))
 
     lock_state = {}
@@ -1085,14 +1085,14 @@ def setup_main_app_window(root_window, start_tab=0):
             set_boost_badge("active")          # the time left counts down (redrawn only when the text changes)
         root_window.after(150, poll_live)
 
-    # S.C.O.R.E. blue in every display colour (lifted just enough to read on that colour's header band)
-    score_blue = T.lift(T.VAULT_TEC["blue"], T.P["blue_band"], 4.5)
-    BOOST_BADGES = {"active": ("SCORE BOOST ACTIVE", score_blue), "out": ("NEED MORE BOOSTS", T.P["muted"])}
+    # S.C.O.R.E. teal in every display colour (lifted just enough to read on that colour's header band)
+    score_colour = T.lift(T.BRAHMIN["score"], T.P["band"], 4.5)
+    BOOST_BADGES = {"active": ("SCORE BOOST ACTIVE", score_colour), "out": ("NEED MORE BOOSTS", T.P["muted"])}
 
     def set_boost_badge(state):
         """[SCORE BOOST ACTIVE] (12h left): the time left counts down from the bot's last read of the timer."""
         live_state["boost"] = state
-        text, color = BOOST_BADGES.get(state, ("", T.P["cream_dim"]))
+        text, color = BOOST_BADGES.get(state, ("", T.P["text_dim"]))
         left = live_status.time_left_text(*live_state["boost_time"]) if (state == "active" and
                                                                           live_state["boost_time"]) else None
         badge = (f"[{text}]" + (f" ({left})" if left else "")) if text else ""

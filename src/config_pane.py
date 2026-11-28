@@ -78,7 +78,7 @@ class ConfigurationPane(T.Panel):
     def _unimap(self):
         row = tk.Frame(self.body, bg=T.P["panel"])
         row.pack(fill=tk.X, pady=(3, 0))
-        label = T.label(row, "UniMap: checking ...", fg=T.P["cream_dim"], width=LABEL_W, anchor="w")
+        label = T.label(row, "UniMap: checking ...", fg=T.P["text_dim"], width=LABEL_W, anchor="w")
         label.pack(side=tk.LEFT)
         self.unimap_status = T.label(row, "", role="body", anchor="w")
         self.unimap_status.pack(side=tk.LEFT, fill=tk.X, expand=True)
@@ -93,7 +93,7 @@ class ConfigurationPane(T.Panel):
 
     def refresh_unimap(self):
         st = unimap_install.status(self.cfg.game.get(), self.cfg.prefs.get())
-        self.unimap_status.config(text=st.text, fg=(T.P["green"] if st.ok else T.P["gold"]))
+        self.unimap_status.config(text=st.text, fg=(T.P["green"] if st.ok else T.P["accent"]))
         for b in self.unimap_buttons:
             b.pack_forget()
         if not st.ok:
@@ -125,7 +125,7 @@ class ConfigurationPane(T.Panel):
         self.heading("Window")
         row = tk.Frame(body, bg=T.P["panel"])
         row.pack(fill=tk.X, pady=3)
-        T.label(row, "Player Resolution", fg=T.P["cream_dim"], width=LABEL_W, anchor="w").pack(side=tk.LEFT)
+        T.label(row, "Player Resolution", fg=T.P["text_dim"], width=LABEL_W, anchor="w").pack(side=tk.LEFT)
         self.res_menu = T.Dropdown(row, cfg.resolution, cfg.res_options, width=20,
                                    command=lambda choice: save_config_value(
                                        "player_resolution", res_mod.parse_res(choice) and choice.split()[0]))
@@ -138,7 +138,7 @@ class ConfigurationPane(T.Panel):
                      "without a restart.", wraplength=NOTE_W).pack(fill=tk.X, pady=(4, 0))
         T.note(body, "Note: this only stretches the game window. It does not change the resolution the game renders "
                      "at (the game keeps drawing at its own setting, so a bigger window is not sharper).",
-               wraplength=NOTE_W, fg=T.P["gold"]).pack(fill=tk.X, pady=(4, 0))
+               wraplength=NOTE_W, fg=T.P["accent"]).pack(fill=tk.X, pady=(4, 0))
 
     # ------------------------------------------------ a second game install (Steam and Game Pass)
     def _second_install(self):
@@ -181,7 +181,7 @@ class ConfigurationPane(T.Panel):
 
         custom = tk.Frame(body, bg=T.P["panel"])
         custom.pack(fill=tk.X, pady=(8, 0))
-        start = T.current["accent"] or T.VAULT_TEC["gold"]
+        start = T.current["accent"] or T.BRAHMIN["accent"]
         rgb = list(T._rgb(start))
         swatch = tk.Canvas(custom, width=46, height=46, highlightthickness=1, highlightbackground=T.P["line"], bd=0,
                            bg=start)
@@ -196,28 +196,28 @@ class ConfigurationPane(T.Panel):
         for i, (ch, col) in enumerate((("R", "#E4573F"), ("G", "#5FD068"), ("B", "#3D8BFF"))):
             r = tk.Frame(sliders, bg=T.P["panel"])
             r.pack(fill=tk.X)
-            T.label(r, ch, role="small", fg=T.P["cream_dim"], width=2).pack(side=tk.LEFT)
+            T.label(r, ch, role="small", fg=T.P["text_dim"], width=2).pack(side=tk.LEFT)
             T.Slider(r, rgb[i], command=lambda value, i=i: preview(i, value),
-                     colour=col if not T.is_monochrome() else T.P["gold"]).pack(side=tk.LEFT)
+                     colour=col if not T.is_monochrome() else T.P["accent"]).pack(side=tk.LEFT)
         T.Button(custom, "Use this colour", small=True, height=26,
                  command=lambda: self.on_colour("Custom", "#%02x%02x%02x" % tuple(rgb))).pack(
             side=tk.LEFT, padx=(14, 0))
-        T.note(body, "Every colour but Vault-Tec turns the whole panel, its pictures included, into that one colour, "
+        T.note(body, "Every colour but Brahmin turns the whole panel, its pictures included, into that one colour, "
                      "like the Pip-Boy screen.", wraplength=NOTE_W).pack(fill=tk.X, pady=(6, 0))
 
     def _chip(self, chips, name, accent):
         sel = T.current["preset"] == name
-        bg = T.P["gold"] if sel else T.P["panel_hi"]
+        bg = T.P["accent"] if sel else T.P["panel_hi"]
         chip = tk.Frame(chips, bg=bg, cursor="hand2", padx=8, pady=4)
         chip.pack(side=tk.LEFT, padx=(0, 6))
         sw = tk.Canvas(chip, width=12, height=12, highlightthickness=0, bd=0, bg=bg)
         sw.pack(side=tk.LEFT)
-        if accent is None:     # Vault-Tec: blue and gold
-            sw.create_rectangle(0, 0, 12, 12, fill=T.VAULT_TEC["blue_band"], outline="")
-            sw.create_rectangle(3, 3, 9, 9, fill=T.VAULT_TEC["gold"], outline="")
+        if accent is None:     # Brahmin: pink on berry
+            sw.create_rectangle(0, 0, 12, 12, fill=T.BRAHMIN["band"], outline="")
+            sw.create_rectangle(3, 3, 9, 9, fill=T.BRAHMIN["accent"], outline="")
         else:
             sw.create_rectangle(0, 0, 12, 12, fill=accent, outline="")
-        lbl = tk.Label(chip, text=name, font=T.FONT["button_s"], bg=bg, fg=T.P["ink"] if sel else T.P["cream"],
+        lbl = tk.Label(chip, text=name, font=T.FONT["button_s"], bg=bg, fg=T.P["ink"] if sel else T.P["text"],
                        padx=5)
         lbl.pack(side=tk.LEFT)
         for w in (chip, sw, lbl):

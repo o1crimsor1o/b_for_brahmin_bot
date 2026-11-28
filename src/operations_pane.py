@@ -59,8 +59,8 @@ class OperationsPane(EventPriorityPane):
 
     def _paint_extras(self, row, bg, fg, sub):
         on = row["op"] in self.locks
-        row["lock"].config(fg=(sub if not self._enabled else (P["gold"] if on and bg != P["gold"] else
-                                                               (COLORS["sel_text"] if bg == P["gold"] else sub))),
+        row["lock"].config(fg=(sub if not self._enabled else (P["accent"] if on and bg != P["accent"] else
+                                                               (COLORS["sel_text"] if bg == P["accent"] else sub))),
                            cursor="hand2" if self._enabled else "arrow")
         self._paint_lock(row)
 

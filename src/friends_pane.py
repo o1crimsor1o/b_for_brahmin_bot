@@ -33,9 +33,9 @@ COLORS = {}
 
 def _colors():   # rebuilt whenever the display colour changes
     COLORS.update({
-        "row": P["field"], "row_hi": P["panel_hi"], "text": P["cream"], "sub": P["cream_dim"],
-        "star_on": P["gold"], "heart_on": P["red"], "icon_off": T.mix(P["panel"], P["cream_dim"], 0.35),
-        "pic_on": P["blue"], "off_row": P["panel"], "off_text": P["off"],
+        "row": P["field"], "row_hi": P["panel_hi"], "text": P["text"], "sub": P["text_dim"],
+        "star_on": P["accent"], "heart_on": P["red"], "icon_off": T.mix(P["panel"], P["text_dim"], 0.35),
+        "pic_on": P["score"], "off_row": P["panel"], "off_text": P["off"],
     })
 
 
@@ -44,7 +44,7 @@ FONT_ICON = ("Segoe UI Symbol", 11)
 LIST_HEIGHT = 150   # px; more friends than fit scroll
 ICON_SHOWN = 22     # px; a friend's in-game icon (friend_icons/<name>.png, saved by the bot) next to the name
 ICON_WATCH_MS = 2000
-STATUS_ROLE = {"On Team": "green", "In Server": "green", "Online": "blue", "Visiting Private": "gold",
+STATUS_ROLE = {"On Team": "green", "In Server": "green", "Online": "score", "Visiting Private": "accent",
                "Offline": "red"}   # same colours as Rabbit Status
 STATUS_REDRAW_S = 30   # the "3m" after a status is redrawn this often
 
@@ -300,7 +300,7 @@ class FriendsPane(T.Panel):
             return
         try:
             from rabbit_pane import colour
-            fg = colour(STATUS_ROLE.get(text, "cream"))
+            fg = colour(STATUS_ROLE.get(text, "text"))
         except Exception:
             fg = COLORS["text"]
         c = self.canvas
@@ -325,7 +325,7 @@ class FriendsPane(T.Panel):
         item = c.create_text(cx, cy, text=glyph, font=font, fill=fg, tags=tags)
         c.tag_bind(tag, "<Button-1>", lambda e: command() if self._enabled else None)
         if on:
-            hot = P["gold_hi"] if color == COLORS["sub"] else color
+            hot = P["accent_hi"] if color == COLORS["sub"] else color
             c.tag_bind(tag, "<Enter>", lambda e: (c.itemconfigure(item, fill=hot), c.config(cursor="hand2")))
             c.tag_bind(tag, "<Leave>", lambda e: (c.itemconfigure(item, fill=fg), c.config(cursor="")))
         return x - w if right else x + w
@@ -433,7 +433,7 @@ class FriendsPane(T.Panel):
             d["live"] = True
             c.config(cursor="fleur")
             top = self._row_tops[d["i"]]
-            c.create_rectangle(0, top, 7680, top + self._row_h, fill=P["gold_dim"], outline="", tags="dragrow")
+            c.create_rectangle(0, top, 7680, top + self._row_h, fill=P["accent_dim"], outline="", tags="dragrow")
             c.tag_lower("dragrow")                     # the row's own text stays on top of its highlight
         y = c.canvasy(e.y)
         d["to"] = self._drop_index(y)
@@ -492,7 +492,7 @@ class FriendsPane(T.Panel):
 
 class PipToggle(tk.Canvas):
     """
-    An ON / OFF switch drawn like a Pip-Boy setting: two cells side by side, the chosen one lit as the yellow
+    An ON / OFF switch drawn like a Pip-Boy setting: two cells side by side, the chosen one lit as the
     selection bar (dark text on it), the other one dim. Click (or Space / Enter when focused) flips it.
     """
     W, H = 74, 20
@@ -525,7 +525,7 @@ class PipToggle(tk.Canvas):
         self.delete("all")
         w, h = self.W, self.H
         half = w // 2
-        lit = P["gold_hi"] if self._hover else P["gold"]
+        lit = P["accent_hi"] if self._hover else P["accent"]
         edge = (lit if self.enabled else P["off"])
         self.create_rectangle(0, 0, w - 1, h - 1, outline=edge, width=1)
         for k, (label, on) in enumerate((("OFF", not self.value), ("ON", self.value))):
@@ -537,7 +537,7 @@ class PipToggle(tk.Canvas):
                 self.create_rectangle(x0, 2, x1, h - 3, fill=P["off"], outline="")
                 fg = P["off_panel"]
             else:
-                fg = P["cream_dim"] if self.enabled else P["off"]
+                fg = P["text_dim"] if self.enabled else P["off"]
             self.create_text((x0 + x1) // 2, h // 2, text=label, fill=fg, font=T.FONT["button_s"])
 
 
@@ -568,7 +568,7 @@ class FriendPicturesDialog(tk.Toplevel):
         row.pack(fill="x")
         T.label(row, "Friend", role="body_b").pack(side="left")
         self.name_var = tk.StringVar(value=name)
-        self.combo = ttk.Combobox(row, textvariable=self.name_var, values=names, width=28, style="Vault.TCombobox",
+        self.combo = ttk.Combobox(row, textvariable=self.name_var, values=names, width=28, style="Brahmin.TCombobox",
                                   font=T.FONT["body"])
         self.combo.pack(side="left", padx=6)
         self.combo.bind("<<ComboboxSelected>>", lambda e: self.load_friend(self.name_var.get()))
@@ -593,13 +593,13 @@ class FriendPicturesDialog(tk.Toplevel):
             clear.pack(side="right")
             clear.bind("<Button-1>", lambda e, k=key: self.clear_slot(k))
             box = tk.Label(cell, width=36, height=4, bg=P["field"], fg=COLORS["sub"], font=T.FONT["small"],
-                           relief="flat", bd=0, highlightthickness=1, highlightbackground=P["gold_dim"],
+                           relief="flat", bd=0, highlightthickness=1, highlightbackground=P["accent_dim"],
                            cursor="hand2", justify="center")
             box.pack(fill="x")
             box._slot_key = key
             box.bind("<Button-1>", lambda e, k=key: self.choose(k))
-            box.bind("<Enter>", lambda e, b=box: b.config(highlightbackground=P["gold"]))
-            box.bind("<Leave>", lambda e, b=box: b.config(highlightbackground=P["gold_dim"]))
+            box.bind("<Enter>", lambda e, b=box: b.config(highlightbackground=P["accent"]))
+            box.bind("<Leave>", lambda e, b=box: b.config(highlightbackground=P["accent_dim"]))
             T.note(cell, what).pack(fill="x")
             self.boxes[key] = box
 
@@ -693,7 +693,7 @@ class FriendPicturesDialog(tk.Toplevel):
             field.paste(Image.blend(plate, Image.new("RGB", plate.size, dark), 0.78), (x0, y0))
             photo = ImageTk.PhotoImage(field)
             self._thumbs.append(photo)
-            box.config(image=photo, text=text, compound="center", width=bw, height=bh, fg=P["gold"])
+            box.config(image=photo, text=text, compound="center", width=bw, height=bh, fg=P["accent"])
             want = getattr(self, "_box_size", None)
             if want and not getattr(self, "_box_fixed", False):   # once: settle any pixel left over
                 self._box_fixed = True
