@@ -8,7 +8,6 @@ import json
 import logging
 import logging.handlers
 import time
-import webbrowser
 import threading
 import os
 import game_ini
@@ -43,6 +42,7 @@ from emote_pane import EmotesSection              # which emote when (learned of
 from stats_pane import StatsPane
 from rabbit_pane import RabbitStatus            # "Rabbit Status": the starred friend's state, in the command bar
 from scrap_pane import ScrapPane
+from config_pane import ConfigVars, ConfigurationPane
 import resolution as res_mod
 from version import VERSION
 import pause_control                              # F7 / Pause bot: the bot sends and reads nothing while paused
@@ -51,7 +51,7 @@ import unimap_install                             # UniMap: needed for "Walk to 
 import console_art                                # "Happy Event Running!" in the launcher's console
 from settings import (DISPLAY_FIELDS, drop_legacy_config, get_cached_data, load_config, reset_ini, save_cached_data,
                       save_config_value, save_scrap_sort, scrap_db_url)
-from panel_widgets import (ActionPane, CreateToolTip, Field, HeaderBand, HintsPanel, StatusLabel, TabStrip,
+from panel_widgets import (ActionPane, CreateToolTip, HeaderBand, HintsPanel, StatusLabel, TabStrip,
                            live_state)
 from window_place import (WINDOW_KEY, _parse_geometry, keep_window_fitting, place_window)
 
@@ -743,6 +743,20 @@ def setup_main_app_window(root_window, start_tab=0):
         f = filedialog.askopenfilename(filetypes=filetypes)
         if f: var.set(f)
 
+    def apply_display_colour(preset, accent=None):
+        save_config_value("display_color", {"preset": preset, "accent": accent})
+        T.set_palette(preset, accent)
+
+        def rebuild():
+            old = getattr(root_window, "_brahmin_scroller", None)
+            where = old.scroll_state() if old is not None else None   # a new colour must not throw the view to the top
+            clear_window()
+            setup_main_app_window(root_window, start_tab=3)
+            new = getattr(root_window, "_brahmin_scroller", None)
+            if where and new is not None and new is not old:
+                new.restore_scroll(where)
+        root_window.after(10, rebuild)
+
     running_now = lambda: bot_process is not None and bot_process.is_alive()
     # settings are locked while a bot runs, but NOT while it is paused (F7): changes are handed over on Resume
     locked_now = lambda: running_now() and not pause_control.is_paused()
@@ -891,9 +905,13 @@ def setup_main_app_window(root_window, start_tab=0):
     scrap_pane_ref = scrap_pane
     page_widgets.append(scrap_pane)
 
-    group_panel = T.Panel(pages, "Configuration", padx=12, pady=10)
-    group = group_panel.body
-    page_widgets.append(group_panel)
+    config_pane = ConfigurationPane(
+        pages, root_window,
+        ConfigVars(game=filepath1_var, tesseract=filepath2_var, prefs=filepath3_var, alt_game=filepath1_sec_var,
+                   alt_prefs=filepath3_sec_var, show_alt=show_secondary_var, use_alt=use_secondary_var,
+                   resolution=player_resolution_var, res_options=res_options),
+        browse, window_need, on_colour=apply_display_colour)
+    page_widgets.append(config_pane)
 
     import stats_pane as stats_mod
     # The open tab's picture sits at the bottom of the LEFT column, under the page (Scrap Bot, Events, ...), so the
@@ -952,169 +970,6 @@ def setup_main_app_window(root_window, start_tab=0):
 
     tabs.select(start_tab)
 
-    # --- Settings page ---
-    T.label(group, "Game and tools", role="body_b", anchor="w").pack(fill=tk.X, pady=(0, 6))
-    Field(group, "Fallout76.exe", filepath1_var, lambda: browse(filepath1_var),
-          "The game you play. Steam: .../steamapps/common/Fallout76/Fallout76.exe").pack(fill=tk.X, pady=3)
-    Field(group, "Tesseract", filepath2_var, lambda: browse(filepath2_var, filetypes=(("All", "*"),)),
-          "Tesseract OCR, which reads the screen. Usually /usr/bin/tesseract").pack(fill=tk.X, pady=3)
-    ini_types = (("INI", "*.ini"), ("All", "*.*"))
-    Field(group, "Fallout76Prefs.ini", filepath3_var, lambda: browse(filepath3_var, filetypes=ini_types),
-          "In the Proton prefix: .../compatdata/1151340/pfx/drive_c/users/steamuser/Documents/My Games/Fallout 76. "
-          "The bot sets its window size here.").pack(fill=tk.X, pady=3)
-
-    # --- UniMap: "Walk to a scrap bench" needs it, so the panel checks for it and offers to install it ---
-    unimap_row = tk.Frame(group, bg=T.P["panel"])
-    unimap_row.pack(fill=tk.X, pady=(3, 0))
-    unimap_label = T.label(unimap_row, "UniMap: checking ...", fg=T.P["cream_dim"], width=17, anchor="w")
-    unimap_label.pack(side=tk.LEFT)
-    unimap_status = T.label(unimap_row, "", role="body", anchor="w")
-    unimap_status.pack(side=tk.LEFT, fill=tk.X, expand=True)
-    unimap_install_btn = T.Button(unimap_row, "Install", command=lambda: do_unimap_install(), small=True, height=26)
-    unimap_nexus_btn = T.Button(unimap_row, "Get it from Nexus", command=lambda: webbrowser.open(unimap_install.NEXUS_URL),
-                                small=True, height=26)
-
-    def refresh_unimap_status():
-        st = unimap_install.status(filepath1_var.get(), filepath3_var.get())
-        unimap_status.config(text=st.text, fg=(T.P["green"] if st.ok else T.P["gold"]))
-        for b in (unimap_install_btn, unimap_nexus_btn):
-            b.pack_forget()
-        if not st.ok:
-            unimap_install_btn.pack(side=tk.LEFT, padx=(6, 0))
-            unimap_nexus_btn.pack(side=tk.LEFT, padx=(6, 0))
-        return st
-
-    def do_unimap_install():
-        def work():
-            ok, text = unimap_install.ensure(filepath1_var.get(), filepath3_var.get(), log=lambda m: None)
-            root_window.after(0, lambda: (refresh_unimap_status(),
-                              messagebox.showinfo("UniMap", text) if ok else messagebox.showwarning("UniMap", text)))
-        threading.Thread(target=work, daemon=True).start()
-    CreateToolTip(unimap_label, "Uni Map - Multi Map Extender (Nexus mod 1534): \"Walk to a scrap bench\" in the "
-                               "Scrap Bot box uses it to open the in-game fast travel map. Not needed otherwise.")
-    refresh_unimap_status()
-    # A silent check once at startup: if the archive is already sitting in Downloads or the app's mods folder (an
-    # earlier manual download, or one carried over by an update), install it without being asked.
-    def auto_unimap():
-        st = unimap_install.status(filepath1_var.get(), filepath3_var.get())
-        if not st.ok and unimap_install.find_archive():
-            ok, text = unimap_install.ensure(filepath1_var.get(), filepath3_var.get(), log=lambda m: None)
-            root_window.after(0, refresh_unimap_status)
-            if ok:
-                print("UniMap: " + text)
-    threading.Thread(target=auto_unimap, daemon=True).start()
-
-    T.rule(group, pady=(10, 8))
-    T.label(group, "Window", role="body_b", anchor="w").pack(fill=tk.X, pady=(0, 6))
-    row_res = tk.Frame(group, bg=T.P["panel"])
-    row_res.pack(fill=tk.X, pady=3)
-    T.label(row_res, "Player Resolution", fg=T.P["cream_dim"], width=17, anchor="w").pack(side=tk.LEFT)
-    res_menu = T.Dropdown(row_res, player_resolution_var, res_options, width=20,
-                          command=lambda v: save_config_value("player_resolution", res_mod.parse_res(v) and v.split()[0]))
-    res_menu.pack(side=tk.LEFT)
-    CreateToolTip(res_menu, "The size the game window goes to when you switch away from Bot Resolution "
-                            f"({res_mod.format_res(*res_mod.BOT_RESOLUTION)}). Locked while the bot runs.")
-    res_lock_note = T.note(row_res, "")
-    res_lock_note.pack(side=tk.LEFT, padx=(10, 0))
-    T.note(group, f"The bot reads the screen at {res_mod.format_res(*res_mod.BOT_RESOLUTION)}. F6 switches the open "
-                  "game between the two sizes without a restart.", wraplength=520).pack(fill=tk.X, pady=(4, 0))
-    T.note(group, "Note: this only stretches the game window. It does not change the resolution the game renders "
-                  "at (the game keeps drawing at its own setting, so a bigger window is not sharper).",
-           wraplength=520, fg=T.P["gold"]).pack(fill=tk.X, pady=(4, 0))
-
-    T.rule(group, pady=(10, 8))
-    row_toggle = tk.Frame(group, bg=T.P["panel"])
-    row_toggle.pack(fill=tk.X)
-    secondary_frame = tk.Frame(group, bg=T.P["panel"])
-
-    def toggle_secondary_view():
-        if show_secondary_var.get():
-            secondary_frame.pack(fill=tk.X, pady=(6, 0), after=row_toggle)
-            root_window.update_idletasks()     # the window grows if the opened section wouldn't fit
-            keep_window_fitting(root_window, max(window_need["size"][0], root_window.winfo_reqwidth()),
-                                max(window_need["size"][1], root_window.winfo_reqheight()))
-        else:
-            secondary_frame.pack_forget()
-
-    toggle_btn = T.Check(row_toggle, text="Second game install (Steam and Game Pass)", variable=show_secondary_var,
-                         command=toggle_secondary_view)
-    toggle_btn.pack(side=tk.LEFT)
-    CreateToolTip(toggle_btn, "Set up a second Fallout 76 executable, for example to run both the Steam and the "
-                              "Game Pass version.")
-    Field(secondary_frame, "Alt Fallout76.exe", filepath1_sec_var, lambda: browse(filepath1_sec_var)).pack(
-        fill=tk.X, pady=3)
-    Field(secondary_frame, "Alt Prefs.ini", filepath3_sec_var,
-          lambda: browse(filepath3_sec_var, filetypes=ini_types)).pack(fill=tk.X, pady=3)
-    use_row = tk.Frame(secondary_frame, bg=T.P["panel"])
-    use_row.pack(fill=tk.X, pady=(4, 0))
-    tk.Frame(use_row, bg=T.P["panel"], width=1).pack(side=tk.LEFT, padx=(0, 0))
-    T.Check(use_row, text="Use the second install instead of the first", variable=use_secondary_var).pack(
-        side=tk.LEFT)
-
-    # --- Display colour, like the Pip-Boy's: a preset, or your own colour from the R / G / B sliders ---
-    T.rule(group, pady=(10, 8))
-    T.label(group, "Display colour", role="body_b", anchor="w").pack(fill=tk.X, pady=(0, 6))
-    chips = tk.Frame(group, bg=T.P["panel"])
-    chips.pack(fill=tk.X)
-
-    def apply_display_colour(preset, accent=None):
-        save_config_value("display_color", {"preset": preset, "accent": accent})
-        T.set_palette(preset, accent)
-
-        def rebuild():
-            old = getattr(root_window, "_brahmin_scroller", None)
-            where = old.scroll_state() if old is not None else None   # a new colour must not throw the view to the top
-            clear_window()
-            setup_main_app_window(root_window, start_tab=3)
-            new = getattr(root_window, "_brahmin_scroller", None)
-            if where and new is not None and new is not old:
-                new.restore_scroll(where)
-        root_window.after(10, rebuild)
-
-    for name, accent in T.PRESETS:
-        sel = T.current["preset"] == name
-        chip = tk.Frame(chips, bg=T.P["gold"] if sel else T.P["panel_hi"], cursor="hand2", padx=8, pady=4)
-        chip.pack(side=tk.LEFT, padx=(0, 6))
-        sw = tk.Canvas(chip, width=12, height=12, highlightthickness=0, bd=0,
-                       bg=T.P["gold"] if sel else T.P["panel_hi"])
-        sw.pack(side=tk.LEFT)
-        if accent is None:     # Vault-Tec: blue and gold
-            sw.create_rectangle(0, 0, 12, 12, fill=T.VAULT_TEC["blue_band"], outline="")
-            sw.create_rectangle(3, 3, 9, 9, fill=T.VAULT_TEC["gold"], outline="")
-        else:
-            sw.create_rectangle(0, 0, 12, 12, fill=accent, outline="")
-        lbl = tk.Label(chip, text=name, font=T.FONT["button_s"], bg=chip.cget("bg"),
-                       fg=T.P["ink"] if sel else T.P["cream"], padx=5)
-        lbl.pack(side=tk.LEFT)
-        for w in (chip, sw, lbl):
-            w.bind("<Button-1>", lambda e, n=name: apply_display_colour(n))
-
-    custom = tk.Frame(group, bg=T.P["panel"])
-    custom.pack(fill=tk.X, pady=(8, 0))
-    start = T.current["accent"] or T.VAULT_TEC["gold"]
-    rgb = list(T._rgb(start))
-    swatch = tk.Canvas(custom, width=46, height=46, highlightthickness=1, highlightbackground=T.P["line"], bd=0,
-                       bg=start)
-    swatch.pack(side=tk.LEFT, padx=(0, 12))
-    sliders = tk.Frame(custom, bg=T.P["panel"])
-    sliders.pack(side=tk.LEFT)
-
-    def preview_rgb(i, v):
-        rgb[i] = v
-        swatch.config(bg="#%02x%02x%02x" % tuple(rgb))
-
-    for i, (ch, col) in enumerate((("R", "#E4573F"), ("G", "#5FD068"), ("B", "#3D8BFF"))):
-        r = tk.Frame(sliders, bg=T.P["panel"])
-        r.pack(fill=tk.X)
-        T.label(r, ch, role="small", fg=T.P["cream_dim"], width=2).pack(side=tk.LEFT)
-        T.Slider(r, rgb[i], command=lambda v, i=i: preview_rgb(i, v),
-                 colour=col if not T.is_monochrome() else T.P["gold"]).pack(side=tk.LEFT)
-    T.Button(custom, "Use this colour", small=True, height=26,
-             command=lambda: apply_display_colour("Custom", "#%02x%02x%02x" % tuple(rgb))).pack(
-        side=tk.LEFT, padx=(14, 0))
-    T.note(group, "Every colour but Vault-Tec turns the whole panel, its pictures included, into that one colour, "
-                  "like the Pip-Boy screen.", wraplength=520).pack(fill=tk.X, pady=(6, 0))
-
     # --- Footer: the game's hint bar ---
     footer = tk.Frame(root_window, bg=T.P["header"], highlightthickness=0)
     footer.pack(side=tk.BOTTOM, fill=tk.X, before=scroller)
@@ -1152,10 +1007,7 @@ def setup_main_app_window(root_window, start_tab=0):
         locked = locked_now()
         if locked != lock_state.get("locked"):       # only touch the widgets when it changes
             lock_state["locked"] = locked
-            if str(res_menu.cget("state")) != ("disabled" if locked else "normal"):
-                res_menu.config(state=tk.DISABLED if locked else tk.NORMAL)
-            res_lock_note.config(text="Locked while the bot runs" if locked else "")
-            group_panel.set_locked(locked)
+            config_pane.set_locked(locked)
         if str(b_stop.cget("state")) != ("normal" if running else "disabled"):
             b_stop.config(state=tk.NORMAL if running else tk.DISABLED)
         paused = running and pause_control.is_paused()
@@ -1258,7 +1110,7 @@ def setup_main_app_window(root_window, start_tab=0):
     def needed_sizes():
         """(width, height, roomy height): every page measured ONCE (it used to be twice: every page laid out
         eight times before the window showed). roomy = Configuration with the second-install section open."""
-        extra = 0 if show_secondary_var.get() else secondary_frame.winfo_reqheight() + 6
+        extra = 0 if show_secondary_var.get() else config_pane.secondary_frame.winfo_reqheight() + 6
         ws, hs, roomy = [], [], []
         for j in range(len(page_widgets)):
             pack_page(j)
