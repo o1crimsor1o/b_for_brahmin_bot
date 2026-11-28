@@ -37,6 +37,9 @@ def hint_sections():
             "[Visiting Private] and what the bot is doing about him: [Joining] / [In Server] / [Elsewhere] / "
             "[Finding] / [Waiting]. The last status stays up after the bot stops.",
             "The bot can't read the screen at Player Resolution. If you're taking over, press F5 first, then F6.",
+            "F8 saves the game's screen and what the bot reads on it (captures/ in the state folder), from anywhere. "
+            "When the bot misreads a screen, press F8 while it is up: tools/add_capture.py turns the picture into a "
+            "test, so the misread gets fixed and stays fixed.",
             "Start Bot / Start Scrap Bot don't restart an open game; they just switch the window to Bot Resolution.",
             "Player Resolution, Event Priority, Friends and the Scrap Bot settings lock while a bot runs. "
             "Press F5 to change them.",

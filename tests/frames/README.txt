@@ -1,7 +1,15 @@
 Real game captures for the screen-reading tests (tests/test_replay.py, RealFrames).
 
-Each capture is a 1280x800 PNG of the game window (the bot's debug/ screenshots are; so is a plain screenshot of
-the borderless game at the Bot Resolution). List what each one shows in expected.json:
+The quick way: when the bot misreads a screen, press F8 while that screen is up (the Control Panel saves the game
+window and what the bot reads on it in captures/ in the state folder), then
+
+    tools/add_capture.py ~/.local/share/brahmin/captures/<time>.png <a name>
+
+copies it here and lists what the bot read in expected.json. Correct the values it got wrong: the test then fails
+until the bot reads that screen right, and keeps it right afterwards.
+
+By hand: any 1280x800 PNG of the game window (the bot's debug/ screenshots are; so is a screenshot of the
+borderless game at the Bot Resolution), listed in expected.json:
 
     {
       "map_open_event_list.png": {"map_state": "open", "caps_prompt_visible": false},
@@ -9,6 +17,6 @@ the borderless game at the Bot Resolution). List what each one shows in expected
       "scrap_menu.png": {"workbench_menu": "scrap menu"}
     }
 
-Detectors that can be named: map_state (open / weak / closed), caps_prompt_visible (true / false),
-workbench_menu ("scrap menu" / "workbench menu" / null), camp_label_found (true / false).
-Add a capture whenever the bot misreads a screen: it then stays fixed.
+Detectors that can be named (src/frame_replay.py, DETECTORS): map_state (open / weak / closed),
+caps_prompt_visible (true / false), workbench_menu ("scrap menu" / "workbench menu" / null),
+camp_label_found (true / false).

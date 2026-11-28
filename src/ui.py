@@ -330,6 +330,37 @@ def on_global_f7_press():
     if root_tk_instance:
         root_tk_instance.after_idle(_toggle_pause_action)
 
+def _save_screen_action():
+    """F8: keep the game's screen and what the bot reads on it (capture.py), for a test of a misread."""
+    import capture
+
+    def show(text):
+        if status_label_main and status_label_main.winfo_exists():
+            status_label_main.config(text=text)
+
+    def work():
+        try:
+            png, readings, problem = capture.save()
+        except Exception as e:
+            logging.getLogger("Brahmin.panel").warning("Saving the screen failed", exc_info=True)
+            text = f"Status: Couldn't save the screen: {e}"
+        else:
+            if png is None:
+                text = f"Status: Screen not saved. {problem}"
+            else:
+                text = (f"Status: Screen saved for tests: {png}" + (f" ({problem})" if problem else
+                        " (tools/add_capture.py turns it into a test)"))
+        if root_tk_instance:
+            root_tk_instance.after(0, show, text)
+
+    show("Status: Saving the screen ...")
+    threading.Thread(target=work, daemon=True).start()
+
+
+def on_global_f8_press():
+    if root_tk_instance:
+        root_tk_instance.after_idle(_save_screen_action)
+
 def on_global_f5_press():
     if root_tk_instance:
         root_tk_instance.after_idle(_kill_bot_on_f5_action)
@@ -356,6 +387,8 @@ def start_global_f5_listener():
                 on_global_f6_press()
             elif key == pynput_keyboard.Key.f7:
                 on_global_f7_press()
+            elif key == pynput_keyboard.Key.f8:
+                on_global_f8_press()
             elif key == pynput_keyboard.Key.f4 and not held:   # Alt+F4 closes a window: never a bot switch
                 on_global_f4_press()
         except Exception:
@@ -982,7 +1015,8 @@ def setup_main_app_window(root_window, start_tab=0):
     exit_button = T.Button(bar, "Exit", command=on_app_closing, kind="ghost", small=True, height=22,
                            bg=T.P["header"])
     exit_button.pack(side=tk.RIGHT)
-    for key, what in (("H", "Hints"), ("Z / C", "Tabs"), ("F6", "Resolution"), ("F5", "Stop bot"),
+    for key, what in (("H", "Hints"), ("Z / C", "Tabs"), ("F8", "Save screen"), ("F6", "Resolution"),
+                      ("F5", "Stop bot"),
                       ("F4", "Switch bot")):
         cell = tk.Frame(bar, bg=T.P["header"])
         cell.pack(side=tk.RIGHT, padx=(0, 16))

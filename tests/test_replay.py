@@ -1,18 +1,12 @@
 import json
 import os
 
+import frame_replay
 import game
 import map_screen
 import testmain
 from tests import replay
 from tests.replay import ReplayCase
-
-DETECTORS = {
-    "map_state": lambda: testmain.map_state()[0],
-    "caps_prompt_visible": map_screen.caps_prompt_visible,
-    "workbench_menu": map_screen.workbench_menu,
-    "camp_label_found": map_screen.camp_label_found,
-}
 
 
 class IconSearch(ReplayCase):
@@ -65,4 +59,4 @@ class RealFrames(ReplayCase):
             self.show(replay.load(os.path.join(replay.FRAMES_DIR, name)))
             for detector, want in wants.items():
                 with self.subTest(frame=name, detector=detector):
-                    self.assertEqual(DETECTORS[detector](), want)
+                    self.assertEqual(frame_replay.DETECTORS[detector](), want)
