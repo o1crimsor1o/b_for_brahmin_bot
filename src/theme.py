@@ -102,27 +102,28 @@ def lift(c, against, ratio):
 def monochrome(accent):
     """
     A one-colour Pip-Boy palette from an accent colour: dark glass tinted with it, text and bars in it. Every text
-    role is lifted until it reads on the panel (WCAG ratios: body text 7:1, secondary 4.5:1, locked 2.6:1), so a
-    dark accent still gives readable text; the surfaces are spaced far enough apart to tell panels, rows and
+    role is lifted until it reads on the lightest surface it is drawn on (WCAG ratios: body text 7:1, secondary
+    4.5:1, locked 2.6:1) and the bar until dark text reads on it (7:1), so a dark accent still gives readable text; the surfaces are spaced far enough apart to tell panels, rows and
     fields apart. Failed / error keep a red cast and completed a green one, tinted toward the accent, so they stay
     distinguishable without breaking the one-colour look.
     """
     k, w = "#000000", "#FFFFFF"
-    a = lift(accent, "#000000", 6.0)          # the bar colour itself must read on black
+    a = lift(accent, "#000000", 7.5)          # dark text (ink) must read on the bar at 7:1
     panel = mix(k, a, 0.075)
     out = {
         "bg": mix(k, a, 0.04), "panel": panel, "panel_hi": mix(k, a, 0.13), "header": mix(k, a, 0.18),
         "line": mix(k, a, 0.34), "field": mix(k, a, 0.02),
         "accent": a, "accent_hi": mix(a, w, 0.35), "accent_dim": mix(k, a, 0.62),
-        "ink": mix(k, a, 0.06),
+        "ink": mix(k, a, 0.04),
         "band": mix(k, a, 0.22), "band_deep": mix(k, a, 0.10),
     }
-    out["text"] = lift(mix(a, w, 0.30), panel, 7.0)
-    out["text_dim"] = lift(mix(k, a, 0.80), panel, 4.5)
+    top = max((out[k_] for k_ in ("panel", "panel_hi", "header", "band")), key=luminance)   # the lightest surface
+    out["text"] = lift(mix(a, w, 0.30), top, 7.0)
+    out["text_dim"] = lift(mix(k, a, 0.80), top, 4.5)
     out["muted"] = lift(mix(k, a, 0.55), panel, 3.0)
     out["off"] = lift(mix(k, a, 0.40), panel, 2.6)
     out["off_panel"] = mix(k, a, 0.055)
-    out["score"] = lift(mix(a, w, 0.45), panel, 7.0)
+    out["score"] = lift(mix(a, w, 0.45), top, 7.0)
     out["green"] = lift(mix("#7CD84B", a, 0.45), panel, 4.5)
     out["red"] = lift(mix("#FF4A3D", a, 0.22), panel, 4.5)
     out["amber"] = lift(mix("#FFB238", a, 0.45), panel, 4.5)

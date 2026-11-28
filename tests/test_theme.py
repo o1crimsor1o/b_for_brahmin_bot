@@ -20,6 +20,12 @@ class Palette(unittest.TestCase):
     def test_brahmin_colours_are_readable(self):
         self.check(T.BRAHMIN, "Brahmin")
 
+    def test_every_one_colour_display_is_readable(self):
+        import itertools
+        grid = ["#%02X%02X%02X" % c for c in itertools.product((0, 64, 128, 192, 255), repeat=3)]
+        for accent in [a for _, a in T.PRESETS if a] + grid:      # every preset, and custom colours dark to light
+            self.check(T.monochrome(accent), accent)
+
     def test_every_one_colour_preset_has_the_same_keys(self):
         for name, accent in T.PRESETS:
             if accent:
