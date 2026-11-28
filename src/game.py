@@ -155,9 +155,9 @@ def open_exe():
             return False
 
         for i in range(10):
-            if switch_to_application(open_if_not_found=False, tries=1):
+            if switch_to_application(open_if_not_found=False, tries=1, quiet=True):
                 return True
-            logger.warning(f"Failed to switch window, attempt {i + 1}. Retrying in 5s.")
+            logger.info(f"Fallout 76 is starting: no window to switch to yet (try {i + 1} of 10). Looking again in 5s.")
             time.sleep(5)
         logger.error("Failed to switch to game window after multiple tries.")
         return False
@@ -217,25 +217,27 @@ def focus_window(hwnd):
     return False
 
 
-def switch_to_application(open_if_not_found=True, tries=FOCUS_TRIES):
+def switch_to_application(open_if_not_found=True, tries=FOCUS_TRIES, quiet=False):
     """
     Bring the game window to the front. Not running at all: start it (open_if_not_found). Running: up to `tries`
     goes at focusing its window (waiting for the window if the game is still starting). False if it never came to
-    the front: the caller decides (the event bot asks before restarting it: game_unreachable).
+    the front: the caller decides (the event bot asks before restarting it: game_unreachable). quiet: the caller is
+    waiting for a game that is starting and logs that itself (the per-try lines go to DEBUG).
     """
+    say = logger.debug if quiet else logger.warning
     pause_control.wait_if_paused()     # F7: the game is never brought back to the front while paused
     hwnd = find_game_window()
     if not hwnd:
         if fo76running():
-            logger.warning("Fallout 76 is running but its window isn't there (yet). Waiting for it.")
+            say("Fallout 76 is running but its window isn't there (yet). Waiting for it.")
             for _ in range(tries):
                 time.sleep(FOCUS_RETRY_WAIT)
                 hwnd = find_game_window()
                 if hwnd:
                     break
             else:
-                logger.error(f"Fallout 76 is running but no game window appeared in "
-                             f"{int(tries * FOCUS_RETRY_WAIT)}s.")
+                (logger.debug if quiet else logger.error)(
+                    f"Fallout 76 is running but no game window appeared in {int(tries * FOCUS_RETRY_WAIT)}s.")
                 return False
         else:
             logger.warning("Fallout 76 window not found (the game isn't running).")

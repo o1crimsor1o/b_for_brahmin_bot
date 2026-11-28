@@ -5,6 +5,10 @@ All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first
 ## Unreleased
 
 ### Changed
+- `fo76bot.log` is about half the size and easy to read: the raw OCR word dumps (screen words, post-join words,
+  the World Activity panel's full text) go to the terminal only, a starting game logs one line per wait instead of a
+  warning, an error and a Todd Howard quote every few seconds, and each map read is scanned and logged once (it was
+  three times: the event check, the operations check and the map step each scanned the same words).
 - The README is a short front page with a picture of the Control Panel; the details moved to the field guide
   (`docs/guide.md`).
 - The terminal shows a two-headed brahmin when a bot starts, instead of the old vault door.
