@@ -70,6 +70,9 @@ def hint_sections():
         ("Friends", [
             "\u2605 = join first (the higher one in the list wins; one already in your server means stay). "
             "\u2665 = when no \u2605 friend is online, join a \u2665 friend before anyone else.",
+            "\u26bf = join them on a private server too (on for every friend unless you click it off). Off: a "
+            "friend on a private server is not joined; the bot runs events and looks at them again every 5 "
+            "minutes, and joins them once they are Online in another world.",
             "Pictures\u2026 (or a friend's \u25a3): drop crops of their Friends-list row and Confirm. The bot then "
             "checks that starred friend by picture, like +Homelander.",
             "FOLLOW FROM MAIN MENU? (the ON / OFF switch on the top \u2605 friend): ON = on the main menu the bot "

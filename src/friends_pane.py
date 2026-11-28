@@ -27,6 +27,7 @@ DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False}]
 MIN_NAME_CHARS = 3   # letters / digits, same rule as the bot
 
 STAR, HEART, UP, REMOVE, PICTURE, EMOTE = "\u2605", "\u2665", "\u25b2", "\u2715", "\u25a3", "\u263a"
+PRIVATE = "\u26bf"      # a key: lit = joined on a private server too
 P = T.P
 COLORS = {}
 
@@ -35,7 +36,7 @@ def _colors():   # rebuilt whenever the display colour changes
     COLORS.update({
         "row": P["field"], "row_hi": P["panel_hi"], "text": P["text"], "sub": P["text_dim"],
         "star_on": P["accent"], "heart_on": P["red"], "icon_off": T.mix(P["panel"], P["text_dim"], 0.35),
-        "pic_on": P["score"], "off_row": P["panel"], "off_text": P["off"],
+        "pic_on": P["score"], "private_on": P["amber"], "off_row": P["panel"], "off_text": P["off"],
     })
 
 
@@ -62,6 +63,7 @@ class FriendsPane(T.Panel):
         self._watch_fn = None
         src = DEFAULT_FRIENDS if friends is None else friends
         self.friends = [dict(name=str(f.get("name", "")), star=bool(f.get("star")), heart=bool(f.get("heart")),
+                             private=f.get("private", True) is not False,
                              emotes=[str(e) for e in (f.get("emotes") or [])])
                         for f in src if f.get("name")]
         self.follow = any(f.get("follow") for f in src if isinstance(f, dict))   # Follow from Main Menu?
@@ -72,7 +74,9 @@ class FriendsPane(T.Panel):
         tk.Label(legend, text=STAR, font=FONT_ICON, bg=self._bg, fg=COLORS["star_on"]).pack(side="left")
         T.note(legend, "join first, top wins").pack(side="left", padx=(2, 14))
         tk.Label(legend, text=HEART, font=FONT_ICON, bg=self._bg, fg=COLORS["heart_on"]).pack(side="left")
-        T.note(legend, f"join if no {STAR} friend is online").pack(side="left", padx=(2, 0))
+        T.note(legend, f"join if no {STAR} friend is online").pack(side="left", padx=(2, 14))
+        tk.Label(legend, text=PRIVATE, font=FONT_ICON, bg=self._bg, fg=COLORS["private_on"]).pack(side="left")
+        T.note(legend, "join on a private server too").pack(side="left", padx=(2, 0))
         self.hint = legend
 
         add = tk.Frame(body, bg=self._bg)
@@ -174,7 +178,7 @@ class FriendsPane(T.Panel):
         if any(_norm(f["name"]) == _norm(name) for f in self.friends):
             self.status.config(text=f"{name} is already on the list.")
             return
-        self.friends.append({"name": name, "star": False, "heart": True, "emotes": []})
+        self.friends.append({"name": name, "star": False, "heart": True, "private": True, "emotes": []})
         self.name_var.set("")
         self._changed(f"Added {name}. Click {STAR} to make them a join-first friend.")
 
@@ -257,6 +261,8 @@ class FriendsPane(T.Panel):
                             x, cy, f_icon)
             x = self._glyph(i, "heart", HEART, f["heart"], COLORS["heart_on"],
                             lambda i=i: self._toggle(i, "heart"), x, cy, f_icon)
+            x = self._glyph(i, "private", PRIVATE, f["private"], COLORS["private_on"],
+                            lambda i=i: self._toggle(i, "private"), x, cy, f_icon)
             pic = self._friend_icon(f["name"], bg, on)
             if pic is not None:
                 c.create_image(x + 4, cy, image=pic, anchor="w")
@@ -315,8 +321,8 @@ class FriendsPane(T.Panel):
         for right=True). Same looks as before: 3 px each side, hover colour, hand cursor, dimmed when locked."""
         c = self.canvas
         on = self._enabled
-        # stars and hearts keep their colour while the bot runs (locked = not clickable, not greyed out)
-        keep = key in ("star", "heart")
+        # stars, hearts and keys keep their colour while the bot runs (locked = not clickable, not greyed out)
+        keep = key in ("star", "heart", "private")
         fg = (color if active else COLORS["icon_off"]) if (on or keep) else COLORS["off_text"]
         w = font.measure(glyph) + 6
         tag = f"btn_{i}_{key}"
@@ -382,7 +388,8 @@ class FriendsPane(T.Panel):
     def _toggle(self, i, key):
         self.friends[i][key] = not self.friends[i][key]
         f = self.friends[i]
-        what = {"star": "join first", "heart": "join if no starred friend is online"}[key]
+        what = {"star": "join first", "heart": "join if no starred friend is online",
+                "private": "join on a private server too"}[key]
         self._changed(f"{f['name']}: {what} {'on' if f[key] else 'off'}.")
 
     # ------------------------------------------------------------------ drag and drop (like the Event Priority list)

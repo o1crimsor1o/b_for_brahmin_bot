@@ -15,6 +15,11 @@ All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first
   of the README. All original art; the Vault Boy pictures are gone.
 
 ### Added
+- **Join on a private server (Friends tab, the key next to the heart).** On by default for every friend: a starred
+  friend on a private server is joined like an online one, and a hearted friend there can be picked by the friend
+  world hop. Click it off for a friend and the bot never joins them on a private server: it runs events as normal
+  and looks at them again every 5 minutes (instead of on every map opening), joining once they are Online in
+  another world.
 - **F8 saves the screen for a test**: the game window and what the bot reads on it go to `captures/` in the state
   folder. When the bot misreads a screen, press F8 while it is up; `tools/add_capture.py` turns it into a test.
 - The bot stops by itself (with a desktop notice) after 20 errors in a row instead of retrying forever, and logs a

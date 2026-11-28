@@ -198,12 +198,14 @@ HEAD_HUNT_OPEN_TIMEOUT = 180    # a Head Hunt not seen for this long is treated 
 S.head_hunt_open = False
 S.head_hunt_seen_at = 0.0
 
-# +Homelander in a PRIVATE world: probably just resetting his bot. Carry on as normal, but look again after every
-# map opening and every loading screen. "(Online)" next to his name = online in ANOTHER world = not ours: join him.
-S.homelander_private = False
-PRIVATE_WATCH_MIN_GAP = 15      # seconds between those looks (the map can open every few seconds)
-S.last_private_watch = 0.0
+# +Homelander on a PRIVATE server: never chased there. Events run as normal, and every look for him is skipped until
+# PRIVATE_RECHECK_SECONDS after the last one (then the next map opening / loading screen looks again). "(Online)"
+# next to his name = online in ANOTHER world = not ours: joined as usual.
+S.homelander_private = False     # the last read of him said private (note_star_state)
+PRIVATE_RECHECK_SECONDS = 300    # while he is private: look at him again this often
+S.last_private_watch = 0.0       # when he was last looked at while private
 S._in_private_watch = False
+S._private_skip_logged = 0.0
 S.loading_seen = False
 
 # Seasonal event followthrough: join it, fast travel to it again every SEASONAL_REPEAT_SECONDS (or as soon as
@@ -842,18 +844,39 @@ def head_hunt_in_progress():
 # --------------------------------------------------------------------------
 def private_watch_due():
     return (S.homelander_private and S.seasonal_active is None and not S._in_private_watch
-            and time.time() - S.last_private_watch >= PRIVATE_WATCH_MIN_GAP)
+            and private_recheck_wait() == 0)
+
+
+def private_recheck_wait():
+    """Seconds until +Homelander, last seen on a private server, may be looked at again (0: now, or not private)."""
+    if not S.homelander_private:
+        return 0
+    return max(0, int(PRIVATE_RECHECK_SECONDS - (time.time() - S.last_private_watch)))
+
+
+def skip_private_look(why):
+    """True (and nothing is opened) while +Homelander is on a private server and his next look isn't due."""
+    left = private_recheck_wait()
+    if not left:
+        return False
+    if time.time() - S._private_skip_logged >= 60:
+        S._private_skip_logged = time.time()
+        logger.info(f"+Homelander is on a private server: not looking for him ({why}). Next look in {left}s; "
+                    "events as normal.")
+    return True
 
 
 def private_homelander_watch(reason):
-    """Look at +Homelander again. Online ('(Online)' = another world) -> friend_join joins him. Anything else is noted."""
-    S.last_private_watch = time.time()
+    """His look is due: look at +Homelander again. Online ('(Online)' = another world) -> friend_join joins him;
+    still private -> the next look is PRIVATE_RECHECK_SECONDS away. A look that couldn't open the menu counts too."""
     S._in_private_watch = True
     try:
-        logger.info(f"+Homelander was in a private world. Looking for him again ({reason}).")
+        logger.info(f"+Homelander was on a private server. Looking for him again ({reason}).")
         friend_join(stop_if_missing=False, hop_if_missing=False)
     finally:
         S._in_private_watch = False
+        if S.homelander_private:
+            S.last_private_watch = time.time()
 
 
 def loading_just_cleared(loading):
@@ -1338,13 +1361,14 @@ def main_menu_follow():
         reset_friends_selection()
     state = read_homelander_state()
     name = (S.star_target or {}).get("name") or stars[0]
-    if state != "online":
+    if not star_joinable(state):
         logger.info(f"Main menu: {name} is {STATE_WORDS.get(state, 'not online')}. Closing the social menu, "
                     "PLAY / Adventure instead.")
         close_friends_menu()
         return False
-    logger.info(f"Main menu: {name} is online. Joining his world from the main menu.")
-    if select_and_join_star():      # loading: confirmed in game like any join of his (confirm_homelander_join)
+    logger.info(f"Main menu: {name} is {'online' if state == 'online' else 'on a private server'}. Joining his "
+                "world from the main menu.")
+    if select_and_join_star(private=state == "visiting"):      # loading: confirmed in game like any join of his (confirm_homelander_join)
         return True
     logger.warning(f"Main menu: joining {name} didn't load. PLAY / Adventure instead.")
     close_friends_menu()
@@ -1401,7 +1425,7 @@ def mark_star_confirmed(name):
 
 def star_recheck_due():
     return (S.team_check_pending and not S.star_confirmed and not S.homelander_join_pending
-            and time.time() - S.last_star_check >= STAR_RECHECK_SECONDS)
+            and time.time() - S.last_star_check >= STAR_RECHECK_SECONDS and not private_recheck_wait())
 
 
 # --------------------------------------------------------------------------
@@ -1942,7 +1966,7 @@ def set_friends(friends):
         name = str(f.get("name", "")).strip()
         if len(norm_friend_name(name)) >= FRIEND_NAME_MIN_LEN:
             clean.append({"name": name, "star": bool(f.get("star")), "heart": bool(f.get("heart")),
-                          "follow": bool(f.get("follow")),
+                          "follow": bool(f.get("follow")), "private": f.get("private", True) is not False,
                           "emotes": [str(e) for e in (f.get("emotes") or []) if e]})
     S.friends_config = clean
     friend_board.track([f["name"] for f in S.friends_config])
@@ -1951,6 +1975,21 @@ def set_friends(friends):
                     "social menu first (PLAY / Adventure if he isn't online).")
     logger.info(f"Starred (join first): {starred_names() or 'none'}. Hearted (join if no star is online): "
                 f"{[f['name'] for f in S.friends_config if f['heart']] or 'none'}.")
+
+
+def joins_private(name, listed_only=False):
+    """The Friends tab's key switch for this friend: join them on a private server too (on by default). A friend not
+    on the Friends tab counts as on, unless listed_only (the friend world hop joins only listed friends there)."""
+    entry = next((f for f in S.friends_config if friend_in([f["name"]], name)), None) if name else None
+    if entry is None:
+        return not listed_only
+    return entry.get("private", True)
+
+
+def star_joinable(state):
+    """The starred friend just read (star_target) may be joined: online in another world, or on a private server
+    with their 'join on a private server' key on."""
+    return state == "online" or (state == "visiting" and joins_private((S.star_target or {}).get("name")))
 
 
 def follow_from_main_menu():
@@ -2509,7 +2548,8 @@ def friend_world_hop():
     logger.info("+Homelander is not online. Friend world join protocol.")
     # The whole list in one read (page by page), then straight to the friend picked: hearted friends first.
     rows = scan_friend_list()
-    online = [(i, n) for i, n, st in rows if st == "online"]
+    online = [(i, n) for i, n, st in rows
+              if st == "online" or (st == "visiting" and joins_private(n, listed_only=True))]
     for _, n in online:
         if not friend_in(friend_memory["seen"], n):
             friend_memory["seen"].append(n)
@@ -2557,6 +2597,9 @@ def friend_join(stop_if_missing=True, hop_if_missing=False):
     """Ctrl+Tab -> Friends tab -> find +Homelander -> select -> Enter, wait 1s, Enter."""
     S.last_friend_check = time.time()
     S.fast_travel_friend_checked = True  # we ARE the fast travel now; don't re-check mid-travel
+    if skip_private_look("friends list check"):
+        S.last_homelander_state = "visiting"
+        return True
     logger.info("Checking friends list for +Homelander.")
 
     if not open_friends_tab():
@@ -2570,10 +2613,9 @@ def join_homelander_from_open_menu(state, stop_if_missing=True, hop_if_missing=F
     S.last_friend_check = time.time()
     S.fast_travel_friend_checked = True
     S.last_homelander_state = state
-    S.homelander_private = (state == "visiting")  # private: watched after every map opening / loading screen
 
     # Private / offline and the Auto Scrap Bot is about to run: no friend world hop, no stop. Scrap while he's away.
-    if state not in ("online", "same_server") and auto_scrap["pending"] and not auto_scrap["active"]:
+    if not (star_joinable(state) or state == "same_server") and auto_scrap["pending"] and not auto_scrap["active"]:
         logger.info(f"{', '.join(starred_names())} is {auto_scrap['pending']}: the Scrap Bot runs next "
                     "(instead of a friend world hop).")
         close_friends_menu()
@@ -2597,9 +2639,14 @@ def join_homelander_from_open_menu(state, stop_if_missing=True, hop_if_missing=F
         close_friends_menu()
         return True
 
+    if state == "visiting" and star_joinable(state):
+        logger.info("+Homelander is on a private server and 'join on a private server' is on: joining him.")
+        select_and_join_star(private=True)
+        return True
+
     if state == "visiting":
-        logger.info("+Homelander is in a private world (probably resetting his bot). Normal operations; "
-                    "he is looked for again after every map opening and loading screen.")
+        logger.info(f"+Homelander is on a private server: not joining him ('join on a private server' is off). Events as normal; he is looked at again "
+                    f"in {PRIVATE_RECHECK_SECONDS // 60} min.")
         close_friends_menu()
         return True
 
@@ -2607,7 +2654,7 @@ def join_homelander_from_open_menu(state, stop_if_missing=True, hop_if_missing=F
     return True
 
 
-def select_and_join_star():
+def select_and_join_star(private=False):
     """
     Social menu open on the Friends tab, the starred friend (star_target) online: select his row, Enter, wait 1s,
     Enter. True if a loading screen / limbo follows (then homelander_join_pending, new server). False otherwise
@@ -2615,8 +2662,9 @@ def select_and_join_star():
     """
     target = S.star_target or {"name": "+Homelander", "kind": "image", "index": None,
                              "pools": friend_image_pools("+Homelander")}
-    if target["kind"] == "image" and not target["pools"]["selected"]:
-        # found by picture, but there's no "selected" picture to stop on: find the row by reading the list
+    if target["kind"] == "image" and (private or not target["pools"]["selected"]):
+        # found by picture, but there's no "selected" picture to stop on (none is made for a private row): find
+        # the row by reading the list
         norm = norm_friend_name(target["name"])
         hit = friend_list_states([norm]).get(norm)
         target = dict(target, kind="ocr", index=hit[1] if hit else 0)
@@ -3110,10 +3158,13 @@ def fast_travel_friend_check():
     Returns True if the travel was cancelled and a friend join was started.
     """
     S.fast_travel_friend_checked = True
+    if skip_private_look("fast travel"):
+        return False
     state = homelander_status()
     logger.info(f"Fast travelling. +Homelander is: {state or 'private / not found'}.")
-    if state == "online":
-        logger.info("+Homelander is online in another server. Cancelling fast travel and joining him.")
+    if star_joinable(state):
+        logger.info(f"+Homelander is {'online in another server' if state == 'online' else 'on a private server'}. "
+                    "Cancelling fast travel and joining him.")
         if cancel_fast_travel():
             friend_join()
             return True
@@ -3436,10 +3487,14 @@ def seed_auto_scrap_from_last_run():
 
 
 def note_star_state(state):
-    """Every starred friend read lands here. Away (private / offline) -> the Auto Scrap Bot runs next."""
+    """Every starred friend read lands here. Private -> not chased until his next look is due; away (private /
+    offline) -> the Auto Scrap Bot runs next."""
+    S.homelander_private = state == "visiting" and not star_joinable(state)
+    if S.homelander_private:
+        S.last_private_watch = time.time()
     if not AUTO_SCRAP_ENABLED or not starred_names() or auto_scrap["settings"] is None:
         return
-    if state in ("online", "same_server"):
+    if star_joinable(state) or state == "same_server":
         if not auto_scrap["armed"] and not auto_scrap["active"]:
             logger.info("Starred friend is back: the Auto Scrap Bot will run again the next time he is away.")
         auto_scrap.update(armed=True, pending=None)
@@ -3509,9 +3564,9 @@ def scrap_friend_check(where):
         return None
     state = read_homelander_state()
     close_friends_menu()
-    if state in ("online", "same_server"):
+    if star_joinable(state) or state == "same_server":
         logger.info(f"Scrap Bot: starred friend is {star_state_label(state)}. Stopping the scrap run.")
-        return state
+        return "same_server" if state == "same_server" else "online"    # online = go and join him
     logger.info(f"Scrap Bot: starred friend is {star_state_label(state)}. Carrying on scrapping.")
     return None
 
