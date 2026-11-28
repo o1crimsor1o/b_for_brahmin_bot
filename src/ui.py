@@ -46,6 +46,7 @@ import resolution as res_mod
 from version import VERSION
 import pause_control                              # F7 / Pause bot: the bot sends and reads nothing while paused
 import autodetect                                 # finds Fallout76.exe / Prefs.ini / Tesseract on a first run
+import custom_ini                                 # the game's Custom.ini: Prep / Restore
 import unimap_install                             # UniMap: needed for "Walk to a scrap bench"
 import console_art                                # "Happy Event Running!" in the launcher's console
 from settings import (DISPLAY_FIELDS, drop_legacy_config, get_cached_data, load_config, reset_ini, save_cached_data,
@@ -328,6 +329,17 @@ def on_global_f4_press():
 def on_global_f7_press():
     if root_tk_instance:
         root_tk_instance.after_idle(_toggle_pause_action)
+
+def prepare_custom_ini(prefs, exe):
+    """Start (event bot or Scrap Bot): the game's Fallout76Custom.ini becomes the bot's own (UniMap; the player's is
+    kept as a backup first). The game reads it when it launches. A problem is shown, but never stops the start."""
+    try:
+        custom_ini.prep(prefs, exe)
+    except (custom_ini.Refused, OSError) as e:
+        logging.getLogger("Brahmin.panel").warning(f"Couldn't set the game's Custom.ini for the bot: {e}")
+        if status_label_main:
+            status_label_main.config(text=f"Status: Couldn't set Fallout76Custom.ini ({e}). Starting anyway.")
+
 
 def _save_screen_action():
     """F8: keep the game's screen and what the bot reads on it (capture.py), for a test of a misread."""
@@ -621,7 +633,7 @@ def setup_main_app_window(root_window, start_tab=0):
                 return
 
         if status_label_main: status_label_main.config(text="Status: Starting...")
-        
+
         if bot_process and bot_process.is_alive():
             terminate_bot_process()
 
@@ -650,6 +662,7 @@ def setup_main_app_window(root_window, start_tab=0):
                 if status_label_main: status_label_main.config(text=f"Status: {msg}")
                 return
         bot_h, bot_w, bot_x, bot_y, bot_fs, bot_bl = bot_ini
+        prepare_custom_ini(ini_path_to_use, game_path_to_use)     # the start is going ahead now
 
         try:
             # The bot values are passed because the game is already set up above; main() closes and relaunches
@@ -686,12 +699,6 @@ def setup_main_app_window(root_window, start_tab=0):
             messagebox.showerror("Scrap Bot could not load", f"The bot could not be loaded:\n\n{BOT_IMPORT_ERROR}")
             if status_label_main: status_label_main.config(text=f"Status: Bot could not load: {last}")
             return
-        # "Walk to a scrap bench" needs UniMap. Not at a bench and not installed yet? One last silent try (it may
-        # already be sitting in Downloads) while the bot starts; it doesn't hold up Start, and walk_to_bench falls
-        # back to the event bot by itself if UniMap still isn't there.
-        if not unimap_install.status(filepath1_var.get(), filepath3_var.get()).ok:
-            threading.Thread(target=lambda: unimap_install.ensure(filepath1_var.get(), filepath3_var.get(),
-                             log=print), daemon=True).start()
         fp2 = filepath2_var.get()
         if not fp2 or not os.path.exists(fp2):
             messagebox.showerror("File Not Found", f"Tesseract executable not found:\n{fp2}")
@@ -717,6 +724,13 @@ def setup_main_app_window(root_window, start_tab=0):
                 "Start it anyway?"):
             if status_label_main: status_label_main.config(text=f"Status: {msg}")
             return
+        prepare_custom_ini(filepath3_var.get(), filepath1_var.get())   # the start is going ahead now
+        # "Walk to a scrap bench" needs UniMap. Not at a bench and not installed yet? One last silent try (it may
+        # already be sitting in Downloads) while the bot starts; it doesn't hold up Start, and walk_to_bench falls
+        # back to the event bot by itself if UniMap still isn't there.
+        if not unimap_install.status(filepath1_var.get(), filepath3_var.get()).ok:
+            threading.Thread(target=lambda: unimap_install.ensure(filepath1_var.get(), filepath3_var.get(),
+                             log=print), daemon=True).start()
         db_url = scrap_db_url()
         try:
             os.remove(paths.state("scrap_status.json"))   # no stale result from a past run

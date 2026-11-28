@@ -336,6 +336,26 @@ If the game isn't running at all it is simply started, as before. (`SELF_DESTRUC
     starts the event bot with the settings currently in the panel. Stopping the Scrap Bot with F5 does not start
     the event bot. (The event bot can start the Scrap Bot by itself: see *Auto Scrap Bot* below.)
 
+**The game's Custom.ini** (Configuration tab > Ready to run). *Prep game* sets `Fallout76Custom.ini`
+(`Project76Custom.ini` on Game Pass) to exactly what the bot runs with, so UniMap loads, and every Start does the
+same by itself:
+
+```ini
+[Archive]
+bInvalidateOlderFiles=1
+sResourceArchive2List=UniMap.ba2,UniMapSampleMap4K.ba2
+```
+
+Your own file is kept first and never lost: the first one as `Fallout76Custom.ini.brahminbak`, a later different one
+as `Fallout76Custom.ini.brahminbak-<time>` (the bot's own file is never backed up, backups are never deleted). The
+game reads the file when it launches, so a game that is already open picks it up next time.
+
+*Restore my Custom.ini* puts back exactly the file you had. Prep notes which backup holds it, with its SHA-256, in
+`custom_ini.json` in the state folder; Restore only uses that backup, only if its content is unchanged, only from a
+backup file beside the ini (never a symlink), and only over the bot's own file: if you edited the Custom.ini since,
+it is left alone. Anything it isn't sure about is refused with nothing changed. *Check health* beside it runs the
+same checks as `./brahmin.sh --doctor`, including whether the Custom.ini is prepped.
+
 **Walk to a scrap bench** (`src/walk_to_bench.py`, needs the UniMap mod). Not at a bench when the Scrap Bot starts?
 
 1.  It opens the map, pushes the mouse into the bottom-right corner of the game window with relative moves and left
