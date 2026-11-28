@@ -86,6 +86,7 @@ wrong_travel_times = []    # timestamps of caps prompts, to spot a loop
 S.caps_interrupt = False     # press_join_enters stopped early because of a caps prompt
 S.team_check_pending = False     # set by main(): check once, in game, that the player is on a team
 S.step_rule = None               # the STEP_RULES rule step() is in (named in an error report)
+S.map_text_streak = 0            # steps in a row that saw map-list text with no map (see _rule_map_list_text)
 S.team_check_attempts = 0
 BOT_DISPLAY = {"iSize H": "800", "iSize W": "1280", "iLocation X": "0", "iLocation Y": "0",
                "bFull Screen": "0", "bBorderless": "1"}   # [Display] in Fallout76Prefs.ini: the 1280x800 borderless game
@@ -4251,13 +4252,25 @@ def _rule_loading_screen(look):
     return PASS
 
 
+MAP_TEXT_MAX_STEPS = 3   # map-list text with no map: the map still drawing for this many steps, then HUD text
+
+
 def _rule_map_list_text(look):
-    # map list text on screen means the map is open even if its icons haven't drawn yet
+    # Map list text on screen means the map is open even if its icons haven't drawn yet: wait for it. Not for ever:
+    # text that stays with no map is the HUD's (the quest tracker: "... lurking near Head Hunts"), and the rules
+    # below (in the end: press M) get their turn.
     words = look.words
     event_text = is_head_hunt(words) or "event" in words or "event:" in words
-    if event_text and map_list_words(words):
+    if not (event_text and map_list_words(words)):
+        S.map_text_streak = 0
+        return PASS
+    S.map_text_streak += 1
+    if S.map_text_streak <= MAP_TEXT_MAX_STEPS:
         logger.info("Event text came from the map list, not the HUD. Ignoring.")
         return True
+    if S.map_text_streak == MAP_TEXT_MAX_STEPS + 1:
+        logger.info(f"Map-list text but no map for {MAP_TEXT_MAX_STEPS} looks: it's HUD text (the quest "
+                    "tracker). Carrying on.")
     return PASS
 
 

@@ -198,25 +198,16 @@ def team_bonus_multiplier(text):
 
 def social_tab_from_matches(friends, team, recent, public=False):
     """
-    Which social tab is SELECTED, from which tab images matched. friends_tab.png and PublicTeamTab.png are the
-    SELECTED look (framed); team_tab.png / recent_tab.png are the UNSELECTED look, so a visible TEAM / RECENT image
-    means that tab is NOT selected. Tab order: Friends, Team, Public Teams, Recent (it wraps).
-      friends image                    -> Friends        public image (framed)          -> Public Teams
-      Team image, no Recent image      -> Recent         Recent image, no Team image    -> Team
-      both or neither (Friends / Public selected but not matched, or mid-animation)   -> None (unknown)
+    Which social tab is SELECTED, from which tab images matched (the fallback when the selected tab's box can't be
+    read). Only the selected tab shows its NAME (in its box); the others are bare icons. So the FRIENDS / PUBLIC
+    TEAMS images (framed) and the TEAM / RECENT words each mean that tab is the selected one. More than one
+    (mid-animation) or none -> None (unknown). Tab order: Friends, Team, Public Teams, Recent (it wraps).
     """
-    if friends:
-        return "friends"
-    if public:
-        return "public"
-    if team and not recent:
-        return "recent"
-    if recent and not team:
-        return "team"
-    return None
+    hits = [name for name, hit in (("friends", friends), ("team", team), ("public", public), ("recent", recent)) if hit]
+    return hits[0] if len(hits) == 1 else None
 
 
-HEAD_HUNT_WORDS = {"bounty", "hunting", "head", "hunt"}
+HEAD_HUNT_PHRASE = re.compile(r"\bhead ?hunt\b")   # "Head Hunt", not "Head Hunts" (the tracker's prose)
 
 
 def completion_banner(words):
@@ -284,15 +275,23 @@ def strip_team_labels(words):
 
 def is_head_hunt(words):
     """
-    'Bounty Hunting: Head Hunt' (the event tracker / banner) on screen. Needs the phrase 'head hunt' /
-    'bounty hunting', or two different words of it ('hunt down ... head honchos' in the tracker counts),
-    after the team panel title is removed: 'HUNTING TEAM' alone is a team type, not a Head Hunt.
+    'Bounty Hunting: Head Hunt' (the event tracker / banner) on screen: 'head' right before 'hunt' (an OCR slip in
+    'hunt' is forgiven), after the team panel title is removed ('HUNTING TEAM' alone is a team type). Not a Head
+    Hunt: 'Bounty Hunting: Grunt Hunt' and the other bounties, and a quest that mentions 'Head Hunts' ('... lurking
+    near Head Hunts'), even with both in the quest tracker at once.
     """
     words = strip_team_labels(words)
-    norm = norm_text(" ".join(words))
-    if "head hunt" in norm or "bounty hunting" in norm or "headhunt" in norm:
+    if HEAD_HUNT_PHRASE.search(norm_text(" ".join(words))):
         return True
-    return len({_clean(w) for w in words} & HEAD_HUNT_WORDS) >= 2
+    toks = [_clean(w) for w in words]
+    return any(a == "head" and _is_hunt(b) for a, b in zip(toks, toks[1:]))
+
+
+def _is_hunt(tok):
+    """'hunt' / 'hunting', or one OCR slip from 'hunt' ('hunl', 'hnut'); never 'hunts' (the plural is prose)."""
+    if tok in ("hunt", "hunting"):
+        return True
+    return len(tok) == 4 and SequenceMatcher(None, tok, "hunt").ratio() >= 0.75
 
 
 LIMBO_PHRASES = ("world full", "found world")

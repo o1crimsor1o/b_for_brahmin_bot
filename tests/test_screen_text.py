@@ -49,6 +49,18 @@ class HeadHunt(unittest.TestCase):
         self.assertFalse(st.is_head_hunt(["HUNTING", "TEAM", "+Someone"]))
         self.assertTrue(st.is_head_hunt(["Bounty", "Hunting:", "Head", "Hunt"]))
 
+    def test_bounties_and_quest_prose_are_not_a_head_hunt(self):
+        self.assertFalse(st.is_head_hunt(["Bounty", "Hunting:", "Grunt", "Hunt"]))
+        self.assertFalse(st.is_head_hunt("is lurking near Head Hunts".split()))
+        tracker = ("(seasonal) the slasher finale: the reborn pint-sized slasher is lurking near head hunts "
+                   "bounty hunting: grunt hunt find stealthy outlaw at athens ruins").split()
+        self.assertFalse(st.is_head_hunt(tracker))       # both at once, as in the quest tracker
+
+    def test_a_head_hunt_survives_ocr_slips(self):
+        self.assertTrue(st.is_head_hunt(["BOUNTY", "HUNTING:", "HEAD", "HUNL"]))
+        self.assertTrue(st.is_head_hunt(["HeadHunt"]))
+        self.assertTrue(st.is_head_hunt(["Head", "Hunting"]))
+
     def test_strip_team_labels_keeps_the_rest(self):
         self.assertEqual(st.strip_team_labels(["CASUAL", "TEAM", "hello"]), ["hello"])
 

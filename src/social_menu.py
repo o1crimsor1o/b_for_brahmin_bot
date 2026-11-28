@@ -211,9 +211,16 @@ def main_menu_guess_allowed():
 
 def find_friend_tab():
     """
-    Is the social menu open? Returns the name of the first tab IMAGE that matched, or None. This is NOT the
-    selected tab (team_tab.png / recent_tab.png are the unselected look): use selected_social_tab() for that.
+    Is the social menu open? The selected tab's box read off the tab bar ('friends' / 'team' / 'public' /
+    'recent'), else the name of the first tab IMAGE that matched, else None. (The images were made from an older
+    menu: on the FRIENDS (24/181) box none of them match.)
     """
+    try:
+        label = tv.social_tab_label(sv.to_frame(grab_frame()))
+        if label:
+            return label
+    except Exception as e:
+        logger.debug(f"social tab label read: {e}")
     for name, icons in FRIEND_TAB_ICONS.items():
         if find_any(icons):
             return name

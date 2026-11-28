@@ -41,6 +41,17 @@ All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first
   repeated error in one line rather than a full traceback every 5 seconds.
 
 ### Fixed
+- **The Friends tab is found again (and with it your ★ friends).** The game's social menu changed: the selected tab's
+  box now carries counts ("FRIENDS (24/181)", "RECENT (0)"), the other tabs are bare icons, and the TEAM box's
+  frame is drawn half a pixel off. The bot read Friends as unknown and Team as Recent, so it pressed through the
+  tabs, gave up after 10 presses and never checked your starred friends. It also took the social menu for closed
+  whenever Friends was selected. The tab box and its name are read reliably now, and all four tabs are tests,
+  made from captures with only the tab bar kept (`tests/frames/social_tab_*.png`).
+- **Stuck instead of opening the map.** The quest tracker's "(Seasonal) The Slasher ... lurking near Head Hunts" and
+  "Bounty Hunting: Grunt Hunt" read as a Head Hunt shown on the map's list, so the bot waited for a map that wasn't
+  open, for good, and never pressed M. A Head Hunt now needs "Head Hunt" itself on screen (bounties and quests
+  that mention Head Hunts don't count), and map-list text with no map is only waited on for 3 looks before the
+  bot carries on. The screen it got stuck on is a test now (`tests/frames/`).
 - Setting the Bot Resolution and putting your own back no longer damage `Fallout76Prefs.ini`. Before, every key in
   the file could be lowercased, comments were dropped and Windows line endings changed, and a file with a BOM or a
   repeated key stopped the bot right after it had closed the game. Now only the `[Display]` values change, the first
