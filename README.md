@@ -73,7 +73,7 @@ like the game, is in front; the panel's buttons always work.
 | **Events** | Drag event kinds into the order to join them (or ignore some), and order the bot's jobs: events, following, teams, housekeeping, scrapping. |
 | **Friends** | ★ join first · ♥ join if no ★ friend is online · ⚿ join on a private server too (on by default) · the emote each friend gets · *Follow from main menu*. |
 | **Scrap Bot** | Which tabs, sort order, mods to skip, the Do Not Scrap list and *Scrap anyway*. |
-| **Configuration** | Paths, the UniMap mod for the bench walk, your resolution, a second game install, and the display colour. |
+| **Configuration** | Paths, the UniMap mod for the bench walk, **Ready to run** (*Prep game* puts in the Custom.ini the bot runs with, *Restore* puts yours back, *Check health* checks everything), your resolution, a second game install, and the display colour. |
 
 *Current Action* shows what the bot is doing right now and *Session Stats* counts events joined, completed and
 failed, with your S.C.O.R.E. level. The display colour is **Brahmin** by default, or a one-colour Pip-Boy look

@@ -1,0 +1,173 @@
+import json
+import os
+
+import custom_ini as ci
+import paths
+from tests.helpers import TempStateCase
+
+BOT = b"[Archive]\r\nbInvalidateOlderFiles=1\r\nsResourceArchive2List=UniMap.ba2,UniMapSampleMap4K.ba2\r\n"
+MINE = b"[Archive]\r\nsResourceArchive2List = SomeMod.ba2\r\n"
+
+
+class Case(TempStateCase):
+    def setUp(self):
+        super().setUp()
+        self.tmp = os.path.realpath(self.tmp)
+        self.prefs = os.path.join(self.tmp, "Fallout76Prefs.ini")
+        self.ini = os.path.join(self.tmp, "Fallout76Custom.ini")
+        self.t = 1_800_000_000
+
+    def clock(self):
+        self.t += 60
+        return self.t
+
+    def prep(self):
+        return ci.prep(self.prefs, clock=self.clock)
+
+    def restore(self):
+        return ci.restore(self.prefs)
+
+    def put(self, data, path=None):
+        with open(path or self.ini, "wb") as f:
+            f.write(data)
+
+    def raw(self, path=None):
+        with open(path or self.ini, "rb") as f:
+            return f.read()
+
+    def backups(self):
+        return sorted(n for n in os.listdir(self.tmp) if "bak" in n)
+
+
+class Prep(Case):
+    def test_the_file_is_exactly_the_bots(self):
+        self.assertEqual(ci.bot_bytes(), BOT)
+        self.assertEqual(self.prep(), (self.ini, None, True))
+        self.assertEqual(self.raw(), BOT)
+
+    def test_yours_is_kept_once_and_never_lost(self):
+        self.put(MINE)
+        _, backup, _ = self.prep()
+        self.assertEqual(self.raw(backup), MINE)
+        self.assertEqual(self.prep()[1:], (None, False))         # the bot's own: nothing to keep
+        self.put(MINE)
+        self.prep()                                              # yours again: already kept
+        self.assertEqual(self.backups(), ["Fallout76Custom.ini.brahminbak"])
+        changed = MINE + b"x=1\r\n"
+        self.put(changed)
+        _, second, _ = self.prep()                               # a new version of yours: kept beside it
+        self.assertEqual(self.raw(second), changed)
+        self.assertEqual(self.raw(self.ini + ".brahminbak"), MINE)
+
+    def test_an_old_john76_backup_counts_as_the_first(self):
+        self.put(b"old", self.ini + ".john76bak")
+        self.put(MINE)
+        _, backup, _ = self.prep()
+        self.assertTrue(os.path.basename(backup).startswith("Fallout76Custom.ini.brahminbak-"))
+
+    def test_no_prefs_path_or_folder_changes_nothing(self):
+        with self.assertRaises(ci.Refused):
+            ci.prep("")
+        with self.assertRaises(ci.Refused):
+            ci.prep(os.path.join(self.tmp, "gone", "Fallout76Prefs.ini"))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "gone")))
+
+    def test_a_symlinked_or_huge_ini_is_left_alone(self):
+        target = os.path.join(self.tmp, "elsewhere.ini")
+        self.put(MINE, target)
+        os.symlink(target, self.ini)
+        with self.assertRaises(ci.Refused):
+            self.prep()
+        self.assertEqual(self.raw(target), MINE)
+        os.remove(self.ini)
+        self.put(b"x" * (ci.MAX_BYTES + 1))
+        with self.assertRaises(ci.Refused):
+            self.prep()
+        self.assertEqual(self.backups(), [])
+
+    def test_game_pass_name(self):
+        self.prefs = os.path.join(self.tmp, "Project76Prefs.ini")
+        self.assertEqual(os.path.basename(self.prep()[0]), "Project76Custom.ini")
+
+
+class Restore(Case):
+    def test_puts_back_exactly_yours_and_keeps_the_backup(self):
+        self.put(MINE)
+        _, backup, _ = self.prep()
+        self.assertEqual(self.restore(), (self.ini, backup))
+        self.assertEqual(self.raw(), MINE)
+        self.assertTrue(os.path.exists(backup))
+        self.assertFalse(os.path.exists(paths.state(ci.STATE_FILE)))
+
+    def test_no_file_before_prep_means_none_after(self):
+        self.prep()
+        self.assertEqual(self.restore(), (self.ini, None))
+        self.assertFalse(os.path.exists(self.ini))
+
+    def test_prep_restore_prep_restore(self):
+        self.put(MINE)
+        for _ in range(2):
+            self.prep()
+            self.assertEqual(self.raw(), BOT)
+            self.restore()
+            self.assertEqual(self.raw(), MINE)
+        self.assertEqual(self.backups(), ["Fallout76Custom.ini.brahminbak"])
+
+    def refused(self):
+        before = (self.raw() if os.path.exists(self.ini) else None, self.backups())
+        with self.assertRaises(ci.Refused):
+            self.restore()
+        self.assertEqual((self.raw() if os.path.exists(self.ini) else None, self.backups()), before)
+
+    def test_an_edited_ini_is_never_replaced(self):
+        self.put(MINE)
+        self.prep()
+        self.put(BOT + b"; my edit\r\n")
+        self.refused()
+
+    def test_a_backup_changed_since_prep_is_refused(self):
+        self.put(MINE)
+        _, backup, _ = self.prep()
+        self.put(b"tampered", backup)
+        self.refused()
+
+    def test_a_noted_path_outside_the_backups_is_refused(self):
+        self.put(MINE)
+        self.prep()
+        outside = os.path.join(self.tmp, "secret.txt")
+        self.put(b"secret", outside)
+        rec = json.loads(paths.read_private(paths.state(ci.STATE_FILE)))
+        for bad in (outside, "/etc/passwd", self.ini + ".brahminbak/../secret.txt"):
+            rec["backup"] = bad
+            paths.write_private(paths.state(ci.STATE_FILE), json.dumps(rec))
+            self.refused()
+
+    def test_a_symlinked_backup_is_refused(self):
+        self.put(MINE)
+        _, backup, _ = self.prep()
+        os.remove(backup)
+        self.put(MINE, os.path.join(self.tmp, "other.ini"))
+        os.symlink(os.path.join(self.tmp, "other.ini"), backup)
+        self.refused()
+
+    def test_without_the_note_only_a_single_backup_is_used(self):
+        self.put(MINE)
+        self.prep()
+        os.remove(paths.state(ci.STATE_FILE))
+        self.restore()
+        self.assertEqual(self.raw(), MINE)
+        self.prep()
+        os.remove(paths.state(ci.STATE_FILE))
+        self.put(b"another of mine", self.ini + ".brahminbak-20260101-000000")
+        self.refused()
+
+
+class States(Case):
+    def test_each_state(self):
+        self.assertEqual(ci.state("").kind, "unknown")
+        self.assertEqual(ci.state(self.prefs).kind, "none")
+        self.put(MINE)
+        self.assertEqual(ci.state(self.prefs).kind, "own")
+        self.prep()
+        st = ci.state(self.prefs)
+        self.assertEqual((st.kind, st.can_restore), ("prepped", True))

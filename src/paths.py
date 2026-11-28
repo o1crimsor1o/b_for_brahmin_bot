@@ -12,6 +12,7 @@ them (the app folder, src/config.json) are COPIED in, and what is still missing 
 Nothing is ever overwritten or deleted.
 """
 import os
+import secrets
 import shutil
 import stat
 
@@ -135,12 +136,16 @@ def write_atomic(path, text):
     write_atomic_bytes(path, text.encode("utf-8"))
 
 
-def write_atomic_bytes(path, data):
-    """write_atomic for bytes, written exactly as given."""
-    tmp = f"{path}.{os.getpid()}.tmp"
+def write_atomic_bytes(path, data, mode=0o644):
+    """write_atomic for bytes, written exactly as given. The temp file is new (never an existing file or a symlink
+    planted in its place) and on disk before the rename, so a crash leaves the old file or the new one, whole."""
+    tmp = f"{path}.{os.getpid()}.{secrets.token_hex(4)}.tmp"
     try:
-        with open(tmp, "wb") as f:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+        with os.fdopen(fd, "wb") as f:
             f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, path)
     except BaseException:
         try:

@@ -21,6 +21,15 @@ All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first
   of the README. All original art; the Vault Boy pictures are gone.
 
 ### Added
+- **Prep / Restore the game's Custom.ini (Configuration tab > Ready to run).** *Prep game* writes
+  `Fallout76Custom.ini` (`Project76Custom.ini` on Game Pass) as exactly `[Archive]` / `bInvalidateOlderFiles=1` /
+  `sResourceArchive2List=UniMap.ba2,UniMapSampleMap4K.ba2`; *Restore my Custom.ini* puts back exactly the file you
+  had. Start event bot and Start Scrap Bot do a Prep by themselves (a start you cancel leaves the file alone). Your
+  file is kept before it is replaced (`.brahminbak`, a later different one `.brahminbak-<time>`; backups are never
+  deleted). Restore only puts back the backup Prep noted, checked by its SHA-256, and only over the bot's own file:
+  an edited Custom.ini, a changed or missing backup, or a symlink is refused with nothing changed.
+- **Health check in the Control Panel** (Configuration tab > Ready to run > *Check health*): the same checks as
+  `./brahmin.sh --doctor`, now including whether the game's Custom.ini is prepped.
 - **Join on a private server (Friends tab, the key next to the heart).** On by default for every friend: a starred
   friend on a private server is joined like an online one, and a hearted friend there can be picked by the friend
   world hop. Click it off for a friend and the bot never joins them on a private server: it runs events as normal

@@ -128,6 +128,17 @@ def unimap():
     return (OK, "installed") if st.ok else (WARN, "not installed: " + "; ".join(st.problems))
 
 
+@check("Game Custom.ini")
+def custom_ini_check():
+    import autodetect
+    import custom_ini
+    import settings
+    cfg = settings.load_config()
+    exe = cfg.get("game_path") or autodetect.fallout_exe()
+    st = custom_ini.state(cfg.get("ini_path") or autodetect.prefs_ini(exe), exe)
+    return (OK if st.kind == "prepped" else WARN), st.text
+
+
 @check("Game window")
 def game_window():
     import desktop
@@ -172,17 +183,24 @@ def state():
     return (WARN if corrupt else OK), f"{d} ({cfg}); runtime {run}{note}"
 
 
-def run(checks=CHECKS, out=print):
-    """Run every check; returns the number of FAILs. A check that crashes is a FAIL with the reason."""
-    failed = 0
+def results(checks=CHECKS):
+    """[(title, OK / WARN / FAIL, message)] for every check. A check that crashes is a FAIL with the reason."""
+    out = []
     for title, fn in checks:
         try:
             status, msg = fn()
         except Exception as e:
             status, msg = FAIL, f"the check itself failed: {type(e).__name__}: {e}"
-        failed += status == FAIL
+        out.append((title, status, msg))
+    return out
+
+
+def run(checks=CHECKS, out=print):
+    """Run every check, one line each; returns the number of FAILs."""
+    found = results(checks)
+    for title, status, msg in found:
         out(f"  [{status:^4}] {title}: {msg}")
-    return failed
+    return sum(status == FAIL for _, status, _ in found)
 
 
 def main():
