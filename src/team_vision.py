@@ -22,7 +22,6 @@ try:
 except ImportError:      # lets the module import on a machine without them (the functions then read nothing)
     cv2 = pytesseract = None
 
-tesseract_cmd = None
 
 NAME_DX = 40               # name line starts this far right of the panel's left edge (after the avatar)
 NAME_W = 260               # wide enough for "Name | Title"; the title is cut off at '|'
@@ -40,8 +39,6 @@ def _ocr(crop, psm=7, scale=3, accept=None):
     """OCR one crop, light-on-dark first; the inverted image only if the first reading isn't accepted."""
     if pytesseract is None or crop.size == 0:
         return ""
-    if tesseract_cmd:
-        pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
     gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
     gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
@@ -228,8 +225,6 @@ def read_team_members(frame, row):
     crop = np.asarray(frame)[top:top + h, left:left + w]
     if crop.size == 0:
         return []
-    if tesseract_cmd:
-        pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
     gray = cv2.resize(cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY), None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     best = []
     for img in (255 - gray, cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]):

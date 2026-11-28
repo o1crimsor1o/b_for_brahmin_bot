@@ -24,8 +24,9 @@ runtime/venv/bin/python src/ui.py   # Control Panel directly, once runtime/ exis
 
 Dependencies: `requirements-linux.txt` (exact pins, re-installed whenever its hash changes) plus system Tk,
 Tesseract, libX11, libXtst. `BRAHMIN_TESSERACT` / `TESSDATA_PREFIX` override the Tesseract location. The game must be
-an X11/XWayland window. This machine has no X display, so nothing here can run against the game: say so when a change
-needs a real run.
+an X11/XWayland window. The game never runs here, so nothing can be checked against it: say so when a change needs
+a real run. The Control Panel can be rendered: `tools/panel_preview.py OUT_DIR [preset]` writes one PNG per tab
+(throwaway state folder, no autodetect, UniMap install or hotkeys); look at it after any UI change.
 
 ```bash
 tools/check.py                                                           # everything: compile, pyflakes, tests
@@ -37,11 +38,16 @@ uvx pyflakes src/*.py tests/*.py tools/*.py                              # lint 
 
 Tests cover the logic that doesn't need the game: paths, migration and the John76 -> brahmin rename, the private
 runtime folder, autodetect, event classification and priority, loading-card learning, the OCR-word classifiers
-(`screen_text`), Current Action summaries, Do Not Scrap matching, UniMap ini edits, session stats, friend pictures,
-damaged-file handling, the key/mouse mapping (against a fake `x11`), the doctor, the release tool and `bot_state`.
+(`screen_text`), Current Action summaries, Do Not Scrap matching, game ini edits (`game_ini`), the Scrap Bot status
+file, session stats, friend pictures, damaged-file handling, the key/mouse mapping (against a fake `x11`), the doctor,
+the release tool, `bot_state`, `log_once`, the step failure budget, the Scrap Bot's name matching and the palette's
+contrast (`tests/test_theme.py`). Screen reading runs on frames through `tests/replay.py` (`ReplayCase` on `frame_replay.showing`: a
+frame stands in for the game window): synthetic frames built from the icon templates, and real captures listed in
+`tests/frames/expected.json` (see `tests/frames/README.txt`; F8 in the panel plus `tools/add_capture.py` add one
+whenever the bot misreads a screen).
 `tests/__init__.py` puts `src/` on `sys.path` and points `BRAHMIN_HOME` at a temp dir; use
 `tests.helpers.TempStateCase` for anything that touches state. Screen reading and input can only be checked against
-the running game.
+the running game, or on a capture in `tests/frames/`.
 
 ## Release workflow
 
@@ -62,11 +68,16 @@ The pre-commit hook runs `tools/check.py`; install it once per clone with `git c
 - **Entry point / process model**: `src/ui.py` is the Control Panel (Tk). START launches the bot in a separate
   `multiprocessing` process (spawn) running `testmain.main` (event bot), `scrapbot.scrap_main` (Scrap Bot) or
   `testmain.emote_scan_main`. Hotkeys via pynput: F4 swap event/scrap bot, F5 stop, F6 resolution, F7 pause
-  (`pause_control.py`). `ui.setup_main_app_window` builds every tab in one function whose closures share state; the
-  stateless parts are in `settings.py` (config.json), `panel_widgets.py` and `window_place.py`, the boxes in
-  `*_pane.py`, the look in `theme.py`.
-- **Bot core**: `src/testmain.py` (~4.4k lines) is a loop-driven state machine: read screen → classify state (map
-  open, loading, in event, workbench, dialogs, caps prompt, …) → press keys. Everything the bot remembers between
+  (`pause_control.py`), F8 save the screen for a test (`capture.py`). `ui.setup_main_app_window` builds the window in
+  one function whose closures share state; the stateless parts are in `settings.py` (config.json), `panel_widgets.py`
+  (header, `CommandBar`, `TabPicture`, hints, ...) and `window_place.py`, the boxes in
+  `*_pane.py` (the Configuration tab is `config_pane.ConfigurationPane`, fed its Tk variables as `ConfigVars`), the
+  look in `theme.py`. Palette keys are roles, not colours (`accent`, `text`, `text_dim`, `score`, `band`, ...): use
+  `T.P[...]` (or `T.ALARM` for the self-destruct warning), never a hex literal in a pane.
+- **Bot core**: `src/testmain.py` (~4.5k lines) is a loop-driven state machine: each `step()` asks the rules in
+  `STEP_RULES`, in order, whether they know the screen (map open, loading, in event, workbench, dialogs, caps prompt,
+  …); the first that does presses keys, the others return `PASS`. The order is the logic: add a rule where it belongs
+  and pin any order it depends on in `tests/test_step_rules.py`. `S.step_rule` is the rule being asked. Everything the bot remembers between
   steps lives on one object, `bot_state.S` (`S.team_check_pending`, `S.events_finished`, …): testmain sets each
   starting value at import, other modules read and write `bot_state.S.<name>`. Never add a rebound module global
   (`global x`) again: put it on `S`. Change testmain surgically. Stateless parts live beside it: `game.py` (game
@@ -77,7 +88,11 @@ The pre-commit hook runs `tools/check.py`; install it once per clone with `git c
   through `S`) and it doesn't depend on its module (`settle_to_world` passes `sys.modules[__name__]` to
   `screen_guard`, so it stays). Other modules reach testmain's functions as `tm.<name>`. Specialised vision lives in
   `*_vision.py`, `readtext.py` (OCR), `event_context.py`/`event_data.py` (which event is loading),
-  `screen_guard.py`, `walk_to_bench.py`, `score_boost.py`.
+  `screen_guard.py`, `walk_to_bench.py`, `score_boost.py`. The Scrap Bot is `scrapbot.ScrapBot` (what a run
+  remembers, the loop) on `scrap_menu.py` (the scrap menu read and driven without run state: hint bar, selected row,
+  the SCRAP THIS ITEM? box). OCR's tesseract path is set once per process with `readtext.tesseract_path_init`.
+  A failure that can repeat every loop is logged through `log_once.note` (once per key per 5 min), never swallowed;
+  `testmain.StepFailures` stops the bot after 20 unhandled `step()` errors in a row.
 - **Desktop layer**: `x11.py` is libX11/libXtst through ctypes (no Python X package). `desktop.py` wraps it in
   what the bot needs: find/activate/move-resize the game window, decorations, screen and work area, capture
   (`grab`), OpenCV template matching (`locate_all`), keys by PC set-1 scan code (X keycode = evdev + 8, extended
@@ -101,6 +116,11 @@ The pre-commit hook runs `tools/check.py`; install it once per clone with `git c
   the panel and the bot hand each other while running (pause flag, resume settings) go in `paths.runtime(...)`:
   `$XDG_RUNTIME_DIR/brahmin` or `<state>/run`, checked to be a real 0700 folder owned by the user, written with
   `paths.write_private` (0600, atomic, no symlink following). Never use the shared `/tmp`.
-- **Branding**: `src/brand/emblem.png` and `logo.png` are original art drawn by `tools/brahmin_art.py` (one-colour
-  marks: dark shape on white, recoloured by `theme.py`). Don't add Bethesda or other third-party artwork.
+- **Game inis**: `game_ini.py` is the only writer of `Fallout76Prefs.ini` / `Fallout76Custom.ini`: it changes just the
+  keys asked for and keeps case, comments, BOM, line endings and duplicates, backs the file up once and writes
+  atomically. Never use `configparser` on a game ini.
+- **Branding**: everything in `src/brand/` (emblem and logo marks, recoloured by `theme.py`; the four `tab_*.png`
+  pictures; `icon.png`, the app-menu and window icon) and `docs/banner.png` is original art drawn by
+  `tools/brahmin_art.py` in the Brahmin colours (pink, berry, teal, horn). Redraw with it rather than editing the
+  PNGs. Don't add Bethesda or other third-party artwork.
 - **Version**: `src/version.py` (`VERSION`, shown in the title bar), also in `START HERE.txt`. History in `CHANGELOG.md`.

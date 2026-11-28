@@ -2,6 +2,57 @@
 
 All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first.
 
+## Unreleased
+
+### Changed
+- The terminal shows a two-headed brahmin when a bot starts, instead of the old vault door.
+- **A new look: Brahmin.** The Control Panel's default colours are now warm aubergine panels, bone text and a
+  brahmin-pink selection bar under a deep berry band; S.C.O.R.E. shows in teal and errors in an orange red, so
+  neither is mistaken for the pink. Every text colour meets WCAG contrast (body text 7:1). Brahmin replaces the
+  Vault-Tec blue and gold; if you had Vault-Tec picked you get Brahmin, and the one-colour displays are unchanged.
+- New tab pictures under Session Stats (a brahmin under an event flag, two brahmin face to face, a pack brahmin with
+  a bag of scrap, the badge in a gear), a full-colour app icon for the app menu and window, and a banner at the top
+  of the README. All original art; the Vault Boy pictures are gone.
+
+### Added
+- **Join on a private server (Friends tab, the key next to the heart).** On by default for every friend: a starred
+  friend on a private server is joined like an online one, and a hearted friend there can be picked by the friend
+  world hop. Click it off for a friend and the bot never joins them on a private server: it runs events as normal
+  and looks at them again every 5 minutes (instead of on every map opening), joining once they are Online in
+  another world.
+- **F8 saves the screen for a test**: the game window and what the bot reads on it go to `captures/` in the state
+  folder. When the bot misreads a screen, press F8 while it is up; `tools/add_capture.py` turns it into a test.
+- The bot stops by itself (with a desktop notice) after 20 errors in a row instead of retrying forever, and logs a
+  repeated error in one line rather than a full traceback every 5 seconds.
+
+### Fixed
+- Setting the Bot Resolution and putting your own back no longer damage `Fallout76Prefs.ini`. Before, every key in
+  the file could be lowercased, comments were dropped and Windows line endings changed, and a file with a BOM or a
+  repeated key stopped the bot right after it had closed the game. Now only the `[Display]` values change, the first
+  edit keeps a copy (`Fallout76Prefs.ini.brahminbak`) and every write is atomic (`Fallout76Custom.ini` too).
+- Reading your resolution from a `Fallout76Prefs.ini` that starts with a BOM or repeats a key no longer fails.
+- Every one-colour display (the presets and your own colour) is readable: text on the header and band, and dark
+  text on the selection bar, were below contrast in Red and most dark custom colours. Red's bar is a little lighter.
+- The self-destruct warning's small "SECONDS" was dark red on dark (unreadable); it now reads, and the warning uses
+  the Brahmin colours.
+- With no emblem picture, the header and window icon draw a brahmin head instead of Vault-Tec's gear and bolt.
+- The Scrap Bot's status is written atomically, so the Control Panel no longer reads half a file and shows nothing.
+  So are the learned loading cards.
+- Failures that were silently ignored are logged (once every 5 minutes each, so a repeating one doesn't fill the
+  log): focusing the game window, a picture that can't be matched on screen, a damaged friend icon, the Control
+  Panel's live updates and hotkeys. Putting your resolution back when the panel closes now logs to `panel.log`.
+
+### Changed (code)
+- `scrap_menu.py` split out of `scrapbot.py` (the scrap menu without run state); `config_pane.py` out of `ui.py`
+  (the Configuration tab). Palette keys are named by role (`accent`, `text`, `score`, `band`, ...).
+- `testmain.step()` is an ordered table of rules (`STEP_RULES`); an error report names the rule it happened in.
+  `ScrapBot.scrap_tab` is one method per part of a step. Both were checked against the old code on seeded fakes
+  (identical calls, logs and state).
+- `panel_widgets.CommandBar` and `TabPicture` out of `ui.setup_main_app_window`.
+- One place sets the Tesseract path (`readtext.tesseract_path_init`) instead of 21.
+- `tests/replay.py` runs the screen readers on frames (synthetic, and real captures in `tests/frames/`);
+  `tools/panel_preview.py` renders the Control Panel to PNGs.
+
 ## 2.5 - 2026-11-27
 
 ### Changed

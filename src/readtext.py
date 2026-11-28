@@ -8,11 +8,12 @@ import numpy as np
 import cv2 # Import OpenCV
 
 inputs = InputSimulator()
-path = 'tesseract'  # set by tesseract_path_init()
 
 def tesseract_path_init(input_path):
-    global path
-    path = input_path
+    """Point every OCR call in this process (readtext and all the *_vision modules) at this tesseract binary.
+    Empty = leave pytesseract's default ('tesseract' on PATH)."""
+    if input_path:
+        pytesseract.pytesseract.tesseract_cmd = input_path
 
 def switch_to_application(window_title):
     try:
@@ -39,7 +40,6 @@ def read_region_text(left, top, width, height, as_list=False, accept=None, psm=7
     Selected rows are dark text on a yellow highlight, so this tries both polarities
     and returns both readings joined, lowercased.
     """
-    pytesseract.pytesseract.tesseract_cmd = path
 
     shot = screenshot()
     if shot is None:
@@ -82,7 +82,6 @@ def read_words_fast(shot=None):
     B 0-100 and B 100-203; this is B 0-203). Replaces readui(False, 1) + readui(False, 0), which took two
     screenshots and ran Tesseract twice. Does not re-focus the window (the bot's step() already did).
     """
-    pytesseract.pytesseract.tesseract_cmd = path
     if shot is None:  # a frame captured earlier can be passed in (OCR it while the screen moves on)
         shot = game_io.screenshot(region=(0, 0, 1280, 800))
     frame = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2BGR)
@@ -103,7 +102,6 @@ def read_words_fast(shot=None):
 
 def read_block_text(left, top, width, height):
     """OCR a multi-line block (psm 6) of the game window, both polarities, lowercased and joined."""
-    pytesseract.pytesseract.tesseract_cmd = path
     shot = game_io.screenshot(region=(int(left), int(top), int(width), int(height)))
     gray = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2GRAY)
     gray = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
@@ -125,7 +123,6 @@ WORLD_ACTIVITY_REGION = (30, 585, 215, 118)   # left, top, width, height in the 
 
 def read_world_activity(shot=None):
     """OCR the World Activity panel at 3x. Returns lowercased text, e.g. 'public event 1s ago\nbounty hunting: head hunt'."""
-    pytesseract.pytesseract.tesseract_cmd = path
     left, top, width, height = WORLD_ACTIVITY_REGION
     if shot is None:
         shot = game_io.screenshot(region=(left, top, width, height))
@@ -152,7 +149,6 @@ def read_text_lines(left, top, width, height, scale=3):
     (light text on dark rows, and the dark text of a selected yellow row). One screenshot, two OCR passes.
     Used to read the whole open event list at once and tell which row each line belongs to.
     """
-    pytesseract.pytesseract.tesseract_cmd = path
     shot = game_io.screenshot(region=(int(left), int(top), int(width), int(height)))
     gray = cv2.cvtColor(np.array(shot), cv2.COLOR_RGB2GRAY)
     gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)

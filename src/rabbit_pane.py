@@ -10,8 +10,8 @@ The starred friend (the one the bot chases), where he is, and what the bot is do
     presence: Online | Offline | Visiting Private | Unknown | (any other text, shown as it is: Private, Custom ...)
     join:     Joining | In Server | Elsewhere | Finding | Waiting | (any other text)
 
-The colours are FIXED, the same in every display colour (like the S.C.O.R.E. badge's blue), each lifted just enough
-to read on the panel: green = good news, red = away, gold = in progress / private, blue = elsewhere, dim = nothing
+The colours are FIXED, the same in every display colour (like the S.C.O.R.E. badge), each lifted just enough
+to read on the panel: green = good news, red = away, accent = in progress / private, score teal = elsewhere, dim = nothing
 to do. The last status stays on
 screen after the bot stops, and survives the window being rebuilt (the caller keeps it).
 """
@@ -22,26 +22,24 @@ import theme as T
 STAR = "★"
 NAME_MAX = 16
 
-# text (lowercase) -> colour role. Anything else reads as plain cream.
-PRESENCE_ROLE = {"online": "green", "offline": "red", "visiting private": "gold", "private": "gold",
-                 "custom": "gold", "unknown": "dim", "not running": "muted"}
-JOIN_ROLE = {"joining": "gold", "in server": "green", "elsewhere": "blue", "finding": "cream",
+# text (lowercase) -> colour role. Anything else reads as plain text.
+PRESENCE_ROLE = {"online": "green", "offline": "red", "visiting private": "accent", "private": "accent",
+                 "custom": "accent", "unknown": "dim", "not running": "muted"}
+JOIN_ROLE = {"joining": "accent", "in server": "green", "elsewhere": "score", "finding": "text",
              "waiting": "dim", "": "muted"}
-FIXED = {"green": "#8BE05A", "red": "#FF6B57"}          # gold / blue come from the Vault-Tec colours
 
 
-def role_of(table, text, default="cream"):
+def role_of(table, text, default="text"):
     return table.get(str(text or "").strip().lower(), default)
 
 
 def colour(role):
     """The colour for a role, the same in every display colour, lifted to read on the window background."""
     P = T.P
-    base = {"green": FIXED["green"], "red": FIXED["red"], "gold": T.VAULT_TEC["gold"],
-            "blue": T.VAULT_TEC["blue"]}.get(role)
+    base = T.BRAHMIN[role] if role in ("green", "red", "accent", "score") else None
     if base:
         return T.lift(base, P["bg"], 4.5)
-    return {"cream": P["cream"], "dim": P["cream_dim"], "muted": P["muted"]}.get(role, P["cream"])
+    return {"text": P["text"], "dim": P["text_dim"], "muted": P["muted"]}.get(role, P["text"])
 
 
 def shorten(name, limit=NAME_MAX):
@@ -54,18 +52,18 @@ class RabbitStatus(tk.Frame):
         bg = bg or T.P["bg"]
         super().__init__(master, bg=bg)
         self._bg = bg
-        self.title = tk.Label(self, text="Rabbit Status:", font=T.FONT["small"], bg=bg, fg=T.P["cream_dim"],
+        self.title = tk.Label(self, text="Rabbit Status:", font=T.FONT["small"], bg=bg, fg=T.P["text_dim"],
                               anchor="w")
         self.title.pack(anchor="w")
         row = tk.Frame(self, bg=bg)
         row.pack(anchor="w")
-        self.star = tk.Label(row, text=STAR, font=("Segoe UI Symbol", 11), bg=bg, fg=colour("gold"))
+        self.star = tk.Label(row, text=STAR, font=("Segoe UI Symbol", 11), bg=bg, fg=colour("accent"))
         self.star.pack(side="left")
-        self.name = tk.Label(row, text="", font=T.FONT["body_b"], bg=bg, fg=T.P["cream"])
+        self.name = tk.Label(row, text="", font=T.FONT["body_b"], bg=bg, fg=T.P["text"])
         self.name.pack(side="left", padx=(3, 8))
-        self.presence = tk.Label(row, text="", font=T.FONT["body_b"], bg=bg, fg=T.P["cream_dim"])
+        self.presence = tk.Label(row, text="", font=T.FONT["body_b"], bg=bg, fg=T.P["text_dim"])
         self.presence.pack(side="left")
-        self.join = tk.Label(row, text="", font=T.FONT["body_b"], bg=bg, fg=T.P["cream_dim"])
+        self.join = tk.Label(row, text="", font=T.FONT["body_b"], bg=bg, fg=T.P["text_dim"])
         self.join.pack(side="left", padx=(6, 0))
         self.value = None
         self.set(None, "Not running", "")
@@ -79,12 +77,12 @@ class RabbitStatus(tk.Frame):
         P = T.P
         if not name:
             self.star.config(fg=P["muted"])
-            self.name.config(text="No starred friend", fg=P["cream_dim"])
+            self.name.config(text="No starred friend", fg=P["text_dim"])
             self.presence.config(text="")
             self.join.config(text="")
             return
-        self.star.config(fg=colour("gold"))
-        self.name.config(text=shorten(name), fg=P["cream"])
+        self.star.config(fg=colour("accent"))
+        self.name.config(text=shorten(name), fg=P["text"])
         self.presence.config(text=f"[{presence}]" if presence else "",
                              fg=colour(role_of(PRESENCE_ROLE, presence)))
         self.join.config(text=f"[{join}]" if join else "", fg=colour(role_of(JOIN_ROLE, join)))

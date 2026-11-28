@@ -6,9 +6,10 @@ Split out of ui.py.
 import json
 import logging
 import os
+import game_ini
 import paths
-import configparser
 CACHE_FILE = paths.state("config.json")
+DISPLAY_FIELDS = ("height", "width", "loc_x", "loc_y", "fullscreen", "borderless")
 
 
 log = logging.getLogger("Brahmin.panel")
@@ -20,7 +21,7 @@ def get_cached_data():
     raw_settings = data.get("ini_settings")
     if isinstance(raw_settings, dict):
         # Order matters: height, width, loc_x, loc_y, fullscreen, borderless
-        ini_settings = [raw_settings.get(k, 0) for k in ("height", "width", "loc_x", "loc_y", "fullscreen", "borderless")]
+        ini_settings = [raw_settings.get(k, 0) for k in DISPLAY_FIELDS]
     elif isinstance(raw_settings, list):
         ini_settings = raw_settings
     else:
@@ -113,51 +114,21 @@ def save_config_value(key, value):
 
 
 def reset_ini():
-    """Writes the display settings saved in config.json back to the INI file."""
+    """Writes the display settings saved in config.json back to Fallout76Prefs.ini (the player's own resolution).
+    Runs as the Control Panel closes, so problems go to panel.log; it never raises."""
+    data = load_config()
+    ini_path = data.get("ini_path", "")
+    settings = data.get("ini_settings", [])
+    if isinstance(settings, dict):
+        settings = [settings.get(k, 0) for k in DISPLAY_FIELDS]
+    if not ini_path or not isinstance(settings, list) or len(settings) < 6:
+        log.info("Resolution not put back: no saved Fallout76Prefs.ini path or display settings.")
+        return
+    if not os.path.exists(ini_path):
+        log.warning(f"Resolution not put back: {ini_path} is gone.")
+        return
     try:
-        data = load_config()
-        if not data:
-            print(f"Error: {CACHE_FILE} not found or unreadable.")
-            return
-
-        ini_path = data.get("ini_path", "")
-        settings = data.get("ini_settings", [])
-        
-        if not ini_path or not settings or len(settings) < 6:
-            print(f"Error: {CACHE_FILE} is missing required configuration data.")
-            return
-
-        if not os.path.exists(ini_path):
-            print(f"Error: INI file not found at {ini_path}")
-            return
-
-        config = configparser.ConfigParser()
-        config.read(ini_path)
-
-        if not config.has_section('Display'):
-            config.add_section('Display')
-
-        if isinstance(settings, dict):
-             config.set('Display', 'iSize H', str(settings.get('height', 0)))
-             config.set('Display', 'iSize W', str(settings.get('width', 0)))
-             config.set('Display', 'iLocation X', str(settings.get('loc_x', 0)))
-             config.set('Display', 'iLocation Y', str(settings.get('loc_y', 0)))
-             config.set('Display', 'bFull Screen', str(settings.get('fullscreen', 0)))
-             config.set('Display', 'bBorderless', str(settings.get('borderless', 0)))
-        elif isinstance(settings, list) and len(settings) >= 6:
-            config.set('Display', 'iSize H', str(settings[0]))
-            config.set('Display', 'iSize W', str(settings[1]))
-            config.set('Display', 'iLocation X', str(settings[2]))
-            config.set('Display', 'iLocation Y', str(settings[3]))
-            config.set('Display', 'bFull Screen', str(settings[4]))
-            config.set('Display', 'bBorderless', str(settings[5]))
-        else:
-             print("Error: Invalid settings format in cache.")
-             return
-
-        with open(ini_path, 'w') as configfile:
-            config.write(configfile)
-        print(f"Settings in [Display] section of {ini_path} have been updated from {CACHE_FILE}")
-
-    except Exception as e:
-        print(f"An unexpected error occurred during INI reset: {e}")
+        if game_ini.set_values(ini_path, "Display", dict(zip(game_ini.DISPLAY_KEYS, map(str, settings)))):
+            log.info(f"Put the saved resolution back in {ini_path}.")
+    except OSError as e:
+        log.warning(f"Couldn't put the saved resolution back in {ini_path}: {e}")

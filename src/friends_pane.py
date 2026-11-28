@@ -20,21 +20,23 @@ from tkinter import filedialog, ttk
 import friend_icons
 import friend_images
 import friend_status
+import log_once
 import theme as T
 
 DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False}]
 MIN_NAME_CHARS = 3   # letters / digits, same rule as the bot
 
 STAR, HEART, UP, REMOVE, PICTURE, EMOTE = "\u2605", "\u2665", "\u25b2", "\u2715", "\u25a3", "\u263a"
+PRIVATE = "\u26bf"      # a key: lit = joined on a private server too
 P = T.P
 COLORS = {}
 
 
 def _colors():   # rebuilt whenever the display colour changes
     COLORS.update({
-        "row": P["field"], "row_hi": P["panel_hi"], "text": P["cream"], "sub": P["cream_dim"],
-        "star_on": P["gold"], "heart_on": P["red"], "icon_off": T.mix(P["panel"], P["cream_dim"], 0.35),
-        "pic_on": P["blue"], "off_row": P["panel"], "off_text": P["off"],
+        "row": P["field"], "row_hi": P["panel_hi"], "text": P["text"], "sub": P["text_dim"],
+        "star_on": P["accent"], "heart_on": P["red"], "icon_off": T.mix(P["panel"], P["text_dim"], 0.35),
+        "pic_on": P["score"], "private_on": P["amber"], "off_row": P["panel"], "off_text": P["off"],
     })
 
 
@@ -43,7 +45,7 @@ FONT_ICON = ("Segoe UI Symbol", 11)
 LIST_HEIGHT = 150   # px; more friends than fit scroll
 ICON_SHOWN = 22     # px; a friend's in-game icon (friend_icons/<name>.png, saved by the bot) next to the name
 ICON_WATCH_MS = 2000
-STATUS_ROLE = {"On Team": "green", "In Server": "green", "Online": "blue", "Visiting Private": "gold",
+STATUS_ROLE = {"On Team": "green", "In Server": "green", "Online": "score", "Visiting Private": "accent",
                "Offline": "red"}   # same colours as Rabbit Status
 STATUS_REDRAW_S = 30   # the "3m" after a status is redrawn this often
 
@@ -61,6 +63,7 @@ class FriendsPane(T.Panel):
         self._watch_fn = None
         src = DEFAULT_FRIENDS if friends is None else friends
         self.friends = [dict(name=str(f.get("name", "")), star=bool(f.get("star")), heart=bool(f.get("heart")),
+                             private=f.get("private", True) is not False,
                              emotes=[str(e) for e in (f.get("emotes") or [])])
                         for f in src if f.get("name")]
         self.follow = any(f.get("follow") for f in src if isinstance(f, dict))   # Follow from Main Menu?
@@ -71,7 +74,9 @@ class FriendsPane(T.Panel):
         tk.Label(legend, text=STAR, font=FONT_ICON, bg=self._bg, fg=COLORS["star_on"]).pack(side="left")
         T.note(legend, "join first, top wins").pack(side="left", padx=(2, 14))
         tk.Label(legend, text=HEART, font=FONT_ICON, bg=self._bg, fg=COLORS["heart_on"]).pack(side="left")
-        T.note(legend, f"join if no {STAR} friend is online").pack(side="left", padx=(2, 0))
+        T.note(legend, f"join if no {STAR} friend is online").pack(side="left", padx=(2, 14))
+        tk.Label(legend, text=PRIVATE, font=FONT_ICON, bg=self._bg, fg=COLORS["private_on"]).pack(side="left")
+        T.note(legend, "join on a private server too").pack(side="left", padx=(2, 0))
         self.hint = legend
 
         add = tk.Frame(body, bg=self._bg)
@@ -173,7 +178,7 @@ class FriendsPane(T.Panel):
         if any(_norm(f["name"]) == _norm(name) for f in self.friends):
             self.status.config(text=f"{name} is already on the list.")
             return
-        self.friends.append({"name": name, "star": False, "heart": True, "emotes": []})
+        self.friends.append({"name": name, "star": False, "heart": True, "private": True, "emotes": []})
         self.name_var.set("")
         self._changed(f"Added {name}. Click {STAR} to make them a join-first friend.")
 
@@ -256,6 +261,8 @@ class FriendsPane(T.Panel):
                             x, cy, f_icon)
             x = self._glyph(i, "heart", HEART, f["heart"], COLORS["heart_on"],
                             lambda i=i: self._toggle(i, "heart"), x, cy, f_icon)
+            x = self._glyph(i, "private", PRIVATE, f["private"], COLORS["private_on"],
+                            lambda i=i: self._toggle(i, "private"), x, cy, f_icon)
             pic = self._friend_icon(f["name"], bg, on)
             if pic is not None:
                 c.create_image(x + 4, cy, image=pic, anchor="w")
@@ -299,7 +306,7 @@ class FriendsPane(T.Panel):
             return
         try:
             from rabbit_pane import colour
-            fg = colour(STATUS_ROLE.get(text, "cream"))
+            fg = colour(STATUS_ROLE.get(text, "text"))
         except Exception:
             fg = COLORS["text"]
         c = self.canvas
@@ -314,8 +321,8 @@ class FriendsPane(T.Panel):
         for right=True). Same looks as before: 3 px each side, hover colour, hand cursor, dimmed when locked."""
         c = self.canvas
         on = self._enabled
-        # stars and hearts keep their colour while the bot runs (locked = not clickable, not greyed out)
-        keep = key in ("star", "heart")
+        # stars, hearts and keys keep their colour while the bot runs (locked = not clickable, not greyed out)
+        keep = key in ("star", "heart", "private")
         fg = (color if active else COLORS["icon_off"]) if (on or keep) else COLORS["off_text"]
         w = font.measure(glyph) + 6
         tag = f"btn_{i}_{key}"
@@ -324,7 +331,7 @@ class FriendsPane(T.Panel):
         item = c.create_text(cx, cy, text=glyph, font=font, fill=fg, tags=tags)
         c.tag_bind(tag, "<Button-1>", lambda e: command() if self._enabled else None)
         if on:
-            hot = P["gold_hi"] if color == COLORS["sub"] else color
+            hot = P["accent_hi"] if color == COLORS["sub"] else color
             c.tag_bind(tag, "<Enter>", lambda e: (c.itemconfigure(item, fill=hot), c.config(cursor="hand2")))
             c.tag_bind(tag, "<Leave>", lambda e: (c.itemconfigure(item, fill=fg), c.config(cursor="")))
         return x - w if right else x + w
@@ -359,7 +366,7 @@ class FriendsPane(T.Panel):
             elif self.statuses and time.time() - self._built_at >= STATUS_REDRAW_S:
                 self._build()      # the "how long ago" moves on
         except Exception:
-            pass
+            log_once.note(T.log, "friends-pane-poll", "Friends pane refresh failed", exc_info=True)
         try:
             self.after(ICON_WATCH_MS, self._icon_poll)
         except Exception:
@@ -381,7 +388,8 @@ class FriendsPane(T.Panel):
     def _toggle(self, i, key):
         self.friends[i][key] = not self.friends[i][key]
         f = self.friends[i]
-        what = {"star": "join first", "heart": "join if no starred friend is online"}[key]
+        what = {"star": "join first", "heart": "join if no starred friend is online",
+                "private": "join on a private server too"}[key]
         self._changed(f"{f['name']}: {what} {'on' if f[key] else 'off'}.")
 
     # ------------------------------------------------------------------ drag and drop (like the Event Priority list)
@@ -432,7 +440,7 @@ class FriendsPane(T.Panel):
             d["live"] = True
             c.config(cursor="fleur")
             top = self._row_tops[d["i"]]
-            c.create_rectangle(0, top, 7680, top + self._row_h, fill=P["gold_dim"], outline="", tags="dragrow")
+            c.create_rectangle(0, top, 7680, top + self._row_h, fill=P["accent_dim"], outline="", tags="dragrow")
             c.tag_lower("dragrow")                     # the row's own text stays on top of its highlight
         y = c.canvasy(e.y)
         d["to"] = self._drop_index(y)
@@ -491,7 +499,7 @@ class FriendsPane(T.Panel):
 
 class PipToggle(tk.Canvas):
     """
-    An ON / OFF switch drawn like a Pip-Boy setting: two cells side by side, the chosen one lit as the yellow
+    An ON / OFF switch drawn like a Pip-Boy setting: two cells side by side, the chosen one lit as the
     selection bar (dark text on it), the other one dim. Click (or Space / Enter when focused) flips it.
     """
     W, H = 74, 20
@@ -524,7 +532,7 @@ class PipToggle(tk.Canvas):
         self.delete("all")
         w, h = self.W, self.H
         half = w // 2
-        lit = P["gold_hi"] if self._hover else P["gold"]
+        lit = P["accent_hi"] if self._hover else P["accent"]
         edge = (lit if self.enabled else P["off"])
         self.create_rectangle(0, 0, w - 1, h - 1, outline=edge, width=1)
         for k, (label, on) in enumerate((("OFF", not self.value), ("ON", self.value))):
@@ -536,7 +544,7 @@ class PipToggle(tk.Canvas):
                 self.create_rectangle(x0, 2, x1, h - 3, fill=P["off"], outline="")
                 fg = P["off_panel"]
             else:
-                fg = P["cream_dim"] if self.enabled else P["off"]
+                fg = P["text_dim"] if self.enabled else P["off"]
             self.create_text((x0 + x1) // 2, h // 2, text=label, fill=fg, font=T.FONT["button_s"])
 
 
@@ -567,7 +575,7 @@ class FriendPicturesDialog(tk.Toplevel):
         row.pack(fill="x")
         T.label(row, "Friend", role="body_b").pack(side="left")
         self.name_var = tk.StringVar(value=name)
-        self.combo = ttk.Combobox(row, textvariable=self.name_var, values=names, width=28, style="Vault.TCombobox",
+        self.combo = ttk.Combobox(row, textvariable=self.name_var, values=names, width=28, style="Brahmin.TCombobox",
                                   font=T.FONT["body"])
         self.combo.pack(side="left", padx=6)
         self.combo.bind("<<ComboboxSelected>>", lambda e: self.load_friend(self.name_var.get()))
@@ -592,13 +600,13 @@ class FriendPicturesDialog(tk.Toplevel):
             clear.pack(side="right")
             clear.bind("<Button-1>", lambda e, k=key: self.clear_slot(k))
             box = tk.Label(cell, width=36, height=4, bg=P["field"], fg=COLORS["sub"], font=T.FONT["small"],
-                           relief="flat", bd=0, highlightthickness=1, highlightbackground=P["gold_dim"],
+                           relief="flat", bd=0, highlightthickness=1, highlightbackground=P["accent_dim"],
                            cursor="hand2", justify="center")
             box.pack(fill="x")
             box._slot_key = key
             box.bind("<Button-1>", lambda e, k=key: self.choose(k))
-            box.bind("<Enter>", lambda e, b=box: b.config(highlightbackground=P["gold"]))
-            box.bind("<Leave>", lambda e, b=box: b.config(highlightbackground=P["gold_dim"]))
+            box.bind("<Enter>", lambda e, b=box: b.config(highlightbackground=P["accent"]))
+            box.bind("<Leave>", lambda e, b=box: b.config(highlightbackground=P["accent_dim"]))
             T.note(cell, what).pack(fill="x")
             self.boxes[key] = box
 
@@ -692,7 +700,7 @@ class FriendPicturesDialog(tk.Toplevel):
             field.paste(Image.blend(plate, Image.new("RGB", plate.size, dark), 0.78), (x0, y0))
             photo = ImageTk.PhotoImage(field)
             self._thumbs.append(photo)
-            box.config(image=photo, text=text, compound="center", width=bw, height=bh, fg=P["gold"])
+            box.config(image=photo, text=text, compound="center", width=bw, height=bh, fg=P["accent"])
             want = getattr(self, "_box_size", None)
             if want and not getattr(self, "_box_fixed", False):   # once: settle any pixel left over
                 self._box_fixed = True

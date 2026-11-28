@@ -5,6 +5,7 @@ labelled file fields, the tab strip, the status line and tooltips. Split out of 
 import tkinter as tk
 import theme as T
 import resolution as res_mod
+from rabbit_pane import RabbitStatus
 from settings import load_config, save_config_value
 
 
@@ -37,6 +38,9 @@ def hint_sections():
             "[Visiting Private] and what the bot is doing about him: [Joining] / [In Server] / [Elsewhere] / "
             "[Finding] / [Waiting]. The last status stays up after the bot stops.",
             "The bot can't read the screen at Player Resolution. If you're taking over, press F5 first, then F6.",
+            "F8 saves the game's screen and what the bot reads on it (captures/ in the state folder), from anywhere. "
+            "When the bot misreads a screen, press F8 while it is up: tools/add_capture.py turns the picture into a "
+            "test, so the misread gets fixed and stays fixed.",
             "Start Bot / Start Scrap Bot don't restart an open game; they just switch the window to Bot Resolution.",
             "Player Resolution, Event Priority, Friends and the Scrap Bot settings lock while a bot runs. "
             "Press F5 to change them.",
@@ -59,13 +63,16 @@ def hint_sections():
             "next to Hints shows what it last saw. The USE BOOSTERS tickbox beside it turns using boosters on or off, even "
             "while the bot runs: off, it still reads the timer but never presses a booster.",
             "Display colour (Configuration tab): pick a preset or mix your own with the R / G / B sliders, like the "
-            "Pip-Boy. Everything but Vault-Tec turns the whole panel, pictures included, into one colour.",
+            "Pip-Boy. Everything but Brahmin turns the whole panel, pictures included, into one colour.",
             "Current Action (under the buttons) shows what the bot is doing now: level colour, then the action. "
             "The full detail is still in fo76bot.log.",
         ]),
         ("Friends", [
             "\u2605 = join first (the higher one in the list wins; one already in your server means stay). "
             "\u2665 = when no \u2605 friend is online, join a \u2665 friend before anyone else.",
+            "\u26bf = join them on a private server too (on for every friend unless you click it off). Off: a "
+            "friend on a private server is not joined; the bot runs events and looks at them again every 5 "
+            "minutes, and joins them once they are Online in another world.",
             "Pictures\u2026 (or a friend's \u25a3): drop crops of their Friends-list row and Confirm. The bot then "
             "checks that starred friend by picture, like +Homelander.",
             "FOLLOW FROM MAIN MENU? (the ON / OFF switch on the top \u2605 friend): ON = on the main menu the bot "
@@ -129,16 +136,16 @@ class HintsPanel:
         self.win.bind("<Escape>", lambda e: self.close())
         panel = T.Panel(self.win, "Field manual", padx=4, pady=6)
         panel.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
-        text = tk.Text(panel.body, wrap="word", relief="flat", bg=T.P["panel"], fg=T.P["cream"],
+        text = tk.Text(panel.body, wrap="word", relief="flat", bg=T.P["panel"], fg=T.P["text"],
                        font=T.FONT["body"], padx=8, pady=2, cursor="arrow", highlightthickness=0, bd=0,
                        spacing1=1, spacing3=2)
         sb = T.Scrollbar(panel.body, orient="vertical", command=text.yview)
         text.config(yscrollcommand=sb.set)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        text.tag_configure("head", font=T.FONT["h"], foreground=T.P["gold"], spacing1=12, spacing3=5)
-        text.tag_configure("bullet", foreground=T.P["gold_dim"])
-        text.tag_configure("item", lmargin1=4, lmargin2=18, spacing3=6, foreground=T.P["cream"])
+        text.tag_configure("head", font=T.FONT["h"], foreground=T.P["accent"], spacing1=12, spacing3=5)
+        text.tag_configure("bullet", foreground=T.P["accent_dim"])
+        text.tag_configure("item", lmargin1=4, lmargin2=18, spacing3=6, foreground=T.P["text"])
         for title, items in hint_sections():
             text.insert("end", title.upper() + "\n", "head")
             for item in items:
@@ -182,20 +189,20 @@ class ActionPane(T.Panel):
 
     def __init__(self, master):
         super().__init__(master, text="Current action", padx=10, pady=6)
-        self.LEVEL_COLORS = {"DEBUG": T.P["muted"], "INFO": T.P["blue"], "WARNING": T.P["amber"],
+        self.LEVEL_COLORS = {"DEBUG": T.P["muted"], "INFO": T.P["score"], "WARNING": T.P["amber"],
                              "ERROR": T.P["red"], "CRITICAL": T.mix(T.P["red"], "#D46BFF", 0.5)}
         self.event_lbl = tk.Label(self.head_right, text="", font=T.FONT["body_b"], bg=T.P["header"],
-                                  fg=T.P["gold"])
+                                  fg=T.P["accent"])
         self.event_lbl.pack(side="right")
         self.text = tk.Text(self.body, height=self.HISTORY, wrap="none", relief="flat", font=T.FONT["body"],
-                            bg=T.P["panel"], fg=T.P["cream"], cursor="arrow", padx=0, pady=0,
+                            bg=T.P["panel"], fg=T.P["text"], cursor="arrow", padx=0, pady=0,
                             highlightthickness=0, bd=0, spacing1=1, spacing3=1)
         self.text.pack(fill=tk.X, expand=True)
         for lvl, color in self.LEVEL_COLORS.items():
             self.text.tag_configure(f"lvl_{lvl}", foreground=color, font=T.FONT["mono_b"])
             self.text.tag_configure(f"old_{lvl}", foreground=T.P["muted"], font=T.FONT["mono"])
-        self.text.tag_configure("now", font=T.FONT["body_b"], foreground=T.P["cream"])
-        self.text.tag_configure("old", foreground=T.P["cream_dim"])
+        self.text.tag_configure("now", font=T.FONT["body_b"], foreground=T.P["text"])
+        self.text.tag_configure("old", foreground=T.P["text_dim"])
         self.text.tag_configure("idle", foreground=T.P["muted"])
         self.lines = list(live_state["lines"])   # [(level, text)], newest last (kept across a rebuild)
         self._running = None
@@ -245,20 +252,20 @@ USE_BOOSTERS_KEY = "use_boosters"   # config.json: the header tickbox (score_boo
 
 class HeaderBand(tk.Canvas):
     """
-    The product band across the top: Vault blue, the gear emblem, the name, and on the right what the bot is doing
+    The product band across the top: deep berry, the brahmin emblem, the name, and on the right what the bot is doing
     (STANDBY / EVENT BOT RUNNING / SCRAP BOT RUNNING), the S.C.O.R.E. badge and the Hints button.
     """
     HEIGHT = 86
 
     def __init__(self, master):
-        super().__init__(master, height=self.HEIGHT, bg=T.P["blue_band"], highlightthickness=0, bd=0)
+        super().__init__(master, height=self.HEIGHT, bg=T.P["band"], highlightthickness=0, bd=0)
         self.state_text, self.state_on = "STANDBY", False
-        self.boost_text, self.boost_color = "", T.P["cream_dim"]
+        self.boost_text, self.boost_color = "", T.P["text_dim"]
         self.use_boosters = load_config().get(USE_BOOSTERS_KEY, True) is not False   # the tickbox next to it
         self._pulse = 0
-        self.right = tk.Frame(self, bg=T.P["blue_deep"])
+        self.right = tk.Frame(self, bg=T.P["band_deep"])
         self.hints_btn = T.Button(self.right, "Hints", kind="default", key="H", small=True, height=26,
-                                  bg=T.P["blue_deep"])
+                                  bg=T.P["band_deep"])
         self.hints_btn.pack(side="right")
         self._drawn_w, self._redraw_id = None, None
         self.bind("<Configure>", self._on_configure)
@@ -294,7 +301,7 @@ class HeaderBand(tk.Canvas):
         if self.state_on:
             self._pulse = (self._pulse + 1) % 12
             lit = self._pulse < 7
-            self.itemconfigure("light", fill=T.P["gold"] if lit else T.P["gold_dim"])
+            self.itemconfigure("light", fill=T.P["accent"] if lit else T.P["accent_dim"])
         self.after(140, self._tick)
 
     def draw(self):
@@ -304,24 +311,24 @@ class HeaderBand(tk.Canvas):
         self.delete("all")
         self._drawn_w = self.winfo_width()
         w, h = max(self.winfo_width(), 400), self.HEIGHT
-        top, bot = T.P["blue_band"], T.P["blue_deep"]
+        top, bot = T.P["band"], T.P["band_deep"]
         mix = lambda a, b, t: "#" + "".join(f"{int(int(a[i:i + 2], 16) * (1 - t) + int(b[i:i + 2], 16) * t):02x}"
                                            for i in (1, 3, 5))
         for y in range(0, h, 2):
             self.create_rectangle(0, y, w, y + 2, fill=mix(top, bot, y / h), outline="")
-        # the gold rule the band sits on, and a thin cream line above it
-        self.create_rectangle(0, h - 3, w, h, fill=T.P["gold"], outline="")
-        self.create_line(0, h - 5, w, h - 5, fill=mix(T.P["cream"], bot, 0.75))
-        emblem = T.brand_image("emblem", height=60)      # your own picture in src/brand/, else the drawn gear
+        # the pink rule the band sits on, and a thin bone line above it
+        self.create_rectangle(0, h - 3, w, h, fill=T.P["accent"], outline="")
+        self.create_line(0, h - 5, w, h - 5, fill=mix(T.P["text"], bot, 0.75))
+        emblem = T.brand_image("emblem", height=60)      # your own picture in src/brand/, else the drawn stand-in
         if emblem:
             self.create_image(46, h / 2 - 2, image=emblem)
         else:
             T.draw_emblem(self, 46, h / 2 - 2, 27)
-        self.create_text(88, h / 2 - 12, text="B FOR BRAHMIN", font=T.FONT["brand"], fill=T.P["cream"], anchor="w")
+        self.create_text(88, h / 2 - 12, text="B FOR BRAHMIN", font=T.FONT["brand"], fill=T.P["text"], anchor="w")
         x = 88 + T.FONT["brand"].measure("B FOR BRAHMIN") + 10
-        self.create_text(x, h / 2 - 9, text="CONTROL TERMINAL", font=T.FONT["h"], fill=T.P["gold"], anchor="w")
+        self.create_text(x, h / 2 - 9, text="CONTROL TERMINAL", font=T.FONT["h"], fill=T.P["accent"], anchor="w")
         self.create_text(89, h / 2 + 15, text="Automated events, scrapping and S.C.O.R.E. boosts for Fallout 76",
-                         font=T.FONT["brand_sub"], fill=mix(T.P["cream"], bot, 0.25), anchor="w")
+                         font=T.FONT["brand_sub"], fill=mix(T.P["text"], bot, 0.25), anchor="w")
         # right side: status light + state, boost badge under it, Hints button
         rx = w - 20
         logo = T.brand_image("logo", height=60)        # maker's mark between the name and the status
@@ -329,10 +336,10 @@ class HeaderBand(tk.Canvas):
             self.create_image(rx - 300, h / 2 - 2, image=logo, anchor="e")
         self.create_window(rx, 18, window=self.right, anchor="ne")
         sx = rx - self.hints_btn.winfo_reqwidth() - 22
-        light = T.P["gold"] if self.state_on else T.P["muted"]
+        light = T.P["accent"] if self.state_on else T.P["muted"]
         self.create_oval(sx - 9, 24, sx - 1, 32, fill=light, outline="", tags="light")
         self.create_text(sx - 16, 28, text=self.state_text, font=T.FONT["body_b"],
-                         fill=T.P["cream"] if self.state_on else T.P["cream_dim"], anchor="e")
+                         fill=T.P["text"] if self.state_on else T.P["text_dim"], anchor="e")
         badge_w = T.FONT["body_b"].measure(self.boost_text) if self.boost_text else 0
         if self.boost_text:
             self.create_text(rx, 60, text=self.boost_text, font=T.FONT["body_b"], fill=self.boost_color, anchor="e")
@@ -352,14 +359,14 @@ class HeaderBand(tk.Canvas):
             x1, cy = rx, 75
         x0 = x1 - total
         on = self.use_boosters
-        col = T.P["gold"] if on else T.P["cream_dim"]
+        col = T.P["accent"] if on else T.P["text_dim"]
         self.create_rectangle(x0, cy - box / 2, x0 + box, cy + box / 2, outline=col, width=2,
-                              fill=T.P["gold"] if on else T.P["blue_deep"], tags="boostchk")
-        if on:   # the tick, dark on the gold
-            self.create_line(x0 + 3, cy, x0 + 6, cy + 3, x0 + 11, cy - 3, fill=T.P["blue_deep"], width=2,
+                              fill=T.P["accent"] if on else T.P["band_deep"], tags="boostchk")
+        if on:   # the tick, dark on the accent
+            self.create_line(x0 + 3, cy, x0 + 6, cy + 3, x0 + 11, cy - 3, fill=T.P["band_deep"], width=2,
                              tags="boostchk")
         self.create_text(x0 + box + 6, cy, text=label, font=font, anchor="w",
-                         fill=T.P["cream"] if on else T.P["cream_dim"], tags="boostchk")
+                         fill=T.P["text"] if on else T.P["text_dim"], tags="boostchk")
         self.create_rectangle(x0 - 4, cy - 10, x1 + 4, cy + 10, outline="", fill="", tags="boostchk")  # whole click area
         self.tag_bind("boostchk", "<Button-1>", self.toggle_boosters)
         self.tag_bind("boostchk", "<Enter>", lambda e: self.config(cursor="hand2"))
@@ -371,7 +378,7 @@ class Field(tk.Frame):
 
     def __init__(self, master, label, var, browse=None, tip=None):
         super().__init__(master, bg=T.P["panel"])
-        lbl = T.label(self, label, role="body", fg=T.P["cream_dim"], width=17, anchor="w")
+        lbl = T.label(self, label, role="body", fg=T.P["text_dim"], width=17, anchor="w")
         lbl.pack(side="left")
         self.entry = T.Entry(self, textvariable=var)
         self.entry.pack(side="left", fill="x", expand=True, ipady=3)
@@ -391,26 +398,26 @@ class TabStrip(tk.Frame):
         super().__init__(master, bg=T.P["bg"])
         self.names, self.on_select, self.current = names, on_select, 0
         self.labels = []
-        T.label(self, "Z)", role="small", fg=T.P["gold_dim"], bg=T.P["bg"]).pack(side="left", padx=(2, 10))
+        T.label(self, "Z)", role="small", fg=T.P["accent_dim"], bg=T.P["bg"]).pack(side="left", padx=(2, 10))
         for i, n in enumerate(names):
-            lbl = tk.Label(self, text=n.upper(), font=T.FONT["h"], bg=T.P["bg"], fg=T.P["cream_dim"], padx=12,
+            lbl = tk.Label(self, text=n.upper(), font=T.FONT["h"], bg=T.P["bg"], fg=T.P["text_dim"], padx=12,
                            pady=4, cursor="hand2")
             lbl.pack(side="left", padx=1)
             lbl.bind("<Button-1>", lambda e, i=i: self.select(i))
             lbl.bind("<Enter>", lambda e, i=i: self._hover(i, True))
             lbl.bind("<Leave>", lambda e, i=i: self._hover(i, False))
             self.labels.append(lbl)
-        T.label(self, "C)", role="small", fg=T.P["gold_dim"], bg=T.P["bg"]).pack(side="left", padx=(10, 0))
+        T.label(self, "C)", role="small", fg=T.P["accent_dim"], bg=T.P["bg"]).pack(side="left", padx=(10, 0))
         self.paint()
 
     def _hover(self, i, on):
         if i != self.current:
-            self.labels[i].config(fg=T.P["cream"] if on else T.P["cream_dim"])
+            self.labels[i].config(fg=T.P["text"] if on else T.P["text_dim"])
 
     def paint(self):
         for i, lbl in enumerate(self.labels):
             sel = i == self.current
-            lbl.config(bg=T.P["gold"] if sel else T.P["bg"], fg=T.P["ink"] if sel else T.P["cream_dim"])
+            lbl.config(bg=T.P["accent"] if sel else T.P["bg"], fg=T.P["ink"] if sel else T.P["text_dim"])
 
     def select(self, i):
         self.current = i % len(self.names)
@@ -431,3 +438,88 @@ class StatusLabel(tk.Label):
         return tk.Label.configure(self, **kw)
 
     config = configure
+
+
+class CommandBar(tk.Frame):
+    """Start event bot, Start Scrap Bot, Resolution (F6), Rabbit Status, Pause (F7) and Stop (F5), with their tips.
+    The buttons are .start, .scrap, .resolution, .pause, .stop; the friend's status is .rabbit."""
+
+    def __init__(self, master, on_start, on_scrap, on_resolution, on_pause, on_stop):
+        bg = T.P["bg"]
+        super().__init__(master, bg=bg)
+        self.start = T.Button(self, "Start event bot", command=on_start, kind="primary", height=36, width=180, bg=bg)
+        self.start.pack(side=tk.LEFT, padx=(0, 8))
+        CreateToolTip(self.start, "Joins public events, follows your starred friend and keeps the S.C.O.R.E. boost "
+                                  "running. The game window is switched to Bot Resolution first.")
+        self.scrap = T.Button(self, "Start Scrap Bot", command=on_scrap, height=36, width=160, bg=bg)
+        self.scrap.pack(side=tk.LEFT, padx=(0, 8))
+        CreateToolTip(self.scrap, "At a workbench, or anywhere (it walks to the Whitespring Mall bench). Scraps "
+                                  "everything unlocked and not on the Do Not Scrap list, then starts the event bot.")
+        self.resolution = T.Button(self, "Resolution", command=on_resolution, key="F6", height=36, width=150, bg=bg)
+        self.resolution.pack(side=tk.LEFT, padx=(0, 8))
+        CreateToolTip(self.resolution, "Switch the open game WINDOW between Bot Resolution and Player Resolution, "
+                                       "without restarting it. This only stretches the window: it does not change "
+                                       "the resolution the game renders at.")
+        self.stop = T.Button(self, "Stop bot", command=on_stop, kind="danger", key="F5", height=36, width=130, bg=bg)
+        self.stop.pack(side=tk.RIGHT)
+        self.pause = T.Button(self, "Pause bot", command=on_pause, key="F7", height=36, width=150, bg=bg)
+        self.pause.pack(side=tk.RIGHT, padx=(0, 8))
+        CreateToolTip(self.pause, "Pauses the event bot or the Scrap Bot: it sends no key or mouse press and reads "
+                                  "no screen until you press this again (Resume). F7 works from anywhere, even while "
+                                  "the game has focus.")
+        CreateToolTip(self.stop, "Stops the event bot or the Scrap Bot. F5 works from anywhere, even while the game "
+                                 "has focus.")
+        # the starred friend, where he is and what the bot is doing about it: between Resolution and Pause
+        self.rabbit = RabbitStatus(self, bg=bg)
+        self.rabbit.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(14, 14))
+        CreateToolTip(self.rabbit, "The starred friend the bot chases. [Online] / [Offline] / [Visiting Private] is "
+                                   "where he is; [Joining] / [In Server] / [Elsewhere] / [Finding] is what the bot is "
+                                   "doing about it. The last status stays here after the bot stops.")
+
+
+class TabPicture(tk.Label):
+    """The open tab's picture (src/brand/tab_*.*) under the page. An animated one plays; opening another tab (or
+    rebuilding the window) stops it. Pictures are cut out in the background: show() waits for them."""
+    HEIGHT, WIDTH = 300, 356
+
+    def __init__(self, master):
+        super().__init__(master, bg=T.P["bg"], bd=0)
+        self._token = 0
+
+    def preload(self, first):
+        """Prepare every tab's picture in the background, tab `first` (the one shown) first."""
+        n = len(T.TAB_PICTURES)
+        order = [first] + [j for j in range(n) if j != first]
+        T.preload_pictures([T.TAB_PICTURES[j] for j in order if j < n], self.HEIGHT, self.WIDTH)
+
+    def show(self, i, token=None):
+        if token is None:
+            self._token += 1
+            token = self._token
+        elif token != self._token or not self.winfo_exists():
+            return
+        name = T.TAB_PICTURES[i] if i < len(T.TAB_PICTURES) else None
+        res = T.tab_picture(name, self.HEIGHT, self.WIDTH) if name else None
+        if res == "pending":        # still being prepared in the background: look again shortly
+            self.config(image="")
+            self.after(150, self.show, i, token)
+            return
+        if res and res[0] == "anim":
+            self._play(res[1], 0, token)
+            return
+        img = res[1] if res else None
+        self.config(image=img or "")
+        self.image = img
+
+    def _play(self, frames, k, token):
+        if token != self._token or not self.winfo_exists():
+            return          # another tab was opened (or the window rebuilt): this animation stops
+        if T.resizing[0]:           # the window is being resized: stand still, the layout needs the time
+            self.after(120, self._play, frames, k, token)
+            return
+        img, ms = frames[k % len(frames)]
+        if isinstance(img, T._LazyPhoto):   # each frame becomes a PhotoImage the first time it is shown
+            img = img()
+        self.config(image=img)
+        self.image = img
+        self.after(ms, self._play, frames, k + 1, token)

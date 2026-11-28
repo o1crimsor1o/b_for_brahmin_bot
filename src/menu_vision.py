@@ -26,7 +26,6 @@ try:
 except ImportError:      # lets the module import on a machine without them (the OCR then reads nothing)
     cv2 = pytesseract = None
 
-tesseract_cmd = None
 
 # ------------------------------------------------------------------ main menu
 MAIN_MENU_ITEMS = ["PLAY", "CHARACTER", "ATOMIC SHOP", "SEASONS", "SOCIAL",
@@ -106,8 +105,6 @@ def read_bright(frame, region, psm=6, scale=2):
     crop = np.ascontiguousarray(np.asarray(frame)[top:top + height, left:left + width, :3])
     if crop.size == 0:
         return []
-    if tesseract_cmd:
-        pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
     big = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     mask = cv2.inRange(big, np.array([200, 190, 120]), np.array([255, 255, 255]))   # RGB: cream + white
     try:

@@ -71,7 +71,6 @@ MAX_MAIN_STEPS = 90          # a full turn of the wheel (with categories scrolle
 MAX_SUB_STEPS = 40
 EMOTE_WAIT = 2.0
 
-tesseract_cmd = None
 
 _geo = {}
 
@@ -197,8 +196,6 @@ def sim_to(st, sig):
 def _ocr(img, psm=7):
     try:
         import pytesseract
-        if tesseract_cmd:
-            pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
         return str(pytesseract.image_to_string(img, config=f"--psm {psm}")).strip()
     except Exception:
         return ""

@@ -27,7 +27,7 @@ SUB = None
 
 def _colors():
     global SUB
-    SUB = P["cream_dim"]
+    SUB = P["text_dim"]
 
 
 T.on_palette(_colors)
@@ -182,7 +182,7 @@ class ScrapPane(T.Panel):
 
         T.rule(body, pady=(8, 4))
         self.status_label = T.label(body, "No scrap run yet.", role="body", anchor="w", justify="left", wraplength=540,
-                                    fg=P["cream_dim"])
+                                    fg=P["text_dim"])
         self.status_label.pack(fill="x")
         self._scrap_running = lambda: False
         self._locked = lambda: False
@@ -462,4 +462,4 @@ class ScrapAnywayDialog(tk.Toplevel):
             try:
                 self.on_change()
             except Exception:
-                pass
+                T.log.exception("Saving the Scrap Anyway change failed")

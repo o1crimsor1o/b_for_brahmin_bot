@@ -218,7 +218,7 @@ desktop_entry() {
     local dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications" f icon
     f="$dir/brahmin.desktop"
     rm -f "$dir/john76.desktop" 2>/dev/null || true          # the entry under the old name
-    icon="$HERE/src/brand/emblem.png"
+    icon="$HERE/src/brand/icon.png"
     [ -f "$icon" ] || icon="utilities-terminal"
     local body
     body="[Desktop Entry]

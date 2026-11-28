@@ -15,13 +15,16 @@ still watching for the game window.
 """
 import time
 
+import theme as T
+
 TITLE = "THE BRAHMIN IS SELF DESTRUCTING"
 LINES = ("PRESS NOOOO! TO STOP AND CLICK THE GAME WINDOW.",
          "IF YOU DON'T, THE BRAHMIN WILL REBIRTH THE 76 UNIVERSE!!!!")
 SMALL = "(the game client is closed and started again)"
 
-# alarm colours: the same in every display colour, it is an alarm
-BG, PANEL, RED, RED_DIM, CREAM, INK = "#0F0A0A", "#1A1010", "#FF3B2E", "#7A1D17", "#F2E4AE", "#140806"
+# The Brahmin surfaces and text with theme.ALARM's red: the same in every display colour, it is an alarm.
+BG, PANEL, TEXT, TEXT_DIM, INK = (T.BRAHMIN[k] for k in ("bg", "panel", "text", "text_dim", "ink"))
+RED, RED_HI, RED_DIM, RED_TEXT = (T.ALARM[k] for k in ("red", "red_hi", "red_dim", "red_text"))
 
 
 def countdown(seconds=30, focused=None, poll=0.25):
@@ -61,8 +64,7 @@ def _window(seconds, focused, poll):
     root.configure(bg=BG)
     root.attributes("-topmost", True)
     root.resizable(False, False)
-    display = ["Bahnschrift SemiBold SemiConden", "Bahnschrift SemiBold Condensed", "Bahnschrift", "Roboto Condensed",
-               "Arial Narrow", "DejaVu Sans Condensed", "Segoe UI"]
+    display = T._FAMILIES["display"]
     big = _font(root, display, 26)
     head = _font(root, display, 15)
     body = _font(root, display, 12)
@@ -79,10 +81,10 @@ def _window(seconds, focused, poll):
     title.pack()
     num = tk.Label(frame, text=str(seconds), font=clock, bg=PANEL, fg=RED)
     num.pack(pady=(10, 0))
-    tk.Label(frame, text="SECONDS", font=small, bg=PANEL, fg=RED_DIM).pack()
+    tk.Label(frame, text="SECONDS", font=small, bg=PANEL, fg=RED_TEXT).pack()
     for i, line in enumerate(LINES):
-        tk.Label(frame, text=line, font=body, bg=PANEL, fg=CREAM, padx=18).pack(pady=(10 if i == 0 else 2, 0))
-    tk.Label(frame, text=SMALL, font=small, bg=PANEL, fg="#A69C7A").pack(pady=(4, 0))
+        tk.Label(frame, text=line, font=body, bg=PANEL, fg=TEXT, padx=18).pack(pady=(10 if i == 0 else 2, 0))
+    tk.Label(frame, text=SMALL, font=small, bg=PANEL, fg=TEXT_DIM).pack(pady=(4, 0))
 
     def stop(_e=None):
         result["value"] = "stopped"
@@ -91,7 +93,7 @@ def _window(seconds, focused, poll):
     btn = tk.Label(frame, text="NOOOO!", font=big, bg=RED, fg=INK, padx=36, pady=6, cursor="hand2")
     btn.pack(pady=(14, 16))
     btn.bind("<Button-1>", stop)
-    btn.bind("<Enter>", lambda e: btn.config(bg="#FF6A5E"))
+    btn.bind("<Enter>", lambda e: btn.config(bg=RED_HI))
     btn.bind("<Leave>", lambda e: btn.config(bg=RED))
     for key in ("<Return>", "<space>", "<Escape>"):
         root.bind(key, stop)
@@ -118,8 +120,8 @@ def _window(seconds, focused, poll):
         num.config(text=str(int(left + 0.999)))
         flash = tick["n"] % 4 < 2                 # the band and the numbers blink, about once a second
         band.config(bg=RED if flash else RED_DIM)
-        title.config(bg=RED if flash else RED_DIM, fg=INK if flash else CREAM)
-        num.config(fg=RED if flash else CREAM)
+        title.config(bg=RED if flash else RED_DIM, fg=INK if flash else TEXT)
+        num.config(fg=RED if flash else TEXT)
         root.after(int(poll * 1000), update)
 
     root.after(int(poll * 1000), update)

@@ -16,6 +16,7 @@ import time
 import tkinter as tk
 
 import emote_wheel as ew
+import log_once
 import theme as T
 
 P = T.P
@@ -70,7 +71,7 @@ def strip(parent, m, ids, size=THUMB, empty="", bg=None):
     for eid in ids:
         ph = photo(f, m, eid, size)
         if ph is None:
-            tk.Label(f, text=m.name(eid), font=T.FONT["small"], bg=bg, fg=P["cream_dim"]).pack(side="left", padx=2)
+            tk.Label(f, text=m.name(eid), font=T.FONT["small"], bg=bg, fg=P["text_dim"]).pack(side="left", padx=2)
         else:
             lbl = tk.Label(f, image=ph, bg=bg, bd=0)
             lbl.image = ph
@@ -107,7 +108,7 @@ def pick_emotes(parent, chosen, title, on_done, single=False):
     def paint():
         for eid, (cell, num) in cells.items():
             on = eid in sel
-            cell.config(highlightbackground=P["gold"] if on else P["line"], highlightthickness=3 if on else 1)
+            cell.config(highlightbackground=P["accent"] if on else P["line"], highlightthickness=3 if on else 1)
             num.config(text=str(sel.index(eid) + 1) if on and not single else "")
 
     def toggle(eid):
@@ -130,14 +131,14 @@ def pick_emotes(parent, chosen, title, on_done, single=False):
             cell.grid(row=row, column=col, padx=3, pady=3)
             ph = photo(cell, m, eid, PICK)
             pic = tk.Label(cell, image=ph, bg=P["panel"], bd=0) if ph else tk.Label(
-                cell, text="?", width=6, height=3, bg=P["panel"], fg=P["cream"])
+                cell, text="?", width=6, height=3, bg=P["panel"], fg=P["text"])
             pic.image = ph
             pic.pack()
             name = m.name(eid)
             cap = tk.Label(cell, text=(name[:11] + "…") if len(name) > 12 else name, font=T.FONT["small"],
-                           bg=P["panel"], fg=P["cream_dim"])
+                           bg=P["panel"], fg=P["text_dim"])
             cap.pack()
-            num = tk.Label(cell, text="", font=T.FONT["button_s"], bg=P["panel"], fg=P["gold"])
+            num = tk.Label(cell, text="", font=T.FONT["button_s"], bg=P["panel"], fg=P["accent"])
             num.place(x=2, y=0)
             for wdg in (cell, pic, cap, num):
                 wdg.bind("<Button-1>", lambda e, i=eid: toggle(i))
@@ -231,7 +232,7 @@ class EmotesSection(T.Panel):
         self._row("Your Party Favor", "party_favor", m, "the old heart (scroll up 1)")
         self._row("Friend joins (default)", "greet", m, "heart, then robot (old keys)", ordered=True)
         T.label(self.body_rows, "Special events (the event's name contains):", role="small",
-                fg=P["cream_dim"], anchor="w").pack(fill="x", pady=(8, 2))
+                fg=P["text_dim"], anchor="w").pack(fill="x", pady=(8, 2))
         for i, rule in enumerate(self.s["rules"]):
             self._rule_row(i, rule, m)
         add = tk.Frame(self.body_rows, bg=P["panel"])
@@ -253,7 +254,7 @@ class EmotesSection(T.Panel):
     def _row(self, label, key, m, empty, ordered=False):
         r = tk.Frame(self.body_rows, bg=P["panel"])
         r.pack(fill="x", pady=2)
-        T.label(r, label, fg=P["cream_dim"], width=20, anchor="w").pack(side="left")
+        T.label(r, label, fg=P["text_dim"], width=20, anchor="w").pack(side="left")
         strip(r, m, self.s[key], empty=empty).pack(side="left", fill="x", expand=True)
         b = T.Button(r, "Choose", small=True, height=24,
                      command=lambda: pick_emotes(self, self.s[key], f"{label}: which emote?",
@@ -321,7 +322,7 @@ class EmotesSection(T.Panel):
             if mt != self._mtime:
                 self._build()
         except Exception:
-            pass
+            log_once.note(T.log, "emote-pane-poll", "Emotes pane refresh failed", exc_info=True)
         try:
             self.after(2000, self._poll)
         except tk.TclError:

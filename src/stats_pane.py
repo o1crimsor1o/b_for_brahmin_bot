@@ -24,8 +24,8 @@ SUB, COL_COLORS = None, {}
 
 def _colors():   # rebuilt whenever the display colour changes
     global SUB
-    SUB = P["cream_dim"]
-    COL_COLORS.update({"Joined": P["cream"], "Completed": P["green"], "Failed": P["red"], "No result": SUB})
+    SUB = P["text_dim"]
+    COL_COLORS.update({"Joined": P["text"], "Completed": P["green"], "Failed": P["red"], "No result": SUB})
 
 
 T.on_palette(_colors)
@@ -102,13 +102,13 @@ class StatsPane(T.Panel):
         g.columnconfigure(0, weight=1)
         self.cells = {}   # (row index, column name) -> Label; rows 0..N_KINDS-1 = kinds in priority order, N_KINDS = total
         grid_row = {r: r + 2 for r in range(N_KINDS)}
-        grid_row[N_KINDS] = N_KINDS + 3                  # the Total row, under a gold rule
-        tk.Frame(g, bg=P["gold_dim"], height=1).grid(row=N_KINDS + 2, column=0, columnspan=len(COLS) + 1, sticky="ew",
+        grid_row[N_KINDS] = N_KINDS + 3                  # the Total row, under an accent rule
+        tk.Frame(g, bg=P["accent_dim"], height=1).grid(row=N_KINDS + 2, column=0, columnspan=len(COLS) + 1, sticky="ew",
                                                      pady=(4, 3))
         for r in range(N_KINDS + 1):
             total = r == N_KINDS
             name = tk.Label(g, text="", font=T.FONT["body_b" if total else "body"], anchor="w", bg=bg,
-                            fg=P["cream"])
+                            fg=P["text"])
             name.grid(row=grid_row[r], column=0, sticky="w")
             self.cells[(r, "name")] = name
             for c, col in enumerate(COLS, start=1):
@@ -118,7 +118,7 @@ class StatsPane(T.Panel):
                 self.cells[(r, col)] = lbl
 
         # this session's S.C.O.R.E. level, right under its Total
-        self.score = tk.Label(g, text="", font=T.FONT["small"], anchor="w", bg=bg, fg=P["gold"])
+        self.score = tk.Label(g, text="", font=T.FONT["small"], anchor="w", bg=bg, fg=P["accent"])
         self.score.grid(row=N_KINDS + 4, column=0, columnspan=len(COLS) + 1, sticky="w", pady=(4, 0))
 
         # earlier sessions: a header with the drop-down, then up to HISTORY_MAX fading rows
@@ -183,7 +183,7 @@ class StatsPane(T.Panel):
             try:
                 self.on_history(v)
             except Exception:
-                pass
+                T.log.exception("Saving the history length change failed")
         self._show_history(event_stats.all_history(self._data))
 
     def _refresh(self):
@@ -244,7 +244,7 @@ class StatsPane(T.Panel):
             strength = fade_for(i, len(shown))
             made = levels_text(event_stats.levels_gained(sess.get("score")))
             row["name"].config(text=span_text(sess) + (f"  {made}" if made else ""),
-                               fg=T.mix(P["panel"], P["cream"], strength))
+                               fg=T.mix(P["panel"], P["text"], strength))
             for col in COLS:
                 row[col].config(text=str(vals[col]), fg=T.mix(P["panel"], COL_COLORS[col], strength))
             for wdg in widgets:

@@ -11,8 +11,13 @@ and the Control Panel gets {normalised name: {"name", "state", "team", "seen"}} 
 ever shows what the bot really saw, with how long ago: nothing is guessed for a friend it hasn't looked at.
 Pure Python (no game, no Tk): tests/test_friend_status.py.
 """
+import logging
 import re
 import time
+
+import log_once
+
+log = logging.getLogger("Fo76Bot")
 
 # what each state is called on the Friends tab, and how it ranks (for colours)
 LABELS = {"same_server": "In Server", "online": "Online", "visiting": "Visiting Private", "offline": "Offline",
@@ -124,4 +129,5 @@ class Board:
             try:
                 self.on_change(self.snapshot())
             except Exception:
-                pass
+                log_once.note(log, "friend-status-post", "Couldn't post friend statuses to the Control Panel",
+                              exc_info=True)
