@@ -14,10 +14,15 @@ bar, KEY) LABEL hints) under a blue-and-gold product band. Everything visual liv
 
 Colours and fonts are module-level so every pane shares one palette (P) and one type scale (FONT).
 """
+import logging
 import math
 import paths
 import tkinter as tk
 from tkinter import font as tkfont, ttk
+
+import log_once
+
+log = logging.getLogger("Brahmin.panel")
 
 # ---------------------------------------------------------------- palette
 VAULT_TEC = {
@@ -141,7 +146,7 @@ def set_palette(preset=None, accent=None):
         try:
             fn()
         except Exception:
-            pass
+            log_once.note(log, ("palette", fn), f"Display colour change failed in {fn!r}", exc_info=True)
 
 
 def on_palette(fn):
@@ -305,7 +310,7 @@ def set_icon(win):
         win.iconphoto(True, *imgs)
         win._vault_icons = imgs
     except Exception:
-        pass
+        log.warning("Couldn't set the window icon", exc_info=True)
 
 
 # ---------------------------------------------------------------- your own brand pictures (src/brand/)

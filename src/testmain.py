@@ -11,6 +11,7 @@ social_menu, friend_rows and emotes.
 """
 import os
 import game_ini
+import log_once
 import paths
 import sys
 import time
@@ -484,8 +485,8 @@ def decline_pay_caps():
     logger.warning("Pay Caps prompt. The bot never pays: it needs No selected before it presses Enter.")
     try:
         park_mouse_top_left()          # a button under the mouse is the selected one
-    except Exception:
-        pass
+    except Exception as e:
+        log_once.note(logger, "park-mouse", f"Couldn't move the mouse out of the way: {e!r}")
     enters = 0
     for n in range(DECLINE_LOOKS):
         st = caps_state()
@@ -1976,7 +1977,7 @@ def post_rabbit(state=_KEEP, finding=False):
         live_status.post_rabbit(name, rabbit_last["state"] if names else "unknown",
                                 joining=bool(S.homelander_join_pending), finding=bool(finding))
     except Exception:
-        pass
+        log_once.note(logger, "post-rabbit", "Couldn't post Rabbit Status to the Control Panel", exc_info=True)
 
 
 def hearted_norms():
@@ -3427,8 +3428,10 @@ def seed_auto_scrap_from_last_run():
             auto_scrap.update(armed=False, finished=updated)
             logger.info(f"A Scrap Bot run finished {int((time.time() - updated) // 60)} min ago: the Auto Scrap Bot "
                         "waits until the starred friend is back (or an hour has passed) before scrapping again.")
-    except Exception:
-        pass
+    except FileNotFoundError:
+        pass                    # no Scrap Bot run yet
+    except (OSError, ValueError, AttributeError) as e:
+        logger.warning(f"Couldn't read the last Scrap Bot status: {e!r}")
 
 
 def note_star_state(state):
@@ -4273,6 +4276,33 @@ def emote_scan_main(tesseract_path, live=None):
 # --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
+STEP_FAILURES_BEFORE_STOP = 20   # unhandled errors in a row (5 s apart): a broken bot, not a bad moment
+
+
+class StepFailures:
+    """Unhandled errors in step() in a row. The first of a kind is logged with its traceback, a repeat in one line;
+    failed() is True once there have been STEP_FAILURES_BEFORE_STOP in a row, when retrying won't help."""
+
+    def __init__(self, limit=STEP_FAILURES_BEFORE_STOP):
+        self.limit = limit
+        self.count = 0
+        self.last = None
+
+    def failed(self, exc):
+        self.count += 1
+        kind = (type(exc), str(exc))
+        if kind != self.last:
+            logger.error("Unhandled error in step():", exc_info=exc)
+        else:
+            logger.error(f"Same error in step() again ({self.count} in a row): {exc!r}")
+        self.last = kind
+        return self.count >= self.limit
+
+    def succeeded(self):
+        self.count = 0
+        self.last = None
+
+
 def main(tesseract_path, ini_path, height, width, loc_x, loc_y, fullscreen, borderless, friends=None,
          scrap=None, live=None, emotes=None):
     """scrap = the Control Panel's Scrap Bot settings {"tabs", "db_url", "skip_mods"} for the Auto Scrap Bot;
@@ -4312,14 +4342,18 @@ def main(tesseract_path, ini_path, height, width, loc_x, loc_y, fullscreen, bord
         except OSError as e:
             stop_bot(f"Couldn't set the Bot Resolution in {ini_path or 'Fallout76Prefs.ini (no path set)'}: {e}")
 
+    failures = StepFailures()
     while True:
         pause_control.wait_if_paused()      # F7 / Pause button
         try:
             ok = step()
+            failures.succeeded()
         except SystemExit:
             raise
-        except Exception:
-            logger.exception("Unhandled error in step():")
+        except Exception as e:
+            if failures.failed(e):
+                stop_bot(f"The bot stopped after {failures.count} errors in a row (the last: {e!r}). "
+                         "The details are in fo76bot.log.")
             time.sleep(5)
             ok = True
         if ok is False:

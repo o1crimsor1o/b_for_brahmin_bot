@@ -23,9 +23,12 @@ always sits at the same spot of the row and rows are one bar-height apart. So, f
 Two friends can share a default avatar, so candidates() may return several names: the caller settles that by reading
 the row's name.
 """
+import logging
 import os
 import paths
 import re
+
+import log_once
 
 ICON_DIR = "friend_icons"
 
@@ -344,8 +347,8 @@ def load_known(names):
         try:
             with Image.open(p) as im:
                 known[norm(n)] = im.convert("RGB")
-        except Exception:
-            pass
+        except Exception as e:
+            log_once.note(logging.getLogger("Fo76Bot"), ("friend-icon", p), f"Couldn't read friend icon {p}: {e!r}")
     return known
 
 

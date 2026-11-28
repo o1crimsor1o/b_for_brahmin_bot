@@ -20,6 +20,7 @@ from tkinter import filedialog, ttk
 import friend_icons
 import friend_images
 import friend_status
+import log_once
 import theme as T
 
 DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False}]
@@ -359,7 +360,7 @@ class FriendsPane(T.Panel):
             elif self.statuses and time.time() - self._built_at >= STATUS_REDRAW_S:
                 self._build()      # the "how long ago" moves on
         except Exception:
-            pass
+            log_once.note(T.log, "friends-pane-poll", "Friends pane refresh failed", exc_info=True)
         try:
             self.after(ICON_WATCH_MS, self._icon_poll)
         except Exception:

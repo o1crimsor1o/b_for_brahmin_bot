@@ -183,7 +183,7 @@ class StatsPane(T.Panel):
             try:
                 self.on_history(v)
             except Exception:
-                pass
+                T.log.exception("Saving the history length change failed")
         self._show_history(event_stats.all_history(self._data))
 
     def _refresh(self):

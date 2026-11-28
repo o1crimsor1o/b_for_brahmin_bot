@@ -462,4 +462,4 @@ class ScrapAnywayDialog(tk.Toplevel):
             try:
                 self.on_change()
             except Exception:
-                pass
+                T.log.exception("Saving the Scrap Anyway change failed")

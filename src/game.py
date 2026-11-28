@@ -15,6 +15,7 @@ import psutil
 import desktop
 
 from press import InputSimulator
+import log_once
 import pause_control        # F7 / Pause button: the bot sends and reads nothing while paused
 import game_io               # screenshots and key / mouse events, paused-aware
 import scrap_vision as sv   # scrap / workbench menu reading (shared with the Scrap Bot)
@@ -205,14 +206,14 @@ def focus_window(hwnd):
     for _ in range(FOCUS_ASKS):
         try:
             desktop.activate(hwnd)
-        except Exception:
-            pass
+        except Exception as e:
+            log_once.note(logger, "focus-activate", f"Couldn't ask the window manager to focus the game: {e!r}")
         time.sleep(0.1)
         try:
             if desktop.active_window() == hwnd:
                 return True
-        except Exception:
-            pass
+        except Exception as e:
+            log_once.note(logger, "focus-read", f"Couldn't read which window is in front: {e!r}")
     return False
 
 
@@ -246,8 +247,8 @@ def switch_to_application(open_if_not_found=True, tries=FOCUS_TRIES):
     try:
         if desktop.active_window() == hwnd and not desktop.is_minimized(hwnd):
             return True   # already focused: skip the 0.1s focus dance every step
-    except Exception:
-        pass
+    except Exception as e:
+        log_once.note(logger, "focus-read", f"Couldn't read which window is in front: {e!r}")
     for attempt in range(tries):
         if focus_window(hwnd):
             if attempt:
@@ -413,8 +414,8 @@ def stop_bot(message):
     logger.error(message)
     try:
         desktop.message_box(message, "B for Brahmin stopped")
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Couldn't show the stop notice on the desktop: {e!r}")
     sys.exit(0)
 
 
@@ -431,6 +432,6 @@ def icons_in_frame(frame, icons):
         try:
             if desktop.locate_all(_needle(resource_path(icon)), frame, confidence=0.9, limit=1):
                 return True
-        except Exception:
-            pass
+        except Exception as e:
+            log_once.note(logger, ("match", icon), f"Couldn't look for {icon} on the screen: {e!r}")
     return False

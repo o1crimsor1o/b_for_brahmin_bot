@@ -22,6 +22,8 @@ its keys / map helpers from the event bot through a small adapter (see testmain.
 """
 import json
 import logging
+
+import log_once
 import os
 import settings
 import re
@@ -226,7 +228,8 @@ class BoostTracker:
         try:
             self.on_timer(self.shown, now if self.shown is not None else None)
         except Exception:
-            pass
+            log_once.note(log, "boost-timer-post", "Couldn't post the booster timer to the Control Panel",
+                          exc_info=True)
 
     def _set(self, state):
         if state != self.state:

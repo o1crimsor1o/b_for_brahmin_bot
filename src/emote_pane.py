@@ -16,6 +16,7 @@ import time
 import tkinter as tk
 
 import emote_wheel as ew
+import log_once
 import theme as T
 
 P = T.P
@@ -321,7 +322,7 @@ class EmotesSection(T.Panel):
             if mt != self._mtime:
                 self._build()
         except Exception:
-            pass
+            log_once.note(T.log, "emote-pane-poll", "Emotes pane refresh failed", exc_info=True)
         try:
             self.after(2000, self._poll)
         except tk.TclError:

@@ -12,6 +12,7 @@ import webbrowser
 import threading
 import os
 import game_ini
+import log_once
 import paths
 
 # Try importing pynput, handle if missing
@@ -357,7 +358,8 @@ def start_global_f5_listener():
                 on_global_f7_press()
             elif key == pynput_keyboard.Key.f4 and not held:   # Alt+F4 closes a window: never a bot switch
                 on_global_f4_press()
-        except: pass
+        except Exception:
+            log_once.note(logging.getLogger("Brahmin.panel"), "hotkey", "A hotkey's action failed", exc_info=True)
 
     if keyboard_listener is None:
         try:
