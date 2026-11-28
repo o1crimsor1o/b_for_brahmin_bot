@@ -15,7 +15,6 @@ brahmin colours: warm aubergine panels, bone text, a brahmin-skin pink bar, unde
 Colours and fonts are module-level so every pane shares one palette (P) and one type scale (FONT).
 """
 import logging
-import math
 import paths
 import tkinter as tk
 from tkinter import font as tkfont, ttk
@@ -258,33 +257,33 @@ def _ttk_styles(root):
     root.option_add("*TCombobox*Listbox.selectForeground", P["ink"])
 
 
-# ---------------------------------------------------------------- the emblem (gear + bolt, drawn, no image files)
-def gear_points(cx, cy, r_out, r_in, teeth=12, flat=0.42):
-    pts = []
-    step = 2 * math.pi / teeth
-    for i in range(teeth):
-        a = i * step - math.pi / 2
-        for da, r in ((-step * flat / 2, r_out), (step * flat / 2, r_out),
-                      (step * (0.5 - flat / 4), r_in), (step * (0.5 + flat / 4), r_in)):
-            pts += [cx + r * math.cos(a + da), cy + r * math.sin(a + da)]
-    return pts
-
-
-def bolt_points(cx, cy, s):
-    shape = [(0.18, -1.0), (-0.52, 0.12), (-0.04, 0.12), (-0.22, 1.0), (0.52, -0.16), (0.04, -0.16), (0.26, -1.0)]
-    return [v for x, y in shape for v in (cx + x * s, cy + y * s)]
+# ---------------------------------------------------------------- the emblem's stand-in (drawn, no image files)
+def stand_in_shapes(cx, cy, r):
+    """The emblem drawn when src/brand/ has none: a brahmin head (horns, face, muzzle) in a ring, as
+    (kind, points, palette role) with kind "oval" (a box) or "poly"; draw them in order."""
+    def pts(*xy):
+        return [v for x, y in zip(xy[0::2], xy[1::2]) for v in (cx + x * r, cy + y * r)]
+    return [
+        ("oval", pts(-1, -1, 1, 1), "accent"),
+        ("oval", pts(-0.86, -0.86, 0.86, 0.86), "band_deep"),
+        ("poly", pts(-0.30, -0.28, -0.62, -0.34, -0.56, -0.62, -0.46, -0.44, -0.22, -0.40), "accent"),   # horns
+        ("poly", pts(0.30, -0.28, 0.62, -0.34, 0.56, -0.62, 0.46, -0.44, 0.22, -0.40), "accent"),
+        ("poly", pts(-0.34, -0.44, 0.34, -0.44, 0.26, 0.20, -0.26, 0.20), "accent"),                      # face
+        ("oval", pts(-0.36, 0.06, 0.36, 0.58), "accent"),                                                  # muzzle
+        ("oval", pts(-0.20, 0.26, -0.08, 0.42), "band_deep"),                                              # nostrils
+        ("oval", pts(0.08, 0.26, 0.20, 0.42), "band_deep"),
+    ]
 
 
 def draw_emblem(canvas, cx, cy, r, tag="emblem"):
-    canvas.create_polygon(gear_points(cx, cy, r, r * 0.80), fill=P["accent"], outline="", tags=tag)
-    canvas.create_oval(cx - r * 0.66, cy - r * 0.66, cx + r * 0.66, cy + r * 0.66, fill=P["band_deep"],
-                       outline=P["accent_hi"], width=max(1, int(r * 0.06)), tags=tag)
-    canvas.create_polygon(bolt_points(cx, cy, r * 0.48), fill=P["text"], outline="", tags=tag)
+    for kind, xy, role in stand_in_shapes(cx, cy, r):
+        make = canvas.create_oval if kind == "oval" else canvas.create_polygon
+        make(*xy, fill=P[role], outline="", tags=tag)
 
 
 def set_icon(win):
     """Window / taskbar icon: in the Brahmin colours the full-colour app icon (src/brand/icon.png, the same as the
-    app menu's), in a one-colour display the emblem in that colour; the drawn gear if neither is there."""
+    app menu's), in a one-colour display the emblem in that colour; the drawn stand-in if neither is there."""
     try:
         from PIL import Image, ImageDraw, ImageTk
         icon = brand_file("icon") if not is_monochrome() else None
@@ -309,13 +308,9 @@ def set_icon(win):
             k = 4
             im = Image.new("RGBA", (size * k, size * k), (0, 0, 0, 0))
             d = ImageDraw.Draw(im)
-            c, r = size * k / 2, size * k / 2 - 1
-            hexrgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
-            pts = gear_points(c, c, r, r * 0.80)
-            d.polygon(list(zip(pts[::2], pts[1::2])), fill=hexrgb(P["accent"]))
-            d.ellipse([c - r * 0.66, c - r * 0.66, c + r * 0.66, c + r * 0.66], fill=hexrgb(P["band_deep"]))
-            b = bolt_points(c, c, r * 0.48)
-            d.polygon(list(zip(b[::2], b[1::2])), fill=hexrgb(P["text"]))
+            c = size * k / 2
+            for kind, xy, role in stand_in_shapes(c, c, c - 1):
+                (d.ellipse if kind == "oval" else d.polygon)(xy, fill=_rgb(P[role]))
             imgs.append(ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS)))
         win.iconphoto(True, *imgs)
         win._brahmin_icons = imgs

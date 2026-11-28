@@ -38,3 +38,13 @@ class Palette(unittest.TestCase):
         T.set_palette("Vault-Tec")
         self.assertEqual(T.current["preset"], "Brahmin")
         self.assertEqual(T.P["accent"], T.BRAHMIN["accent"])
+
+
+class StandIn(unittest.TestCase):
+    def test_the_drawn_emblem_uses_palette_roles_and_stays_inside_its_circle(self):
+        for kind, xy, role in T.stand_in_shapes(100, 100, 50):
+            self.assertIn(role, T.BRAHMIN)
+            for x, y in zip(xy[0::2], xy[1::2]):
+                self.assertLessEqual(((x - 100) ** 2 + (y - 100) ** 2) ** 0.5, 50 * 2 ** 0.5 + 1e-9)
+            if kind == "poly":   # everything drawn inside the ring stays inside it
+                self.assertTrue(all(((x - 100) ** 2 + (y - 100) ** 2) ** 0.5 <= 43 for x, y in zip(xy[0::2], xy[1::2])))
