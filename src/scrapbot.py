@@ -1261,8 +1261,6 @@ def scrap_main(tesseract_path, tabs=None, db_url=None, skip_mods=None, friends=N
     game.setup_logger()
     live_status.attach(live, logger)
     readtext.tesseract_path_init(tesseract_path)
-    sv.tesseract_cmd = tesseract_path
-    tm.tv.tesseract_cmd = tesseract_path
     tm.set_friends(friends)     # used if WalkToScrapBench has to run an event
     status = Status()
     status.set(state="starting", message="Loading the Do Not Scrap list.")

@@ -68,7 +68,6 @@ HIGHLIGHT_MIN_RB = 60        # R - B: the yellow highlight is >= 60, the cream t
 SORT_ORDER = ["default", "val", "wt", "stack wt", "lock"]   # Q cycles through these and wraps
 MENU_WORDS = ("scrap", "inspect", "sort", "exit", "extract", "lock")
 
-tesseract_cmd = None
 
 
 def to_frame(img):
@@ -91,8 +90,6 @@ def ocr(frame, region, psm=7, scale=3, accept=None, save_as=None):
     """OCR one region (both polarities unless the first is accepted). Lowercased readings joined by ' | '."""
     if pytesseract is None:
         return ""
-    if tesseract_cmd:
-        pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
     left, top, w, h = [int(v) for v in region]
     crop = frame[max(0, top):top + h, max(0, left):left + w]
     if crop.size == 0:

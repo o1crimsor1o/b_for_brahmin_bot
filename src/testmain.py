@@ -4263,7 +4263,6 @@ def emote_scan_main(tesseract_path, live=None):
     setup_logger()
     live_status.attach(live, logger)
     tesseract_path_init(tesseract_path)
-    sv.tesseract_cmd = ew.tesseract_cmd = tesseract_path
     if not switch_to_application(open_if_not_found=False):
         logger.error("Emote wheel scan: Fallout 76 isn't open (or won't come to the front).")
         sys.exit(2)
@@ -4316,7 +4315,6 @@ def main(tesseract_path, ini_path, height, width, loc_x, loc_y, fullscreen, bord
     setup_logger()
     live_status.attach(live, logger)
     set_emote_settings(emotes)
-    ew.tesseract_cmd = tesseract_path
     live_status.post_boost(boost.state)
     event_stats.new_session()   # Control Panel stats start from zero for every run
     set_friends(friends)
@@ -4331,9 +4329,6 @@ def main(tesseract_path, ini_path, height, width, loc_x, loc_y, fullscreen, bord
     post_rabbit("unknown", finding=bool(starred_names()))
     S.last_star_check = 0.0
     tesseract_path_init(tesseract_path)
-    sv.tesseract_cmd = tesseract_path
-    tv.tesseract_cmd = tesseract_path
-    mv.tesseract_cmd = tesseract_path
 
     if [height, width, fullscreen, borderless, loc_x, loc_y] != [800, 1280, 0, 1, 0, 0]:
         close_exe()
