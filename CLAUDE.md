@@ -41,9 +41,10 @@ runtime folder, autodetect, event classification and priority, loading-card lear
 (`screen_text`), Current Action summaries, Do Not Scrap matching, game ini edits (`game_ini`), the Scrap Bot status
 file, session stats, friend pictures, damaged-file handling, the key/mouse mapping (against a fake `x11`), the doctor,
 the release tool, `bot_state`, `log_once`, the step failure budget, the Scrap Bot's name matching and the palette's
-contrast (`tests/test_theme.py`). Screen reading runs on frames through `tests/replay.py` (`ReplayCase`: a frame stands
-in for the game window): synthetic frames built from the icon templates, and real captures listed in
-`tests/frames/expected.json` (see `tests/frames/README.txt`; add one whenever the bot misreads a screen).
+contrast (`tests/test_theme.py`). Screen reading runs on frames through `tests/replay.py` (`ReplayCase` on `frame_replay.showing`: a
+frame stands in for the game window): synthetic frames built from the icon templates, and real captures listed in
+`tests/frames/expected.json` (see `tests/frames/README.txt`; F8 in the panel plus `tools/add_capture.py` add one
+whenever the bot misreads a screen).
 `tests/__init__.py` puts `src/` on `sys.path` and points `BRAHMIN_HOME` at a temp dir; use
 `tests.helpers.TempStateCase` for anything that touches state. Screen reading and input can only be checked against
 the running game, or on a capture in `tests/frames/`.
@@ -67,13 +68,16 @@ The pre-commit hook runs `tools/check.py`; install it once per clone with `git c
 - **Entry point / process model**: `src/ui.py` is the Control Panel (Tk). START launches the bot in a separate
   `multiprocessing` process (spawn) running `testmain.main` (event bot), `scrapbot.scrap_main` (Scrap Bot) or
   `testmain.emote_scan_main`. Hotkeys via pynput: F4 swap event/scrap bot, F5 stop, F6 resolution, F7 pause
-  (`pause_control.py`). `ui.setup_main_app_window` builds the window in one function whose closures share state; the
-  stateless parts are in `settings.py` (config.json), `panel_widgets.py` and `window_place.py`, the boxes in
+  (`pause_control.py`), F8 save the screen for a test (`capture.py`). `ui.setup_main_app_window` builds the window in
+  one function whose closures share state; the stateless parts are in `settings.py` (config.json), `panel_widgets.py`
+  (header, `CommandBar`, `TabPicture`, hints, ...) and `window_place.py`, the boxes in
   `*_pane.py` (the Configuration tab is `config_pane.ConfigurationPane`, fed its Tk variables as `ConfigVars`), the
   look in `theme.py`. Palette keys are roles, not colours (`accent`, `text`, `text_dim`, `score`, `band`, ...): use
-  `T.P[...]`, never a hex literal in a pane.
-- **Bot core**: `src/testmain.py` (~4.4k lines) is a loop-driven state machine: read screen → classify state (map
-  open, loading, in event, workbench, dialogs, caps prompt, …) → press keys. Everything the bot remembers between
+  `T.P[...]` (or `T.ALARM` for the self-destruct warning), never a hex literal in a pane.
+- **Bot core**: `src/testmain.py` (~4.5k lines) is a loop-driven state machine: each `step()` asks the rules in
+  `STEP_RULES`, in order, whether they know the screen (map open, loading, in event, workbench, dialogs, caps prompt,
+  …); the first that does presses keys, the others return `PASS`. The order is the logic: add a rule where it belongs
+  and pin any order it depends on in `tests/test_step_rules.py`. `S.step_rule` is the rule being asked. Everything the bot remembers between
   steps lives on one object, `bot_state.S` (`S.team_check_pending`, `S.events_finished`, …): testmain sets each
   starting value at import, other modules read and write `bot_state.S.<name>`. Never add a rebound module global
   (`global x`) again: put it on `S`. Change testmain surgically. Stateless parts live beside it: `game.py` (game

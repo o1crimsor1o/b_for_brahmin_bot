@@ -14,6 +14,8 @@ All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first
   of the README. All original art; the Vault Boy pictures are gone.
 
 ### Added
+- **F8 saves the screen for a test**: the game window and what the bot reads on it go to `captures/` in the state
+  folder. When the bot misreads a screen, press F8 while it is up; `tools/add_capture.py` turns it into a test.
 - The bot stops by itself (with a desktop notice) after 20 errors in a row instead of retrying forever, and logs a
   repeated error in one line rather than a full traceback every 5 seconds.
 
@@ -23,6 +25,11 @@ All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first
   repeated key stopped the bot right after it had closed the game. Now only the `[Display]` values change, the first
   edit keeps a copy (`Fallout76Prefs.ini.brahminbak`) and every write is atomic (`Fallout76Custom.ini` too).
 - Reading your resolution from a `Fallout76Prefs.ini` that starts with a BOM or repeats a key no longer fails.
+- Every one-colour display (the presets and your own colour) is readable: text on the header and band, and dark
+  text on the selection bar, were below contrast in Red and most dark custom colours. Red's bar is a little lighter.
+- The self-destruct warning's small "SECONDS" was dark red on dark (unreadable); it now reads, and the warning uses
+  the Brahmin colours.
+- With no emblem picture, the header and window icon draw a brahmin head instead of Vault-Tec's gear and bolt.
 - The Scrap Bot's status is written atomically, so the Control Panel no longer reads half a file and shows nothing.
   So are the learned loading cards.
 - Failures that were silently ignored are logged (once every 5 minutes each, so a repeating one doesn't fill the
@@ -32,6 +39,10 @@ All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first
 ### Changed (code)
 - `scrap_menu.py` split out of `scrapbot.py` (the scrap menu without run state); `config_pane.py` out of `ui.py`
   (the Configuration tab). Palette keys are named by role (`accent`, `text`, `score`, `band`, ...).
+- `testmain.step()` is an ordered table of rules (`STEP_RULES`); an error report names the rule it happened in.
+  `ScrapBot.scrap_tab` is one method per part of a step. Both were checked against the old code on seeded fakes
+  (identical calls, logs and state).
+- `panel_widgets.CommandBar` and `TabPicture` out of `ui.setup_main_app_window`.
 - One place sets the Tesseract path (`readtext.tesseract_path_init`) instead of 21.
 - `tests/replay.py` runs the screen readers on frames (synthetic, and real captures in `tests/frames/`);
   `tools/panel_preview.py` renders the Control Panel to PNGs.

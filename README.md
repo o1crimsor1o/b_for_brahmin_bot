@@ -28,7 +28,7 @@ it is responsible for what happens to your account.
 -   **S.C.O.R.E. booster:** uses a booster when the running one has a minute left.
 -   **Never stuck, never spends Caps:** walks out of whatever screen it finds itself on, answers "Pay Caps to travel?"
     with No, and brings the game back if it crashes.
--   **Control Panel:** Fallout-style tabs, the Current Action box, Session Stats, Rabbit Status, F4-F7 hotkeys.
+-   **Control Panel:** Fallout-style tabs, the Current Action box, Session Stats, Rabbit Status, F4-F8 hotkeys.
 
 ## Quick start
 
@@ -84,7 +84,9 @@ code and the shipped pictures, so it can be replaced or `git pull`ed freely.
     a key it was holding (a walk leg) is let go at once; a timed hold picks up for the time it had left. It carries on
     from whatever is on screen when you resume. While paused the settings are unlocked (friends, Event Priority, the
     Scrap Bot box, emotes, Player Resolution): Resume hands the new settings to the running bot.
-5.  **Hints** (top right, or H) opens the field manual in a side panel docked to the Control Panel.
+5.  **F8** saves the game's screen and what the bot reads on it (`captures/` in the state folder). When the bot
+    misreads a screen, press F8 while it is up; `tools/add_capture.py` turns it into a test (`tests/frames/`).
+6.  **Hints** (top right, or H) opens the field manual in a side panel docked to the Control Panel.
 
 On a Wayland desktop the F-keys only reach the bot while an X11 / XWayland window (like the game) has focus; the
 Control Panel's buttons always work. `--doctor` says whether hotkeys can work here.
