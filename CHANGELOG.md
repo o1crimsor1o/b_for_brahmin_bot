@@ -2,6 +2,40 @@
 
 All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first.
 
+## Unreleased
+
+### Changed
+- **A new look: Brahmin.** The Control Panel's default colours are now warm aubergine panels, bone text and a
+  brahmin-pink selection bar under a deep berry band; S.C.O.R.E. shows in teal and errors in an orange red, so
+  neither is mistaken for the pink. Every text colour meets WCAG contrast (body text 7:1). Brahmin replaces the
+  Vault-Tec blue and gold; if you had Vault-Tec picked you get Brahmin, and the one-colour displays are unchanged.
+- New tab pictures under Session Stats (a brahmin under an event flag, two brahmin face to face, a pack brahmin with
+  a bag of scrap, the badge in a gear), a full-colour app icon for the app menu and window, and a banner at the top
+  of the README. All original art; the Vault Boy pictures are gone.
+
+### Added
+- The bot stops by itself (with a desktop notice) after 20 errors in a row instead of retrying forever, and logs a
+  repeated error in one line rather than a full traceback every 5 seconds.
+
+### Fixed
+- Setting the Bot Resolution and putting your own back no longer damage `Fallout76Prefs.ini`. Before, every key in
+  the file could be lowercased, comments were dropped and Windows line endings changed, and a file with a BOM or a
+  repeated key stopped the bot right after it had closed the game. Now only the `[Display]` values change, the first
+  edit keeps a copy (`Fallout76Prefs.ini.brahminbak`) and every write is atomic (`Fallout76Custom.ini` too).
+- Reading your resolution from a `Fallout76Prefs.ini` that starts with a BOM or repeats a key no longer fails.
+- The Scrap Bot's status is written atomically, so the Control Panel no longer reads half a file and shows nothing.
+  So are the learned loading cards.
+- Failures that were silently ignored are logged (once every 5 minutes each, so a repeating one doesn't fill the
+  log): focusing the game window, a picture that can't be matched on screen, a damaged friend icon, the Control
+  Panel's live updates and hotkeys. Putting your resolution back when the panel closes now logs to `panel.log`.
+
+### Changed (code)
+- `scrap_menu.py` split out of `scrapbot.py` (the scrap menu without run state); `config_pane.py` out of `ui.py`
+  (the Configuration tab). Palette keys are named by role (`accent`, `text`, `score`, `band`, ...).
+- One place sets the Tesseract path (`readtext.tesseract_path_init`) instead of 21.
+- `tests/replay.py` runs the screen readers on frames (synthetic, and real captures in `tests/frames/`);
+  `tools/panel_preview.py` renders the Control Panel to PNGs.
+
 ## 2.5 - 2026-11-27
 
 ### Changed
