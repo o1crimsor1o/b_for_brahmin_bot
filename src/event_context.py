@@ -20,6 +20,7 @@ to have no special loading screen, so a card-less load for it is "expected", not
 Pure logic (no screen grabs / keys): testmain feeds it the words it already read (LoadingContext.observe).
 """
 import json
+import logging
 import paths
 import re
 import time
@@ -142,10 +143,9 @@ class LoadingContext:
 
     def _save(self):
         try:
-            with open(self.path, "w", encoding="utf-8") as f:
-                json.dump({"events": self.learned}, f, indent=1)
-        except Exception:
-            pass
+            paths.write_atomic(self.path, json.dumps({"events": self.learned}, indent=1))
+        except OSError as e:
+            logging.getLogger("Fo76Bot").warning(f"Couldn't save the learned loading cards: {e}")
 
     def has_no_card(self, name):
         e = self.learned.get(display_name(name) if name else "", {})

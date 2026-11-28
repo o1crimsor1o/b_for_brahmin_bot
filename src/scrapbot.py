@@ -210,17 +210,20 @@ class Status:
         self.data.update(kw)
         self.data["updated"] = time.time()
         try:
-            with open(paths.state(STATUS_FILE), "w", encoding="utf-8") as f:
-                json.dump(self.data, f, indent=1)
-        except Exception:
-            pass
+            paths.write_atomic(paths.state(STATUS_FILE), json.dumps(self.data, indent=1))
+        except OSError as e:
+            logger.warning(f"Couldn't write {STATUS_FILE}: {e}")
 
 
 def read_status():
+    """The Scrap Bot's last status, or {} before its first write. Written atomically, so a read never sees half."""
     try:
         with open(paths.state(STATUS_FILE), "r", encoding="utf-8") as f:
             return json.load(f)
-    except Exception:
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        logger.warning(f"Couldn't read {STATUS_FILE}: {e}")
         return {}
 
 
