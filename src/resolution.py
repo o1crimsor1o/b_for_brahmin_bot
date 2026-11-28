@@ -10,11 +10,12 @@ Player Resolution = borderless window of the size the player picks in the UI, ce
 The window is resized live through the window manager. The game must be in windowed or borderless mode for this to
 work; an exclusive full screen game ignores it (toggle() reports that instead of failing silently).
 """
-import configparser
+import logging
 import os
 import time
 
 import desktop
+import game_ini
 
 
 BOT_RESOLUTION = (1280, 800)
@@ -189,21 +190,9 @@ def write_ini_display(ini_path, settings):
     """
     if not ini_path or not os.path.exists(ini_path):
         return False
-    config = configparser.ConfigParser(strict=False, interpolation=None)
-    config.optionxform = str           # keep Bethesda's key case ("iSize H")
     try:
-        config.read(ini_path)
-        if not config.has_section("Display"):
-            config.add_section("Display")
-        for key, val in zip(("iSize H", "iSize W", "iLocation X", "iLocation Y", "bFull Screen", "bBorderless"),
-                            settings):
-            # the ini may already hold the key in another case (older writes lowercased it): reuse one, drop the rest
-            same = [k for k in config.options("Display") if k.lower() == key.lower()]
-            for extra in same[1:]:
-                config.remove_option("Display", extra)
-            config.set("Display", same[0] if same else key, str(val))
-        with open(ini_path, "w") as f:
-            config.write(f)
-        return True
-    except (OSError, configparser.Error):
+        game_ini.set_values(ini_path, "Display", dict(zip(game_ini.DISPLAY_KEYS, map(str, settings))))
+    except OSError as e:
+        logging.getLogger("Brahmin.panel").warning(f"Couldn't write [Display] to {ini_path}: {e}")
         return False
+    return True

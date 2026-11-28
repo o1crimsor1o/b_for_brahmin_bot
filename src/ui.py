@@ -11,8 +11,8 @@ import time
 import webbrowser
 import threading
 import os
+import game_ini
 import paths
-import configparser
 
 # Try importing pynput, handle if missing
 try:
@@ -48,7 +48,7 @@ import pause_control                              # F7 / Pause bot: the bot send
 import autodetect                                 # finds Fallout76.exe / Prefs.ini / Tesseract on a first run
 import unimap_install                             # UniMap: needed for "Walk to a scrap bench"
 import console_art                                # "Happy Event Running!" in the launcher's console
-from settings import (drop_legacy_config, get_cached_data, load_config, reset_ini, save_cached_data,
+from settings import (DISPLAY_FIELDS, drop_legacy_config, get_cached_data, load_config, reset_ini, save_cached_data,
                       save_config_value, save_scrap_sort, scrap_db_url)
 from panel_widgets import (ActionPane, CreateToolTip, Field, HeaderBand, HintsPanel, StatusLabel, TabStrip,
                            live_state)
@@ -85,29 +85,26 @@ def new_live_queue():
 
 
 def parse_ini_file(ini_path):
-    """Parses the Fallout76Prefs.ini file to extract specific display settings."""
-    config = configparser.ConfigParser()
+    """The [Display] settings of Fallout76Prefs.ini as {"height", "width", "loc_x", "loc_y", "fullscreen",
+    "borderless"}, or None (after telling the player why) if the file or a setting is missing or unreadable."""
     if not os.path.exists(ini_path):
         print(f"Error: INI file not found at '{ini_path}'")
         messagebox.showerror("INI File Error", f"The specified INI file could not be found:\n{ini_path}")
         return None
-        
-    config.read(ini_path)
-
     try:
-        settings = {
-            'height': config.getint('Display', 'iSize H'),
-            'width': config.getint('Display', 'iSize W'),
-            'loc_x': config.getint('Display', 'iLocation X'),
-            'loc_y': config.getint('Display', 'iLocation Y'),
-            'fullscreen': config.getint('Display', 'bFull Screen'),
-            'borderless': config.getint('Display', 'bBorderless')
-        }
-        return settings
-    except (configparser.NoSectionError, configparser.NoOptionError) as e:
-        print(f"Error parsing INI file: {e}")
-        messagebox.showerror("INI Parse Error", f"Could not find a required setting in '{ini_path}'.\nDetails: {e}")
+        values = game_ini.get_values(ini_path, "Display", game_ini.DISPLAY_KEYS)
+    except OSError as e:
+        print(f"Error reading INI file: {e}")
+        messagebox.showerror("INI File Error", f"Could not read '{ini_path}'.\nDetails: {e}")
         return None
+    missing = [k for k in game_ini.DISPLAY_KEYS if k not in values]
+    if missing:
+        print(f"Error parsing INI file: [Display] has no {', '.join(missing)}")
+        messagebox.showerror("INI Parse Error", f"Could not find a required setting in '{ini_path}'.\n"
+                                                f"Details: [Display] has no {', '.join(missing)}")
+        return None
+    try:
+        return {field: int(values[key]) for field, key in zip(DISPLAY_FIELDS, game_ini.DISPLAY_KEYS)}
     except ValueError as e:
         print(f"Error converting INI value: {e}")
         messagebox.showerror("INI Value Error", f"A setting in '{ini_path}' has an invalid value.\nDetails: {e}")

@@ -132,10 +132,15 @@ def read_private(path):
 def write_atomic(path, text):
     """Write a file atomically (a temp file next to it, then a rename): a reader never sees half of it, and a crash
     mid-write leaves the old file whole."""
+    write_atomic_bytes(path, text.encode("utf-8"))
+
+
+def write_atomic_bytes(path, data):
+    """write_atomic for bytes, written exactly as given."""
     tmp = f"{path}.{os.getpid()}.tmp"
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(text)
+        with open(tmp, "wb") as f:
+            f.write(data)
         os.replace(tmp, path)
     except BaseException:
         try:

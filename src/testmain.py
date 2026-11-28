@@ -10,6 +10,7 @@ What it remembers between steps lives on bot_state.S. Stateless helpers live in 
 social_menu, friend_rows and emotes.
 """
 import os
+import game_ini
 import paths
 import sys
 import time
@@ -83,6 +84,8 @@ wrong_travel_times = []    # timestamps of caps prompts, to spot a loop
 S.caps_interrupt = False     # press_join_enters stopped early because of a caps prompt
 S.team_check_pending = False     # set by main(): check once, in game, that the player is on a team
 S.team_check_attempts = 0
+BOT_DISPLAY = {"iSize H": "800", "iSize W": "1280", "iLocation X": "0", "iLocation Y": "0",
+               "bFull Screen": "0", "bBorderless": "1"}   # [Display] in Fallout76Prefs.ini: the 1280x800 borderless game
 TEAM_CHECK_MAX_ATTEMPTS = 3
 TEAM_CREATE_MAX_FAILURES = 2   # panel still missing after creating the team this many times -> ignore the team check
 S.team_create_failures = 0
@@ -4304,17 +4307,10 @@ def main(tesseract_path, ini_path, height, width, loc_x, loc_y, fullscreen, bord
 
     if [height, width, fullscreen, borderless, loc_x, loc_y] != [800, 1280, 0, 1, 0, 0]:
         close_exe()
-        import configparser
-        config = configparser.ConfigParser()
-        config.read(ini_path)
-        config.set('Display', 'iSize H', '800')
-        config.set('Display', 'iSize W', '1280')
-        config.set('Display', 'iLocation X', '0')
-        config.set('Display', 'iLocation Y', '0')
-        config.set('Display', 'bFull Screen', '0')
-        config.set('Display', 'bBorderless', '1')
-        with open(ini_path, 'w') as configfile:
-            config.write(configfile)
+        try:
+            game_ini.set_values(ini_path, "Display", BOT_DISPLAY)
+        except OSError as e:
+            stop_bot(f"Couldn't set the Bot Resolution in {ini_path or 'Fallout76Prefs.ini (no path set)'}: {e}")
 
     while True:
         pause_control.wait_if_paused()      # F7 / Pause button

@@ -31,6 +31,8 @@ import subprocess
 import tempfile
 import zipfile
 
+import game_ini
+
 log = logging.getLogger("Fo76Bot")
 
 NEXUS_URL = "https://www.nexusmods.com/fallout76/mods/1534?tab=files"
@@ -97,30 +99,20 @@ def update_ini(ini, names=BA2S):
     order, adding only what's missing at the end. Creates the file / section / key if needed, keeps the file's line
     endings and BOM, and saves a one-time backup (<ini>.brahminbak; an older <ini>.john76bak counts). Returns True if it changed the file.
     """
-    raw = b""
-    try:
-        with open(ini, "rb") as f:
-            raw = f.read()
-    except FileNotFoundError:
-        pass                    # an unreadable ini raises: writing over it would lose the player's settings
-    bom = raw.startswith(b"\xef\xbb\xbf")
-    text = raw.decode("utf-8-sig", errors="replace")
-    eol = "\r\n" if "\r\n" in text or not text else "\n"
-    lines = text.replace("\r\n", "\n").split("\n")
-    if lines and lines[-1] == "":
-        lines.pop()
+    doc = game_ini.IniText(ini)
+    lines = doc.lines
     sec_at = key_at = None
     in_sec = False
     for i, line in enumerate(lines):
-        s = line.strip()
-        if s.startswith("["):
-            in_sec = s.strip("[] \t").lower() == INI_SECTION.lower()
+        name = game_ini.section_name(line)
+        if name is not None:
+            in_sec = name.lower() == INI_SECTION.lower()
             if in_sec and sec_at is None:
                 sec_at = i
             continue
-        if in_sec and key_at is None and "=" in s and not s.startswith((";", "#")):
-            if s.split("=", 1)[0].strip().lower() == INI_KEY.lower():
-                key_at = i
+        key = game_ini.key_of(line)
+        if in_sec and key_at is None and key is not None and key.lower() == INI_KEY.lower():
+            key_at = i
     if key_at is not None:
         k, v = lines[key_at].split("=", 1)
         cur = _split_list(v)
@@ -135,18 +127,7 @@ def update_ini(ini, names=BA2S):
         if lines and lines[-1].strip():
             lines.append("")
         lines += [f"[{INI_SECTION}]", f"{INI_KEY} = {', '.join(names)}"]
-    folder = os.path.dirname(ini)
-    if folder:
-        os.makedirs(folder, exist_ok=True)
-    bak = ini + ".brahminbak"
-    if raw and not os.path.exists(bak) and not os.path.exists(ini + ".john76bak"):
-        try:
-            shutil.copyfile(ini, bak)
-        except OSError as e:
-            log.warning(f"UniMap: couldn't back up {ini}: {e}")
-    out = eol.join(lines) + eol
-    with open(ini, "wb") as f:
-        f.write((b"\xef\xbb\xbf" if bom else b"") + out.encode("utf-8"))
+    doc.save()
     return True
 
 
