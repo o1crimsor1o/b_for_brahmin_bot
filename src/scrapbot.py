@@ -50,11 +50,9 @@ scrap run simply carries on. auto_run never exits the process; it returns what h
 import json
 import os
 import paths
-import re
 import sys
 import time
 from collections import defaultdict
-from difflib import SequenceMatcher
 
 import testmain as tm
 import live_status
@@ -63,6 +61,8 @@ import scrap_db
 import todd
 import scrap_vision as sv
 import walk_to_bench
+from scrap_menu import (POLL, cancel_popup, confirm_popup, display_name, find_selected, fresh_selection, frame,
+                        hint_now, key, menu_open, read_popup, readable, recheck_selection, settle_list, wait_for_menu)
 import game
 import bot_state
 
@@ -81,19 +81,14 @@ KEY_GAP = 0.35            # seconds between Z / C / Q presses
 TOP_BURST = 10            # Up presses per burst while going to the top of a long list
 TOP_MAX_BURSTS = 120      # 1200 rows: far more than any tab holds
 POPUP_WAIT = 1.5          # seconds to wait for the SCRAP THIS ITEM? box after Space
-POPUP_CLOSE_WAIT = 3.0    # seconds to wait for the box to close after Space) SCRAP / Tab) CANCEL
-POLL = 0.05               # seconds between screen checks while waiting
 EVENT_CHECK_SECONDS = getattr(tm, "SCRAP_EVENT_CHECK_SECONDS", 60)   # Auto Scrap Bot: look at the event list this often
 FRIEND_CHECK_SECONDS = getattr(tm, "SCRAP_FRIEND_CHECK_SECONDS", 7)   # Auto Scrap Bot: social menu check this often
-MENU_OPEN_WAIT = 6.0      # seconds to wait for the scrap menu after R
 FAILS_BEFORE_SKIP = 2     # an item that bugs the table this many times is skipped for the rest of the run
 MAX_REOPENS = 6           # Esc + R this many times IN A ROW with nothing scrapped in between -> give up
-LATE_CLOSE_WAIT = 3.0     # a box still up after its wait: look this much longer before calling the table stuck
 LOCK_BURST = 10           # Downs per burst through the locked block (Sort LOCK puts every locked row first)
 SKIP_BURST_GAP = 0.06      # s between the Downs of a skip_ahead burst
 GALLOP_BURST = 6          # rows jumped per burst through a "Mods to skip" group (see gallop)
 MAX_ACTIONS_PER_TAB = 2000
-LIST_SETTLE_WAIT = 1.6    # after a scrap: wait at most this long for the list to show the next item (it redraws late)
 RESETS_IN_A_ROW = 2       # selection resets with no scrap in between: after this many, scrap anyway (never loop)
 MAX_TAB_ROUNDS = 4
 
@@ -228,53 +223,9 @@ def read_status():
 
 
 # ---------------------------------------------------------------- screen helpers
-def frame():
-    game.invalidate_frame()
-    return sv.to_frame(game.grab_frame())
-
-
 def focus():
     if not game.switch_to_application(open_if_not_found=False):
         raise StopScrap("The Fallout 76 window was not found / could not be focused.")
-
-
-def key(name, hold=0.08, wait=0.0):
-    inputs.press(name, hold)
-    if wait:
-        time.sleep(wait)
-
-
-def hint_now(f=None):
-    f = frame() if f is None else f
-    return sv.parse_hint(sv.hint_text(f)), f
-
-
-def menu_open(f=None):
-    """True if the scrap menu is on screen (tab bar + its hint bar)."""
-    f = frame() if f is None else f
-    if sv.selected_tab_box(f) is None:
-        return False
-    return sv.parse_hint(sv.hint_text(f))["in_menu"]
-
-
-_STAR_NOISE = {"k", "kk", "kak", "ok", "wk", "ak", "x", "xx", "es", "s"}
-
-
-def readable(reading):
-    """An OCR reading with enough letters to be judged (a half-hidden row reads as a few stray letters)."""
-    return len(re.sub(r"[^a-z]", "", scrap_db.norm(reading))) >= 6
-
-
-def display_name(reading):
-    """'bolstering urban scout armor chest piece * * *' -> 'bolstering urban scout armor chest piece'."""
-    words = scrap_db.norm(reading).split()
-    while words and (words[-1] in _STAR_NOISE or len(words[-1]) <= 1):
-        words.pop()
-    return " ".join(words) or str(reading).strip()
-
-
-def same_name(a, b):
-    return SequenceMatcher(None, display_name(a), display_name(b)).ratio() >= 0.85
 
 
 # ---------------------------------------------------------------- the bot
@@ -359,7 +310,7 @@ class ScrapBot:
             time.sleep(1.0)
         for _ in range(2):
             key("R")
-            if self.wait_for_menu():
+            if wait_for_menu():
                 logger.info("Scrap menu is open again after the event check.")
                 return self.prepare_tab(tab)
         return self.reopen(tab, "the scrap menu would not open after the event check")
@@ -368,14 +319,6 @@ class ScrapBot:
         return self.friend_check is not None and time.time() - self.last_friend_check >= FRIEND_CHECK_SECONDS
 
     # ------------------------------------------------ menu open / close
-    def wait_for_menu(self, timeout=MENU_OPEN_WAIT):
-        end = time.time() + timeout
-        while time.time() < end:
-            time.sleep(0.5)
-            if menu_open():
-                return True
-        return False
-
     def ensure_menu_open(self):
         f = frame()
         if menu_open(f):
@@ -390,7 +333,7 @@ class ScrapBot:
             self.last_friend_check = time.time()
         logger.info("At a workbench but the scrap menu is closed: pressing R.")
         key("R")
-        if self.wait_for_menu():
+        if wait_for_menu():
             return True
         raise StopScrap("Pressed R at the bench but the scrap menu did not open.")
 
@@ -422,9 +365,9 @@ class ScrapBot:
                 break
             time.sleep(1.0)
         key("R")
-        if not self.wait_for_menu():
+        if not wait_for_menu():
             key("R")   # one more try: the first R can land while the menu is still closing
-            if not self.wait_for_menu():
+            if not wait_for_menu():
                 raise StopScrap("Pressed R but the scrap menu did not open again. Are you still at the workbench?")
         name, _ = sv.selected_tab(frame())
         logger.info(f"Scrap menu is open again, on the {(name or '?').upper()} tab.")
@@ -578,16 +521,6 @@ class ScrapBot:
         return True
 
     # ------------------------------------------------ one item
-    def find_selected(self):
-        """(row box, row index, frame) of the selected item, or (None, None, frame). No OCR (it is the cheap part)."""
-        for _ in range(3):
-            f = frame()
-            box = sv.selected_row_box(f)
-            if box:
-                return box, sv.row_index(box), f
-            time.sleep(0.4)
-        return None, None, f
-
     def arrow(self, direction):
         """An arrow key in the list. Moving the selection also clears the 'just scrapped' memory (see needs_reset)."""
         self.last_scrap_stars = "none"
@@ -652,56 +585,6 @@ class ScrapBot:
                 return True
         return False
 
-    def settle_list(self, before=None, timeout=LIST_SETTLE_WAIT):
-        """
-        After a scrap the list redraws a moment AFTER the box closes: for a short while the scrapped item is still
-        drawn (and the hint bar still shows ITS lock state) although the highlight is already on the next one. Reading
-        the row then makes the bot press Space on whatever really is there (often a locked item, which gives no box).
-        So wait until the list has changed from `before` (the picture taken before Space) and then stopped moving.
-        Returns False if it never settled (the caller carries on: the checks after Space cover it).
-        """
-        end = time.time() + timeout
-        changed = before is None
-        prev = None
-        while time.time() < end:
-            time.sleep(POLL)
-            sig = sv.list_signature(frame())
-            if not changed:
-                if sv.list_changed(before, sig):
-                    changed = True
-                    prev = sig
-                continue
-            if prev is not None and not sv.list_changed(prev, sig):
-                return True
-            prev = sig
-        return False
-
-    def fresh_selection(self):
-        """(frame, row) of the selected row now, for skip_ahead (row None if nothing is selected)."""
-        box, row, f = self.find_selected()
-        return f, row
-
-    def recheck_selection(self, name):
-        """
-        Space gave no SCRAP THIS ITEM? box. Before calling the table bugged (which costs a full Esc + R + tab + sort
-        reopen), look at what is selected NOW, in a fresh picture:
-          'locked'  the selected row is locked (padlock / L) UNLOCK): a locked item never opens a box. Space was
-                    pressed on a stale picture. Just skip it.
-          'changed' the selected row is a different item than the one Space was meant for: the list had moved on.
-                    Look at it afresh.
-          'bugged'  the same unlocked item is still selected and nothing happens: the table is stuck.
-        """
-        time.sleep(0.3)
-        box, row, f = self.find_selected()
-        hint = sv.parse_hint(sv.hint_text(f))
-        if hint["locked"] or (box is not None and sv.selected_row_locked(f, box)):
-            return "locked"
-        if box is not None:
-            reading = sv.row_text(f, box)
-            if readable(reading) and name and not same_name(reading, name):
-                return "changed"
-        return "bugged"
-
     # ------------------------------------------------ the SCRAP THIS ITEM? box
     def verdict(self, reading):
         """Why this item must NOT be scrapped (DO NOT SCRAP list / Mods to skip), or None if it may be."""
@@ -713,68 +596,6 @@ class ScrapBot:
             return f"Mods to skip ({mod})"
         return None
 
-    def read_popup(self):
-        """The box on screen now (see sv.scrap_popup), re-reading the item name up to twice if it came out empty."""
-        pop = sv.scrap_popup(frame())
-        for _ in range(2):
-            if pop is None or not pop["is_scrap"] or readable(pop["name"]):
-                return pop
-            time.sleep(0.2)
-            pop = sv.scrap_popup(frame()) or pop
-        return pop
-
-    def popup_gone(self, timeout):
-        end = time.time() + timeout
-        while time.time() < end:
-            time.sleep(POLL)
-            if sv.popup_box(frame()) is None:
-                return True
-        return False
-
-    def closed_late(self, name=None):
-        """
-        The box didn't close in time. A slow table often closes it a moment later, or the next item's box is
-        already up in its place: neither is a stuck table. True unless the SAME box is still there after a while.
-        """
-        end = time.time() + LATE_CLOSE_WAIT
-        while time.time() < end:
-            time.sleep(POLL)
-            if sv.popup_box(frame()) is None:
-                logger.info("The box closed late (slow table): not stuck, carrying on.")
-                return True
-        if name is not None:
-            pop = self.read_popup()
-            if pop and pop["is_scrap"] and readable(pop["name"]) and not same_name(pop["name"], name):
-                logger.info(f"A box for another item ('{display_name(pop['name'])}') is up now: not stuck.")
-                return True
-        return False
-
-    def cancel_popup(self):
-        """Tab) CANCEL. A second Tab only while the box is still up (a Tab without the box EXITS the menu)."""
-        pop = self.read_popup()
-        name = pop["name"] if pop else None
-        for _ in range(2):
-            key("TAB")
-            if self.popup_gone(POPUP_CLOSE_WAIT):
-                return True
-            if self.closed_late(name):
-                return True
-        return False
-
-    def confirm_popup(self, name):
-        """Space) SCRAP. One more Space only if the SAME item's box is still up."""
-        key("SPACE")
-        if self.popup_gone(POPUP_CLOSE_WAIT):
-            return True
-        if self.closed_late(name):
-            return True
-        again = self.read_popup()
-        if again and again["is_scrap"] and same_name(again["name"], name):
-            logger.info(f"Box for '{name}' still up after Space: Space once more.")
-            key("SPACE")
-            return self.popup_gone(POPUP_CLOSE_WAIT) or self.closed_late(name)
-        return again is None
-
     def resolve_popup(self, pop, stray=False, allow_scrap=True):
         """
         A box is up: decide from the item name IN the box, then Space) SCRAP or Tab) CANCEL.
@@ -784,7 +605,7 @@ class ScrapBot:
         if not pop["is_scrap"]:
             self.save_popup_shot(frame(), "scrap_unknown_box")
             logger.warning(f"A box that isn't SCRAP THIS ITEM? is up ({pop['title']!r}): Tab to close it.")
-            return "cancelled" if self.cancel_popup() else "stuck"
+            return "cancelled" if cancel_popup() else "stuck"
         name = display_name(pop["name"])
         why = self.verdict(pop["name"])
         if not why and not readable(pop["name"]):
@@ -797,9 +618,9 @@ class ScrapBot:
                 why = f"it is on the {(tab or '?').upper()} tab, which isn't being scrapped"
         if why:
             logger.info(f"SCRAP THIS ITEM? '{name}': {why}. Tab) CANCEL.")
-            return "cancelled" if self.cancel_popup() else "stuck"
+            return "cancelled" if cancel_popup() else "stuck"
         logger.info(f"SCRAP THIS ITEM? '{name}': not protected. Space) SCRAP.")
-        if self.confirm_popup(pop["name"]):
+        if confirm_popup(pop["name"]):
             self.scrapped += 1
             self.stuck_in_a_row = 0           # progress: a stuck table earlier doesn't count towards giving up
             names = self.status.data.get("scrapped_names", [])[-49:] + [name]
@@ -809,7 +630,7 @@ class ScrapBot:
 
     def clear_popup(self, allow_scrap=True, why=""):
         """If a box is already up (stray), deal with it. Returns the outcome, or None if there was no box."""
-        pop = self.read_popup()
+        pop = read_popup()
         if pop is None:
             return None
         logger.info(f"A box is already on screen{' (' + why + ')' if why else ''}: dealing with it first.")
@@ -831,14 +652,14 @@ class ScrapBot:
                 f = frame()
                 if sv.popup_box(f) is not None:
                     time.sleep(0.1)    # let the box finish drawing before reading it
-                    pop = self.read_popup()
+                    pop = read_popup()
                     if pop:
                         return self.resolve_popup(pop)
                 if sv.screen_changed(s0, sv.screen_signature(f)):
                     moved = True
             if moved:   # something changed but no box was found: one last look before giving up
                 time.sleep(0.6)
-                pop = self.read_popup()
+                pop = read_popup()
                 if pop:
                     return self.resolve_popup(pop)
                 self.save_popup_shot(frame(), "scrap_no_box")
@@ -923,7 +744,7 @@ class ScrapBot:
                 self.skipped += jumped
                 self.status.set(skipped=self.skipped)
                 return "end"
-            box, row, f = self.find_selected()
+            box, row, f = find_selected()
             if box is None:
                 return "lost"
             jumped += LOCK_BURST
@@ -933,7 +754,7 @@ class ScrapBot:
         for _ in range(LOCK_BURST):          # past the block: back to its last locked row
             self.arrow("up")
             time.sleep(0.12)
-            box, row, f = self.find_selected()
+            box, row, f = find_selected()
             if box is None:
                 return "lost"
             if sv.selected_row_locked(f, box):
@@ -968,7 +789,7 @@ class ScrapBot:
                 self.skipped += pos
                 self.status.set(skipped=self.skipped)
                 return "end"
-            box, row, f = self.find_selected()
+            box, row, f = find_selected()
             if box is None:
                 return "lost"
             reading = sv.row_text(f, box)
@@ -979,7 +800,7 @@ class ScrapBot:
         for _ in range(GALLOP_BURST):   # overshot the group: back up to its last row
             self.arrow("up")
             time.sleep(0.12)
-            box, row, f = self.find_selected()
+            box, row, f = find_selected()
             if box is None:
                 return "lost"
             reading = sv.row_text(f, box)
@@ -1025,7 +846,7 @@ class ScrapBot:
             if outcome == "scrapped":
                 self.last_scrap_stars = None     # scrapped from a box left over: we never saw its stars
                 self.resets_in_a_row = 0
-                self.settle_list()
+                settle_list()
                 continue
 
             if self.event_check_due():    # Auto Scrap Bot: an event beats scrapping, whether the friend is away or not
@@ -1041,7 +862,7 @@ class ScrapBot:
                         return
                 continue
 
-            box, row, f = self.find_selected()
+            box, row, f = find_selected()
             if box is None:
                 if not menu_open(f):
                     if not self.reopen(tab, "scrap menu disappeared"):
@@ -1085,7 +906,7 @@ class ScrapBot:
                 # the row shows a padlock but the hint bar says L) LOCK: one of the two is from a picture taken while
                 # the list was still redrawing. Look again before pressing anything.
                 time.sleep(0.35)
-                box2, row2, f2 = self.find_selected()
+                box2, row2, f2 = find_selected()
                 if box2 is None:
                     continue
                 f, box, row = f2, box2, row2
@@ -1134,13 +955,13 @@ class ScrapBot:
             pre_sig = sv.list_signature(f)
             result = self.scrap_selected(name)
             if result == "no_response":
-                state = self.recheck_selection(name)
+                state = recheck_selection(name)
                 if state == "locked":
                     # a locked item gives no box: the picture the row was read from was stale. Not a table bug.
                     logger.info(f"No box for '{name}' because the selected row is locked (the list had not finished "
                                 "redrawing). Skipping it; the table is fine.")
                     self.skip("a locked item", "locked")
-                    if not self.skip_ahead(*self.fresh_selection(), tab):
+                    if not self.skip_ahead(*fresh_selection(), tab):
                         logger.info(f"{tab.upper()}: end of the list, only locked / protected items remain.")
                         return
                     continue
@@ -1152,7 +973,7 @@ class ScrapBot:
                 self.last_scrap_stars = stars
                 self.resets_in_a_row = 0
                 self.idle_passes = 0
-                self.settle_list(pre_sig)        # let the list redraw before the next row is read
+                settle_list(pre_sig)        # let the list redraw before the next row is read
                 continue
             if result == "cancelled":   # the box named something protected: leave it and move on
                 self.skipped += 1
