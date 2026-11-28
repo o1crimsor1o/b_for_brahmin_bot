@@ -229,6 +229,9 @@ def focus():
 
 
 # ---------------------------------------------------------------- the bot
+NEXT, DONE = "next", "done"      # what one step of scrap_tab says: look again / this tab is finished
+
+
 class ScrapBot:
     def __init__(self, tabs, matcher, status, mods=None, friend_check=None, sort=DEFAULT_SORT,
                  weight_limit=DEFAULT_WEIGHT_LIMIT, event_check=None, lock_in=False):
@@ -826,175 +829,194 @@ class ScrapBot:
         self.idle_passes = 0
         while actions < MAX_ACTIONS_PER_TAB:
             actions += 1
-            self.idle_passes += 1
-            if self.idle_passes == todd.LOOP_PASSES + 1:    # 5 passes, nothing scrapped and the selection never moved
-                logger.warning(f"{tab.upper()}: {self.idle_passes} passes in a row with no scrap and no move: a loop.")
-                todd.say("loop")
-            focus()
-            outcome = self.clear_popup(why="start of a step")   # a box left up from before: decide it first
-            if outcome == "stuck":
-                if not self.reopen(tab, "a box would not close"):
-                    return
-                continue
-            if outcome == "cancelled":
-                self.skipped += 1
-                self.status.set(skipped=self.skipped)
-                if not self.move_down():
-                    logger.info(f"{tab.upper()}: end of the list, only locked / protected items remain.")
-                    return
-                continue
-            if outcome == "scrapped":
-                self.last_scrap_stars = None     # scrapped from a box left over: we never saw its stars
-                self.resets_in_a_row = 0
-                settle_list()
-                continue
-
-            if self.event_check_due():    # Auto Scrap Bot: an event beats scrapping, whether the friend is away or not
-                self.check_event("while scrapping")
-                if not self.resume_after_check(tab):
-                    return
-                continue
-
-            if self.friend_check_due():   # Auto Scrap Bot: Ctrl+Tab, look at the starred friend, Ctrl+Tab
-                self.check_friend("while scrapping")
-                if not menu_open():
-                    if not self.reopen(tab, "the scrap menu closed during the friend check"):
-                        return
-                continue
-
-            box, row, f = find_selected()
-            if box is None:
-                if not menu_open(f):
-                    if not self.reopen(tab, "scrap menu disappeared"):
-                        return
-                    continue
-                logger.info(f"{tab.upper()}: no item selected, the tab is empty.")
-                return
-            pre = None
-            if self.past_locked:
-                # Below the locked block everything is unlocked, so a row that is protected by NAME needs no hint bar
-                # read (the slow OCR): read the row, and skip it straight away if it is protected.
-                pre = sv.row_text(f, box)
-                why = self.verdict(pre) if readable(pre) else None
-                if why:
-                    name = display_name(pre)
-                    self.skip(name, why)
-                    prefix = self.mods.match(pre) if why.startswith("Mods to skip") else None
-                    if prefix:
-                        result = self.gallop(prefix)
-                        if result == "end":
-                            logger.info(f"{tab.upper()}: end of the list, only locked / protected items remain.")
-                            return
-                        if result == "lost":
-                            if not self.reopen(tab, "selection lost while skipping"):
-                                return
-                        continue
-                    if not self.skip_ahead(f, row, tab):
-                        logger.info(f"{tab.upper()}: end of the list, only locked / protected items remain.")
-                        return
-                    continue
-            hint = sv.parse_hint(sv.hint_text(f))
-            if not hint["in_menu"] or hint["locked"] is None:
-                time.sleep(0.4)   # a box may still be closing; read again before deciding anything
-                hint = sv.parse_hint(sv.hint_text(frame()))
-                if not hint["in_menu"]:
-                    if not self.reopen(tab, "hint bar missing"):
-                        return
-                    continue
-
-            if hint["locked"] is False and sv.selected_row_locked(f, box):
-                # the row shows a padlock but the hint bar says L) LOCK: one of the two is from a picture taken while
-                # the list was still redrawing. Look again before pressing anything.
-                time.sleep(0.35)
-                box2, row2, f2 = find_selected()
-                if box2 is None:
-                    continue
-                f, box, row = f2, box2, row2
-                hint = sv.parse_hint(sv.hint_text(f))
-                pre = None
-                if not hint["in_menu"] or hint["locked"] is None:
-                    continue
-
-            reading = None
-            if hint["locked"]:
-                name, why = "a locked item", "locked"   # locked: no need to OCR the row (saves ~0.2 s each)
-            elif hint["locked"] is None:
-                name, why = display_name(sv.row_text(f, box)), "lock state could not be read (skipped to be safe)"
-            else:
-                if self.tab_sorted_by_lock:
-                    self.past_locked = True   # locked rows come first: this one is unlocked, so all below are
-                reading = pre if pre is not None else sv.row_text(f, box)
-                name = display_name(reading)
-                why = self.verdict(reading) if readable(reading) else None   # a row half hidden by the HUD: don't trust it
-            if not why and name in self.unscrappable:
-                why = "the table would not scrap it earlier"
-            if why:
-                self.skip(name, why)
-                if why == "locked" and self.tab_sorted_by_lock and not self.past_locked:
-                    if row is not None and row < sv.LIST_ROWS - 2 and not sv.row_locked(f, row + 1):
-                        pass             # the next row is already unlocked: a plain Down below
-                    else:
-                        result = self.gallop_locked(tab)
-                        if result == "end":
-                            logger.info(f"{tab.upper()}: end of the list, only locked / protected items remain.")
-                            return
-                        if result == "lost" and not self.reopen(tab, "selection lost while skipping locked rows"):
-                            return
-                        continue
-                if not self.skip_ahead(f, row, tab):
-                    logger.info(f"{tab.upper()}: end of the list, only locked / protected items remain.")
-                    return
-                continue
-
-            stars = sv.reading_has_stars(reading) if reading is not None else None
-            if self.needs_reset(stars):
-                self.reset_selection(stars)
-                continue                          # look at the row again, then scrap it
-            logger.info(f"Space on '{name}' (row {row}){'' if stars is None else (' with stars' if stars else ' without stars')}.")
-            last_before = self.last_scrap_stars
-            pre_sig = sv.list_signature(f)
-            result = self.scrap_selected(name)
-            if result == "no_response":
-                state = recheck_selection(name)
-                if state == "locked":
-                    # a locked item gives no box: the picture the row was read from was stale. Not a table bug.
-                    logger.info(f"No box for '{name}' because the selected row is locked (the list had not finished "
-                                "redrawing). Skipping it; the table is fine.")
-                    self.skip("a locked item", "locked")
-                    if not self.skip_ahead(*fresh_selection(), tab):
-                        logger.info(f"{tab.upper()}: end of the list, only locked / protected items remain.")
-                        return
-                    continue
-                if state == "changed":
-                    logger.info(f"No box for '{name}': a different item is selected now (the list had moved on). "
-                                "Looking at it afresh.")
-                    continue
-            if result == "scrapped":
-                self.last_scrap_stars = stars
-                self.resets_in_a_row = 0
-                self.idle_passes = 0
-                settle_list(pre_sig)        # let the list redraw before the next row is read
-                continue
-            if result == "cancelled":   # the box named something protected: leave it and move on
-                self.skipped += 1
-                self.status.set(skipped=self.skipped)
-                if not self.move_down():
-                    logger.info(f"{tab.upper()}: end of the list, only locked / protected items remain.")
-                    return
-                continue
-            if last_before != "none" and not self.always_reset:
-                self.always_reset = True          # the table locked right after a scrap with no move in between
-                logger.warning("The table locked right after a scrap: from now on the selection is reset (down, up) "
-                               "before every scrap, whatever the stars.")
-            self.fails[name] += 1
-            if self.fails[name] >= FAILS_BEFORE_SKIP:
-                logger.warning(f"'{name}' bugged the table {self.fails[name]} times: skipping it from now on.")
-                self.unscrappable.add(name)
-            why = "a box would not close" if result == "stuck" else f"no SCRAP THIS ITEM? box for '{name}'"
-            if not self.reopen(tab, why):
-                logger.info(f"{tab.upper()}: tab gone after reopening (nothing left to scrap).")
+            if self._step(tab) is DONE:
                 return
         logger.warning(f"{tab.upper()}: stopped after {MAX_ACTIONS_PER_TAB} actions (safety limit).")
+
+    def _step(self, tab):
+        """One look at the selected row and what to do about it: NEXT (look again) or DONE (this tab is finished)."""
+        self.idle_passes += 1
+        if self.idle_passes == todd.LOOP_PASSES + 1:    # 5 passes, nothing scrapped and the selection never moved
+            logger.warning(f"{tab.upper()}: {self.idle_passes} passes in a row with no scrap and no move: a loop.")
+            todd.say("loop")
+        focus()
+        signal = self._leftover_box(tab) or self._auto_checks(tab)
+        if signal:
+            return signal
+        box, row, f = find_selected()
+        if box is None:
+            if not menu_open(f):
+                return self._reopen(tab, "scrap menu disappeared")
+            logger.info(f"{tab.upper()}: no item selected, the tab is empty.")
+            return DONE
+        signal, pre = self._skip_protected_by_name(tab, f, box, row)
+        if signal:
+            return signal
+        signal, f, box, row, hint, pre = self._read_hint(tab, f, box, row, pre)
+        if signal:
+            return signal
+        name, why, reading = self._judge(f, box, hint, pre)
+        if why:
+            return self._skip_row(tab, name, why, f, row)
+        return self._scrap_row(tab, name, reading, f, row)
+
+    def _end_of_list(self, tab):
+        logger.info(f"{tab.upper()}: end of the list, only locked / protected items remain.")
+        return DONE
+
+    def _reopen(self, tab, why):
+        return NEXT if self.reopen(tab, why) else DONE
+
+    def _leftover_box(self, tab):
+        """A box left up from before: decide it first. None when there was none."""
+        outcome = self.clear_popup(why="start of a step")
+        if outcome == "stuck":
+            return self._reopen(tab, "a box would not close")
+        if outcome == "cancelled":
+            self.skipped += 1
+            self.status.set(skipped=self.skipped)
+            return NEXT if self.move_down() else self._end_of_list(tab)
+        if outcome == "scrapped":
+            self.last_scrap_stars = None     # scrapped from a box left over: we never saw its stars
+            self.resets_in_a_row = 0
+            settle_list()
+            return NEXT
+        return None
+
+    def _auto_checks(self, tab):
+        """Auto Scrap Bot: an event beats scrapping (whether the friend is away or not), then the starred friend
+        (Ctrl+Tab, look, Ctrl+Tab). None when neither was due."""
+        if self.event_check_due():
+            self.check_event("while scrapping")
+            return NEXT if self.resume_after_check(tab) else DONE
+        if self.friend_check_due():
+            self.check_friend("while scrapping")
+            if not menu_open():
+                return self._reopen(tab, "the scrap menu closed during the friend check")
+            return NEXT
+        return None
+
+    def _skip_protected_by_name(self, tab, f, box, row):
+        """Below the locked block everything is unlocked, so a row protected by NAME needs no hint bar read (the
+        slow OCR): read the row and skip it straight away if it is protected. (signal or None, the row reading)."""
+        if not self.past_locked:
+            return None, None
+        pre = sv.row_text(f, box)
+        why = self.verdict(pre) if readable(pre) else None
+        if not why:
+            return None, pre
+        self.skip(display_name(pre), why)
+        prefix = self.mods.match(pre) if why.startswith("Mods to skip") else None
+        if prefix:
+            result = self.gallop(prefix)
+            if result == "end":
+                return self._end_of_list(tab), pre
+            if result == "lost":
+                return self._reopen(tab, "selection lost while skipping"), pre
+            return NEXT, pre
+        return (NEXT if self.skip_ahead(f, row, tab) else self._end_of_list(tab)), pre
+
+    def _read_hint(self, tab, f, box, row, pre):
+        """The hint bar's lock state for the selected row, looked at twice when the picture may be stale.
+        (signal or None, frame, box, row, hint, row reading)."""
+        hint = sv.parse_hint(sv.hint_text(f))
+        if not hint["in_menu"] or hint["locked"] is None:
+            time.sleep(0.4)   # a box may still be closing; read again before deciding anything
+            hint = sv.parse_hint(sv.hint_text(frame()))
+            if not hint["in_menu"]:
+                return self._reopen(tab, "hint bar missing"), f, box, row, hint, pre
+        if hint["locked"] is False and sv.selected_row_locked(f, box):
+            # the row shows a padlock but the hint bar says L) LOCK: one of the two is from a picture taken while
+            # the list was still redrawing. Look again before pressing anything.
+            time.sleep(0.35)
+            box2, row2, f2 = find_selected()
+            if box2 is None:
+                return NEXT, f, box, row, hint, pre
+            f, box, row = f2, box2, row2
+            hint = sv.parse_hint(sv.hint_text(f))
+            pre = None
+            if not hint["in_menu"] or hint["locked"] is None:
+                return NEXT, f, box, row, hint, pre
+        return None, f, box, row, hint, pre
+
+    def _judge(self, f, box, hint, pre):
+        """(name, why it must be skipped or None, the row reading or None) for the selected row."""
+        reading = None
+        if hint["locked"]:
+            name, why = "a locked item", "locked"   # locked: no need to OCR the row (saves ~0.2 s each)
+        elif hint["locked"] is None:
+            name, why = display_name(sv.row_text(f, box)), "lock state could not be read (skipped to be safe)"
+        else:
+            if self.tab_sorted_by_lock:
+                self.past_locked = True   # locked rows come first: this one is unlocked, so all below are
+            reading = pre if pre is not None else sv.row_text(f, box)
+            name = display_name(reading)
+            why = self.verdict(reading) if readable(reading) else None   # a row half hidden by the HUD: don't trust it
+        if not why and name in self.unscrappable:
+            why = "the table would not scrap it earlier"
+        return name, why, reading
+
+    def _skip_row(self, tab, name, why, f, row):
+        self.skip(name, why)
+        if why == "locked" and self.tab_sorted_by_lock and not self.past_locked:
+            next_unlocked = row is not None and row < sv.LIST_ROWS - 2 and not sv.row_locked(f, row + 1)
+            if not next_unlocked:            # (the next row already unlocked: a plain Down below)
+                result = self.gallop_locked(tab)
+                if result == "end":
+                    return self._end_of_list(tab)
+                if result == "lost" and not self.reopen(tab, "selection lost while skipping locked rows"):
+                    return DONE
+                return NEXT
+        return NEXT if self.skip_ahead(f, row, tab) else self._end_of_list(tab)
+
+    def _scrap_row(self, tab, name, reading, f, row):
+        stars = sv.reading_has_stars(reading) if reading is not None else None
+        if self.needs_reset(stars):
+            self.reset_selection(stars)
+            return NEXT                          # look at the row again, then scrap it
+        logger.info(f"Space on '{name}' (row {row}){'' if stars is None else (' with stars' if stars else ' without stars')}.")
+        last_before = self.last_scrap_stars
+        pre_sig = sv.list_signature(f)
+        result = self.scrap_selected(name)
+        if result == "no_response":
+            state = recheck_selection(name)
+            if state == "locked":
+                # a locked item gives no box: the picture the row was read from was stale. Not a table bug.
+                logger.info(f"No box for '{name}' because the selected row is locked (the list had not finished "
+                            "redrawing). Skipping it; the table is fine.")
+                self.skip("a locked item", "locked")
+                return NEXT if self.skip_ahead(*fresh_selection(), tab) else self._end_of_list(tab)
+            if state == "changed":
+                logger.info(f"No box for '{name}': a different item is selected now (the list had moved on). "
+                            "Looking at it afresh.")
+                return NEXT
+        if result == "scrapped":
+            self.last_scrap_stars = stars
+            self.resets_in_a_row = 0
+            self.idle_passes = 0
+            settle_list(pre_sig)        # let the list redraw before the next row is read
+            return NEXT
+        if result == "cancelled":   # the box named something protected: leave it and move on
+            self.skipped += 1
+            self.status.set(skipped=self.skipped)
+            return NEXT if self.move_down() else self._end_of_list(tab)
+        return self._table_failed(tab, name, result, last_before)
+
+    def _table_failed(self, tab, name, result, last_before):
+        """No box, or a box that wouldn't close: count it against the item, then reopen the table."""
+        if last_before != "none" and not self.always_reset:
+            self.always_reset = True          # the table locked right after a scrap with no move in between
+            logger.warning("The table locked right after a scrap: from now on the selection is reset (down, up) "
+                           "before every scrap, whatever the stars.")
+        self.fails[name] += 1
+        if self.fails[name] >= FAILS_BEFORE_SKIP:
+            logger.warning(f"'{name}' bugged the table {self.fails[name]} times: skipping it from now on.")
+            self.unscrappable.add(name)
+        why = "a box would not close" if result == "stuck" else f"no SCRAP THIS ITEM? box for '{name}'"
+        if not self.reopen(tab, why):
+            logger.info(f"{tab.upper()}: tab gone after reopening (nothing left to scrap).")
+            return DONE
+        return NEXT
 
     def run(self):
         focus()
