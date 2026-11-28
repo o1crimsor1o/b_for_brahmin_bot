@@ -84,6 +84,7 @@ S.friends_list_at_top = False   # Right, Left reset already done in the open soc
 wrong_travel_times = []    # timestamps of caps prompts, to spot a loop
 S.caps_interrupt = False     # press_join_enters stopped early because of a caps prompt
 S.team_check_pending = False     # set by main(): check once, in game, that the player is on a team
+S.step_rule = None               # the STEP_RULES rule step() is in (named in an error report)
 S.team_check_attempts = 0
 BOT_DISPLAY = {"iSize H": "800", "iSize W": "1280", "iLocation X": "0", "iLocation Y": "0",
                "bFull Screen": "0", "bBorderless": "1"}   # [Display] in Fallout76Prefs.ini: the 1280x800 borderless game
@@ -4016,246 +4017,434 @@ def map_step(icons=None, words=None):
     return True
 
 
-def step():
+# ---------------------------------------------------------------- one step: the rules, in order
+# step() asks each rule in STEP_RULES, in order, whether it knows the screen. The first that does handles it and its
+# result is step()'s (False: the game is gone; anything else: carry on). PASS = not this screen, ask the next rule.
+# The ORDER is the logic: a rule only runs when every rule above it passed. tests/test_step_rules.py pins the orders
+# that matter (they are explained where each rule is).
+PASS = object()
+
+
+class StepLook:
+    """What this step has seen so far, for the rules below: the map check (map_state), the screen's words once read,
+    and whether it is a loading screen (read late, once)."""
+
+    def __init__(self):
+        self.state = self.ev = self.words = None
+        self.loading = False
+
+
+def _rule_game_window(look):
     if not switch_to_application():
         return game_unreachable()     # running: the self-destruct warning first, never an instant kill
+    return PASS
 
-    if caps_prompt_visible():   # before okcheck/map logic: Enter on this prompt would pay Caps
-        return caps_prompt_step()
 
-    if okcheck():
-        return True
+def _rule_caps_prompt(look):
+    # before okcheck / the map logic: Enter on this prompt would pay Caps
+    return caps_prompt_step() if caps_prompt_visible() else PASS
 
-    if tab_continue_visible():  # "Tab) CONTINUE" -> Tab, then the main menu
-        return tab_continue_step()
 
-    if find_any(MENU_ICONS):  # menuicon.png / fo1menuicon.png = the old "V) INFO" badge on the main menu
-        return title_screen_join()
+def _rule_ok_popup(look):
+    return True if okcheck() else PASS
 
-    # Mid respawn and the social menu is open: finish picking the friend
-    if S.respawn_active and find_friend_tab():
-        return respawn_pick_top_friend()
 
-    # Sitting in a workbench menu (scrap / craft)? Leave it, then carry on as normal. Pixel check: ~free.
+def _rule_tab_continue(look):
+    # "Tab) CONTINUE" -> Tab, then the main menu
+    return tab_continue_step() if tab_continue_visible() else PASS
+
+
+def _rule_main_menu_badge(look):
+    # menuicon.png / fo1menuicon.png = the old "V) INFO" badge on the main menu
+    return title_screen_join() if find_any(MENU_ICONS) else PASS
+
+
+def _rule_respawn_friend(look):
+    # mid respawn and the social menu is open: finish picking the friend
+    return respawn_pick_top_friend() if S.respawn_active and find_friend_tab() else PASS
+
+
+def _rule_workbench(look):
+    # sitting in a workbench menu (scrap / craft)? Leave it, then carry on as normal. Pixel check: ~free.
     wb = workbench_menu()
-    if wb:
-        return leave_workbench(wb)
+    return leave_workbench(wb) if wb else PASS
 
+
+def _rule_dialog(look):
     # Survival Tent could not be placed -> Stay On This World; Leave your current team? -> Yes
-    if dialog_step():
-        return True
+    return True if dialog_step() else PASS
 
-    # The main menu, found by its yellow highlight bar + the menu column's own text (the INFO badge template
-    # above no longer matches: the game shows "R) INFO" now). The OCR only runs when the bar is there.
-    if main_menu_visible():
-        return title_screen_join()
 
-    # An event finished while the bot was busy with something else (seen by an earlier screen read): handle it now.
+def _rule_main_menu(look):
+    # the main menu, found by its yellow highlight bar + the menu column's own text (the INFO badge template above
+    # no longer matches: the game shows "R) INFO" now). The OCR only runs when the bar is there.
+    return title_screen_join() if main_menu_visible() else PASS
+
+
+def _rule_pending_completion(look):
+    # an event finished while the bot was busy with something else (seen by an earlier screen read): handle it now
     if S.pending_completion is not None:
         pc = take_pending_completion()
         if pc:
             logger.info("Event completed (banner seen a moment ago).")
             return completed_step(salute=True, words=pc["words"])
+    return PASS
 
+
+def _rule_map(look):
     # Is the map open? Icons inside the team panel are ignored, and a lone icon match needs map text to count.
-    # The text check below must NOT run when the map is open: the map itself contains event / head hunt text.
-    state, ev, words = map_state()
-    if state == "open":
-        if words is None:
-            words = read_screen_words()
-        return handle_open_map(ev["events"], words)
+    # The text rules below must NOT run when the map is open: the map itself contains event / head hunt text.
+    look.state, look.ev, look.words = map_state()
+    if look.state == "open":
+        if look.words is None:
+            look.words = read_screen_words()
+        return handle_open_map(look.ev["events"], look.words)
+    return PASS
 
-    # Not the map by its icons. Read the screen.
-    if words is None:
-        words = read_screen_words()
-    logger.info(f"UI words: {words}")
+
+def _rule_read_words(look):
+    # not the map by its icons: read the screen (every rule from here on goes by its words)
+    if look.words is None:
+        look.words = read_screen_words()
+    logger.info(f"UI words: {look.words}")
     # The HUD team panel title ("HUNTING TEAM", "EVENT TEAM" ...) is not an event: without this, 'hunting' looked
     # like a Head Hunt and 'event' like being in an event, and the bot sat idle waiting for nothing.
-    words = strip_team_labels(words)
-    S.current_words = words
+    look.words = strip_team_labels(look.words)
+    S.current_words = look.words
+    return PASS
+
+
+def _rule_challenges(look):
     # The Challenges screen: its rows say "Event" / "Mischief Night", which used to read as a running event
-    # ("Already in a Other Public Event, waiting" for ever). Checked before any event / HUD logic.
-    if challenges_screen_text(words):
-        return leave_challenges_screen(words)
-    # The respawn map first: its labels ("C) SOCIAL", "1) PHOTOMODE", a "Season" challenge) name main menu words,
-    # and when the main menu guess below came first the bot waited for a main menu forever on this screen.
-    if is_select_respawn_location(words):
-        return respawn_step(words)
-    # Main menu with an unusual highlight (bar not read) but its words on screen, or the play select screen
-    # (Adventure / Private Adventure / High Risk / Custom World): never press M on these.
-    # Skipped after MENU_GUESS_MAX guesses in a row that title_screen_join couldn't confirm: then this screen is
-    # something else, and the rest of step() (respawn, dialogs, the unknown-screen ladder) gets its turn.
+    # ("Already in a Other Public Event, waiting" for ever). Before any event / HUD rule.
+    return leave_challenges_screen(look.words) if challenges_screen_text(look.words) else PASS
+
+
+def _rule_respawn_map(look):
+    # The respawn map, before any menu guess: its labels ("C) SOCIAL", "1) PHOTOMODE", a "Season" challenge) name
+    # main menu words, and when the main menu guess came first the bot waited for a main menu forever on it.
+    return respawn_step(look.words) if is_select_respawn_location(look.words) else PASS
+
+
+def _rule_main_menu_words(look):
+    # Main menu with an unusual highlight (bar not read) but its words on screen: never press M on it. Skipped after
+    # MENU_GUESS_MAX guesses in a row that title_screen_join couldn't confirm: then this screen is something else.
+    words = look.words
     if (len(mv.main_menu_word_hits(words)) >= mv.MAIN_MENU_MIN_WORDS and main_menu_guess_allowed()
             and main_menu_visible(words)):
         return title_screen_join()
-    if mv.play_select_words_hint(words) and play_select_visible():
-        return play_select_join()
-    if is_caps_prompt_text(words):
-        return caps_prompt_step(words)
-    if is_too_close_text(" ".join(words)):
-        return handle_too_close("on screen")
-    if is_select_respawn_location(words):   # the respawn map (its icons may not match): before any menu guess
-        return respawn_step(words)
-    if workbench_text(words):   # a workbench menu without the scrap tab bar (crafting / modify)
-        wb = workbench_menu(words)
+    return PASS
+
+
+def _rule_play_select(look):
+    # the play select screen (Adventure / Private Adventure / High Risk / Custom World): never press M on it
+    return play_select_join() if mv.play_select_words_hint(look.words) and play_select_visible() else PASS
+
+
+def _rule_caps_prompt_text(look):
+    return caps_prompt_step(look.words) if is_caps_prompt_text(look.words) else PASS
+
+
+def _rule_too_close(look):
+    return handle_too_close("on screen") if is_too_close_text(" ".join(look.words)) else PASS
+
+
+def _rule_workbench_text(look):
+    # a workbench menu without the scrap tab bar (crafting / modify)
+    if workbench_text(look.words):
+        wb = workbench_menu(look.words)
         if wb:
             return leave_workbench(wb)
-    if weapon_wheel_text(words):   # the favorites wheel is stuck open: Tab
-        return close_weapon_wheel(words)
+    return PASS
 
-    # "C.A.M.P. SLOTS" is on screen: this IS the map, even though none of its icons matched.
-    # Without this the bot would press M below and close the map it is looking at.
-    if camp_slots_text(words):
+
+def _rule_weapon_wheel(look):
+    # the favorites wheel is stuck open: Tab
+    return close_weapon_wheel(look.words) if weapon_wheel_text(look.words) else PASS
+
+
+def _rule_camp_slots_text(look):
+    # "C.A.M.P. SLOTS" is on screen: this IS the map, even though none of its icons matched. Without this the bot
+    # would press M below and close the map it is looking at.
+    if camp_slots_text(look.words):
         logger.info("'C.A.M.P. SLOTS' read from the screen text: the map is open.")
-        return handle_open_map([], words)
+        return handle_open_map([], look.words)
+    return PASS
 
-    # Where are we? A loading screen is recognised BEFORE anything reads its text: its tips and the seasonal
-    # "EVENT DETAILS" card contain event words that used to be taken for the map list or the HUD.
-    if loading_now(words):
+
+def _rule_loading_screen(look):
+    # A loading screen is recognised BEFORE anything reads its text: its tips and the seasonal "EVENT DETAILS"
+    # card contain event words that used to be taken for the map list or the HUD.
+    if loading_now(look.words):
         loading_just_cleared(True)
         forget_too_close("loading screen")
-        watch_loading(True, words)
+        watch_loading(True, look.words)
         logger.info("Loading screen, waiting (read + view check halfway).")
         checked_wait(4, "Loading screen")
         return True
     watch_loading(False)   # not a loading screen: a load that was going on is over
+    return PASS
 
-    # Map list text on screen means the map is open even if its icons haven't drawn yet.
+
+def _rule_map_list_text(look):
+    # map list text on screen means the map is open even if its icons haven't drawn yet
+    words = look.words
     event_text = is_head_hunt(words) or "event" in words or "event:" in words
     if event_text and map_list_words(words):
         logger.info("Event text came from the map list, not the HUD. Ignoring.")
         return True
+    return PASS
 
-    # Respawn beats everything else: Give up / Respawn / Select Respawn Location / Critically Injured
-    if is_respawn_state(words):
-        return respawn_step(words)
 
-    # Waiting states, in order. Loading is checked LAST.
-    if in_limbo(words):
+def _rule_respawn(look):
+    # respawn beats everything else: Give up / Respawn / Select Respawn Location / Critically Injured
+    return respawn_step(look.words) if is_respawn_state(look.words) else PASS
+
+
+def _rule_limbo(look):
+    if in_limbo(look.words):
         wait_in_limbo()
         return True
+    return PASS
 
-    # A greeted friend (hearted / starred in the UI) joined the team: heart, then robot emote. Before fast
-    # travel and every event wait, so a friend is greeted first and the event logic carries on afterwards.
-    if team_watch(words):
-        return True
-    if friend_invite_step(words):   # a friend invited us to their team: accept (unless friends are on ours already)
-        return True
 
-    # Fast travelling: wait it out, unless a better event shows up on screen.
-    # Checked before the Head Hunt wait so a Head Hunt announcement can cancel a worse travel.
-    if is_fast_travelling(words):
-        handled = fast_travel_step(words)
+def _rule_team_watch(look):
+    # A greeted friend (hearted / starred in the UI) joined the team: heart, then robot emote. Before fast travel
+    # and every event wait, so a friend is greeted first and the event logic carries on afterwards.
+    return True if team_watch(look.words) else PASS
+
+
+def _rule_friend_invite(look):
+    # a friend invited us to their team: accept (unless friends are on ours already)
+    return True if friend_invite_step(look.words) else PASS
+
+
+def _rule_fast_travel(look):
+    # Fast travelling: wait it out, unless a better event shows up on screen. Before the Head Hunt wait, so a Head
+    # Hunt announcement can cancel a worse travel.
+    if is_fast_travelling(look.words):
+        handled = fast_travel_step(look.words)
         if handled is not None:
             return handled
     else:
         reset_fast_travel_timer()
+    return PASS
 
-    # "Your Party Favor": heart emote, then straight back to normal operations (checked before the seasonal
+
+def _rule_party_favor(look):
+    # "Your Party Favor": heart emote, then straight back to normal operations (before the seasonal
     # followthrough, which handles the whole loop while a seasonal event is being followed)
-    if party_favor_visible(words) and party_favor_step(words):
-        return True
+    return True if party_favor_visible(look.words) and party_favor_step(look.words) else PASS
 
+
+def _rule_auto_scrap_head_hunt(look):
     # The starred friend was read as private / offline: scrap while he is away (waits for a Head Hunt / seasonal
-    # event to finish first). A Head Hunt on screen right now counts too, even before it was marked.
-    if auto_scrap["pending"] and is_head_hunt(words):
+    # event to finish first). A Head Hunt on screen right now counts too, even before it was marked. (The scrap run
+    # itself starts from the open map, in handle_open_map, once the event list has been read.)
+    if auto_scrap["pending"] and is_head_hunt(look.words):
         mark_head_hunt()
-    # (The scrap run itself starts from the open map, in handle_open_map, once the event list has been read: it
-    # used to start from here with no look at the map, and an event that was running was missed.)
+    return PASS
 
+
+def _rule_booster(look):
     # S.C.O.R.E. booster close to running out (or none running): look at the map's timer / use one, then carry on.
     # A side task: only in downtime (inside an event, or when the map had nothing to join).
-    if boost_attention_due() and op_may_run("housekeeping", words):
+    if boost_attention_due() and op_may_run("housekeeping", look.words):
         op_ran("housekeeping")
         return boost_look()
+    return PASS
 
-    # Seasonal event followthrough: seasonal events beat everything, Head Hunts included. While one is being followed
-    # this handles the whole loop (re-travel, completed / failed banner) and the Head Hunt logic below never runs.
-    handled = seasonal_followthrough_step(words)
-    if handled is not None:
-        return handled
 
-    # "Completed": the event / head hunt just finished. Checked BEFORE any event-name logic,
-    # because the completion banner names the event and would look like "still in it".
-    banner = is_completed(words) or head_hunt_completed(words)  # the Head Hunt banner beats "Head Hunt on screen, waiting"
+def _rule_seasonal(look):
+    # Seasonal event followthrough: seasonal events beat everything, Head Hunts included. While one is being
+    # followed this handles the whole loop (re-travel, completed / failed banner) and the Head Hunt rule never runs.
+    handled = seasonal_followthrough_step(look.words)
+    return PASS if handled is None else handled
+
+
+def _rule_completed(look):
+    # "Completed": the event / head hunt just finished. Before any event-name rule, because the completion banner
+    # names the event and would look like "still in it". The Head Hunt banner beats "Head Hunt on screen, waiting".
+    words = look.words
+    banner = is_completed(words) or head_hunt_completed(words)
     if banner or (head_hunt_in_progress() and is_failed(words)):
         return completed_step(salute=banner, words=words)  # no salute for a failure
+    return PASS
 
+
+def _rule_startup(look):
     # Bot just started. Order: confirm a +Homelander join that is under way -> check the starred friend (join his
     # world if he is online elsewhere) -> create the team, ONLY once he is confirmed in our world.
-    if startup_step(words):
+    return True if startup_step(look.words) else PASS
+
+
+def _rule_head_hunt(look):
+    # a Head Hunt overrides every other event type
+    words = look.words
+    if not is_head_hunt(words):
+        return PASS
+    mark_head_hunt()
+    note_event_activity()
+    if S.homelander_join_pending:  # joined +Homelander and a Head Hunt is up: it worked
+        confirm_homelander_join(head_hunt_seen=True)
+    current = current_event_priority(words)  # 1, or 0 if we are in a seasonal event
+    note_event_tier(current)  # a Head Hunt / seasonal event breaks a tier-4-only run
+    if not is_top_kind(current) and priority_check_due():  # something could still beat it
+        priority_check(current)
         return True
-
-    # Head Hunt overrides every other event type
-    if is_head_hunt(words):
-        mark_head_hunt()
-        note_event_activity()
-        if S.homelander_join_pending:  # joined +Homelander and a Head Hunt is up: it worked
-            confirm_homelander_join(head_hunt_seen=True)
-        current = current_event_priority(words)  # 1, or 0 if we are in a seasonal event
-        note_event_tier(current)  # a Head Hunt / seasonal event breaks a tier-4-only run
-        if not is_top_kind(current) and priority_check_due():  # something could still beat it
-            priority_check(current)
-            return True
-        log_completion_near_miss(words)
-        if side_task_in_event(words):      # downtime inside the event: the side tasks run here
-            return True
-        logger.info("Head Hunt on screen, waiting.")
-        time.sleep(COMPLETION_POLL_SECONDS)
+    log_completion_near_miss(words)
+    if side_task_in_event(words):      # downtime inside the event: the side tasks run here
         return True
+    logger.info("Head Hunt on screen, waiting.")
+    time.sleep(COMPLETION_POLL_SECONDS)
+    return True
 
-    loading = loading_now(words)
 
-    # Joined +Homelander and the loading screen cleared: confirm we are really in his server
-    if S.homelander_join_pending and not loading:
-        return confirm_homelander_join()
+def _rule_homelander_join(look):
+    # joined +Homelander and the loading screen cleared: confirm we are really in his server
+    look.loading = loading_now(look.words)
+    return confirm_homelander_join() if S.homelander_join_pending and not look.loading else PASS
 
-    # Loading screen just cleared and +Homelander is in a private world: look for him again
-    if loading_just_cleared(loading) and private_watch_due() and op_may_run("rabbit", words):
+
+def _rule_private_watch(look):
+    # loading screen just cleared and +Homelander is in a private world: look for him again
+    if loading_just_cleared(look.loading) and private_watch_due() and op_may_run("rabbit", look.words):
         time.sleep(3)  # let the world settle
         private_homelander_watch("loading finished")
         return True
+    return PASS
 
-    if "event" in words or "event:" in words:
-        current = current_event_priority(words)
-        note_event_tier(current)
-        if not is_top_kind(current) and priority_check_due():  # the top Event Priority kind can't be beaten
-            priority_check(current)
-            return True
-        if tier4_check_due():  # only tier 4 events for over a minute: where is +Homelander?
-            tier4_homelander_check()
-            return True
-        note_event_activity()
-        if side_task_in_event(words):      # downtime inside the event: the side tasks run here
-            return True
-        logger.info(f"Already in a {PRIORITY_LABELS[current]}{current_event_suffix()}, waiting.")
-        time.sleep(COMPLETION_POLL_SECONDS)
+
+def _rule_in_event(look):
+    words = look.words
+    if not ("event" in words or "event:" in words):
+        return PASS
+    current = current_event_priority(words)
+    note_event_tier(current)
+    if not is_top_kind(current) and priority_check_due():  # the top Event Priority kind can't be beaten
+        priority_check(current)
         return True
+    if tier4_check_due():  # only tier 4 events for over a minute: where is +Homelander?
+        tier4_homelander_check()
+        return True
+    note_event_activity()
+    if side_task_in_event(words):      # downtime inside the event: the side tasks run here
+        return True
+    logger.info(f"Already in a {PRIORITY_LABELS[current]}{current_event_suffix()}, waiting.")
+    time.sleep(COMPLETION_POLL_SECONDS)
+    return True
 
-    if loading:
+
+def _rule_still_loading(look):
+    if look.loading:
         logger.info("Loading screen, waiting (read + view check halfway).")
         checked_wait(10, "Loading screen")
         return True
+    return PASS
 
-    # Nothing else recognised. Before pressing M: is this the Tab) CONTINUE prompt that the icon missed?
-    if is_tab_continue_text(words):
+
+def _rule_tab_continue_text(look):
+    # nothing else recognised: before pressing M, is this the Tab) CONTINUE prompt that the icon missed?
+    if is_tab_continue_text(look.words):
         logger.info("'Tab) CONTINUE' read from the screen text (the icon did not match).")
         return tab_continue_step()
+    return PASS
 
-    clear_joined_priority()  # not in an event, not loading
+
+def _rule_idle(look):
+    # not in an event, not loading
+    clear_joined_priority()
     reset_respawn_state()
-    if not S.team_check_pending and friend_team_seek_due() and op_may_run("teams", words):
+    return PASS
+
+
+def _rule_friend_team(look):
+    if not S.team_check_pending and friend_team_seek_due() and op_may_run("teams", look.words):
         op_ran("teams")
         friend_team_seek("no friend on our team")
         return True
-    if emote_scan_requested():   # "Scan emote wheel" pressed in the Control Panel: the normal game view is here
-        return emote_scan()
+    return PASS
+
+
+def _rule_emote_scan(look):
+    # "Scan emote wheel" pressed in the Control Panel: the normal game view is here
+    return emote_scan() if emote_scan_requested() else PASS
+
+
+def _rule_open_map(look):
     if open_map():
         reset_unknown_screen()
-        # Straight on to the map logic: skips a whole loop of icon checks + the 0.25s pause
+        # straight on to the map logic: skips a whole loop of icon checks + the 0.25 s pause
         return handle_open_map(None, read_screen_words())
-    note_unknown_screen(words)
+    return PASS
+
+
+def _rule_unknown(look):
+    note_unknown_screen(look.words)
     return True
+
+
+STEP_RULES = (
+    # pictures first: cheap, and nothing below may press a key on these
+    ("game window", _rule_game_window),
+    ("Pay Caps prompt", _rule_caps_prompt),
+    ("OK popup", _rule_ok_popup),
+    ("Tab) CONTINUE", _rule_tab_continue),
+    ("main menu badge", _rule_main_menu_badge),
+    ("respawn friend pick", _rule_respawn_friend),
+    ("workbench menu", _rule_workbench),
+    ("dialog box", _rule_dialog),
+    ("main menu", _rule_main_menu),
+    ("event completed earlier", _rule_pending_completion),
+    ("map", _rule_map),
+    # the screen's words from here on
+    ("read the screen", _rule_read_words),
+    ("Challenges screen", _rule_challenges),
+    ("respawn map", _rule_respawn_map),
+    ("main menu words", _rule_main_menu_words),
+    ("play select", _rule_play_select),
+    ("Pay Caps text", _rule_caps_prompt_text),
+    ("too close", _rule_too_close),
+    ("workbench text", _rule_workbench_text),
+    ("weapon wheel", _rule_weapon_wheel),
+    ("C.A.M.P. SLOTS text", _rule_camp_slots_text),
+    ("loading screen", _rule_loading_screen),
+    ("map list text", _rule_map_list_text),
+    ("respawn", _rule_respawn),
+    ("limbo", _rule_limbo),
+    ("friend joined the team", _rule_team_watch),
+    ("team invite", _rule_friend_invite),
+    ("fast travel", _rule_fast_travel),
+    ("Your Party Favor", _rule_party_favor),
+    ("Head Hunt while away", _rule_auto_scrap_head_hunt),
+    ("S.C.O.R.E. booster", _rule_booster),
+    ("seasonal event", _rule_seasonal),
+    ("event completed", _rule_completed),
+    ("startup", _rule_startup),
+    ("Head Hunt", _rule_head_hunt),
+    ("+Homelander join", _rule_homelander_join),
+    ("+Homelander private", _rule_private_watch),
+    ("in an event", _rule_in_event),
+    ("still loading", _rule_still_loading),
+    ("Tab) CONTINUE text", _rule_tab_continue_text),
+    # nothing recognised: idle
+    ("idle", _rule_idle),
+    ("find a friend's team", _rule_friend_team),
+    ("emote wheel scan", _rule_emote_scan),
+    ("open the map", _rule_open_map),
+    ("unknown screen", _rule_unknown),
+)
+
+
+def step():
+    """One look at the game and one thing done about it. False: the game is gone (main() closes and restarts it)."""
+    look = StepLook()
+    for name, rule in STEP_RULES:
+        S.step_rule = name      # where an error happened, for StepFailures' report
+        result = rule(look)
+        if result is not PASS:
+            return result
+    raise AssertionError("the last step rule always handles the screen")
 
 
 def emote_scan_main(tesseract_path, live=None):
@@ -4290,10 +4479,11 @@ class StepFailures:
     def failed(self, exc):
         self.count += 1
         kind = (type(exc), str(exc))
+        where = f"step() ({S.step_rule})" if S.step_rule else "step()"
         if kind != self.last:
-            logger.error("Unhandled error in step():", exc_info=exc)
+            logger.error(f"Unhandled error in {where}:", exc_info=exc)
         else:
-            logger.error(f"Same error in step() again ({self.count} in a row): {exc!r}")
+            logger.error(f"Same error in {where} again ({self.count} in a row): {exc!r}")
         self.last = kind
         return self.count >= self.limit
 
