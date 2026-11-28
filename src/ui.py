@@ -40,7 +40,6 @@ from operations_pane import OperationsPane
 from friends_pane import FriendsPane
 from emote_pane import EmotesSection              # which emote when (learned off the player's own wheel)
 from stats_pane import StatsPane
-from rabbit_pane import RabbitStatus            # "Rabbit Status": the starred friend's state, in the command bar
 from scrap_pane import ScrapPane
 from config_pane import ConfigVars, ConfigurationPane
 import resolution as res_mod
@@ -51,8 +50,8 @@ import unimap_install                             # UniMap: needed for "Walk to 
 import console_art                                # "Happy Event Running!" in the launcher's console
 from settings import (DISPLAY_FIELDS, drop_legacy_config, get_cached_data, load_config, reset_ini, save_cached_data,
                       save_config_value, save_scrap_sort, scrap_db_url)
-from panel_widgets import (ActionPane, CreateToolTip, HeaderBand, HintsPanel, StatusLabel, TabStrip,
-                           live_state)
+from panel_widgets import (ActionPane, CommandBar, CreateToolTip, HeaderBand, HintsPanel, StatusLabel, TabPicture,
+                           TabStrip, live_state)
 from window_place import (WINDOW_KEY, _parse_geometry, keep_window_fitting, place_window)
 
 
@@ -807,46 +806,12 @@ def setup_main_app_window(root_window, start_tab=0):
     content = tk.Frame(scroller.inner, bg=T.P["bg"], padx=16, pady=12)
     content.pack(fill=tk.BOTH, expand=True)
 
-    btns = tk.Frame(content, bg=T.P["bg"])
-    btns.pack(pady=(0, 12), fill=tk.X)
-
-    b_start = T.Button(btns, "Start event bot", command=start_bot_action, kind="primary", height=36,
-                       width=180, bg=T.P["bg"])
-    b_start.pack(side=tk.LEFT, padx=(0, 8))
-    CreateToolTip(b_start, "Joins public events, follows your starred friend and keeps the S.C.O.R.E. boost "
-                           "running. The game window is switched to Bot Resolution first.")
-
     start_scrap_bot_cb = start_scrap_action
-    b_scrap = T.Button(btns, "Start Scrap Bot", command=start_scrap_action, height=36, width=160, bg=T.P["bg"])
-    b_scrap.pack(side=tk.LEFT, padx=(0, 8))
-    CreateToolTip(b_scrap, "At a workbench, or anywhere (it walks to the Whitespring Mall bench). Scraps everything "
-                           "unlocked and not on the Do Not Scrap list, then starts the event bot.")
-
-    b_res = T.Button(btns, "Resolution", command=_toggle_resolution_action, key="F6", height=36, width=150,
-                     bg=T.P["bg"])
-    b_res.pack(side=tk.LEFT, padx=(0, 8))
-    CreateToolTip(b_res, "Switch the open game WINDOW between Bot Resolution and Player Resolution, without "
-                         "restarting it. This only stretches the window: it does not change the resolution the game "
-                         "renders at.")
-
-    b_stop = T.Button(btns, "Stop bot", command=_kill_bot_on_f5_action, kind="danger", key="F5", height=36,
-                      width=130, bg=T.P["bg"])
-    b_stop.pack(side=tk.RIGHT)
-    b_pause = T.Button(btns, "Pause bot", command=_toggle_pause_action, key="F7", height=36, width=150,
-                       bg=T.P["bg"])
-    b_pause.pack(side=tk.RIGHT, padx=(0, 8))
-    CreateToolTip(b_pause, "Pauses the event bot or the Scrap Bot: it sends no key or mouse press and reads no "
-                           "screen until you press this again (Resume). F7 works from anywhere, even while the game "
-                           "has focus.")
-    CreateToolTip(b_stop, "Stops the event bot or the Scrap Bot. F5 works from anywhere, even while the game has "
-                          "focus.")
-
-    # Rabbit Status: the starred friend, where he is and what the bot is doing about it. Between Resolution and Stop.
-    rabbit = RabbitStatus(btns, bg=T.P["bg"])
-    rabbit.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(14, 14))
-    CreateToolTip(rabbit, "The starred friend the bot chases. [Online] / [Offline] / [Visiting Private] is where he is; "
-                          "[Joining] / [In Server] / [Elsewhere] / [Finding] is what the bot is doing about it. "
-                          "The last status stays here after the bot stops.")
+    commands = CommandBar(content, on_start=start_bot_action, on_scrap=start_scrap_action,
+                          on_resolution=_toggle_resolution_action, on_pause=_toggle_pause_action,
+                          on_stop=_kill_bot_on_f5_action)
+    commands.pack(pady=(0, 12), fill=tk.X)
+    b_stop, b_pause, rabbit = commands.stop, commands.pause, commands.rabbit
 
     hints_panel = HintsPanel(root_window, header.hints_btn)
     header.hints_btn.config(command=hints_panel.toggle)
@@ -877,11 +842,11 @@ def setup_main_app_window(root_window, start_tab=0):
             else:
                 w.pack_forget()
 
+    tab_pic = None           # the open tab's picture, made below, under the page
+
     def show_page(i):
-        try:
-            show_tab_picture(i)
-        except NameError:      # first call, before the picture spot exists
-            pass
+        if tab_pic is not None:
+            tab_pic.show(i)
         pack_page(i)
 
     tabs = TabStrip(left_col, tab_names, show_page)
@@ -949,7 +914,7 @@ def setup_main_app_window(root_window, start_tab=0):
     import stats_pane as stats_mod
     # The open tab's picture sits at the bottom of the LEFT column, under the page (Scrap Bot, Events, ...), so the
     # right column is all Session Stats, filling down to the bottom of the window.
-    tab_pic = tk.Label(left_col, bg=T.P["bg"], bd=0)
+    tab_pic = TabPicture(left_col)
     tab_pic.pack(side=tk.BOTTOM, anchor="s", pady=(10, 0), before=pages)
     stats_pane = StatsPane(right_col, is_running=running_now,
                            history=load_config().get("stats_history", stats_mod.DEFAULT_HISTORY),
@@ -959,47 +924,9 @@ def setup_main_app_window(root_window, start_tab=0):
     if not getattr(root_window, "_brahmin_imported", False):
         root_window._brahmin_imported = True   # once per start: sessions of other installs / versions
         threading.Thread(target=event_stats_import, daemon=True).start()
-    # The open tab's picture (src/brand/tab_events.*, ...) plays in tab_pic, created above the split.
-    anim = {"token": 0}
-
-    def play(frames, k, token):
-        if token != anim["token"] or not tab_pic.winfo_exists():
-            return          # another tab was opened (or the window rebuilt): this animation stops
-        if T.resizing[0]:           # the window is being resized: stand still, the layout needs the time
-            tab_pic.after(120, play, frames, k, token)
-            return
-        img, ms = frames[k % len(frames)]
-        if isinstance(img, T._LazyPhoto):   # each frame becomes a PhotoImage the first time it is shown
-            img = img()
-        tab_pic.config(image=img)
-        tab_pic.image = img
-        tab_pic.after(ms, play, frames, k + 1, token)
-
-    PIC_H, PIC_W = 300, 356
-
-    def show_tab_picture(i, token=None):
-        if token is None:
-            anim["token"] += 1
-            token = anim["token"]
-        elif token != anim["token"] or not tab_pic.winfo_exists():
-            return
-        name = T.TAB_PICTURES[i] if i < len(T.TAB_PICTURES) else None
-        res = T.tab_picture(name, PIC_H, PIC_W) if name else None
-        if res == "pending":        # still being prepared in the background: look again shortly
-            tab_pic.config(image="")
-            tab_pic.after(150, show_tab_picture, i, token)
-            return
-        if res and res[0] == "anim":
-            play(res[1], 0, token)
-            return
-        img = res[1] if res else None
-        tab_pic.config(image=img or "")
-        tab_pic.image = img
     priority_pane.watch(locked_now)
     operations_pane.watch(locked_now)
-    # Tab pictures are cut out / recoloured in the background (a long GIF takes seconds): the open tab's first
-    order = [start_tab] + [j for j in range(len(T.TAB_PICTURES)) if j != start_tab]
-    T.preload_pictures([T.TAB_PICTURES[j] for j in order if j < len(T.TAB_PICTURES)], PIC_H, PIC_W)
+    tab_pic.preload(start_tab)     # cut out / recoloured in the background (a long GIF takes seconds)
 
     tabs.select(start_tab)
 

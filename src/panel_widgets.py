@@ -5,6 +5,7 @@ labelled file fields, the tab strip, the status line and tooltips. Split out of 
 import tkinter as tk
 import theme as T
 import resolution as res_mod
+from rabbit_pane import RabbitStatus
 from settings import load_config, save_config_value
 
 
@@ -434,3 +435,88 @@ class StatusLabel(tk.Label):
         return tk.Label.configure(self, **kw)
 
     config = configure
+
+
+class CommandBar(tk.Frame):
+    """Start event bot, Start Scrap Bot, Resolution (F6), Rabbit Status, Pause (F7) and Stop (F5), with their tips.
+    The buttons are .start, .scrap, .resolution, .pause, .stop; the friend's status is .rabbit."""
+
+    def __init__(self, master, on_start, on_scrap, on_resolution, on_pause, on_stop):
+        bg = T.P["bg"]
+        super().__init__(master, bg=bg)
+        self.start = T.Button(self, "Start event bot", command=on_start, kind="primary", height=36, width=180, bg=bg)
+        self.start.pack(side=tk.LEFT, padx=(0, 8))
+        CreateToolTip(self.start, "Joins public events, follows your starred friend and keeps the S.C.O.R.E. boost "
+                                  "running. The game window is switched to Bot Resolution first.")
+        self.scrap = T.Button(self, "Start Scrap Bot", command=on_scrap, height=36, width=160, bg=bg)
+        self.scrap.pack(side=tk.LEFT, padx=(0, 8))
+        CreateToolTip(self.scrap, "At a workbench, or anywhere (it walks to the Whitespring Mall bench). Scraps "
+                                  "everything unlocked and not on the Do Not Scrap list, then starts the event bot.")
+        self.resolution = T.Button(self, "Resolution", command=on_resolution, key="F6", height=36, width=150, bg=bg)
+        self.resolution.pack(side=tk.LEFT, padx=(0, 8))
+        CreateToolTip(self.resolution, "Switch the open game WINDOW between Bot Resolution and Player Resolution, "
+                                       "without restarting it. This only stretches the window: it does not change "
+                                       "the resolution the game renders at.")
+        self.stop = T.Button(self, "Stop bot", command=on_stop, kind="danger", key="F5", height=36, width=130, bg=bg)
+        self.stop.pack(side=tk.RIGHT)
+        self.pause = T.Button(self, "Pause bot", command=on_pause, key="F7", height=36, width=150, bg=bg)
+        self.pause.pack(side=tk.RIGHT, padx=(0, 8))
+        CreateToolTip(self.pause, "Pauses the event bot or the Scrap Bot: it sends no key or mouse press and reads "
+                                  "no screen until you press this again (Resume). F7 works from anywhere, even while "
+                                  "the game has focus.")
+        CreateToolTip(self.stop, "Stops the event bot or the Scrap Bot. F5 works from anywhere, even while the game "
+                                 "has focus.")
+        # the starred friend, where he is and what the bot is doing about it: between Resolution and Pause
+        self.rabbit = RabbitStatus(self, bg=bg)
+        self.rabbit.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(14, 14))
+        CreateToolTip(self.rabbit, "The starred friend the bot chases. [Online] / [Offline] / [Visiting Private] is "
+                                   "where he is; [Joining] / [In Server] / [Elsewhere] / [Finding] is what the bot is "
+                                   "doing about it. The last status stays here after the bot stops.")
+
+
+class TabPicture(tk.Label):
+    """The open tab's picture (src/brand/tab_*.*) under the page. An animated one plays; opening another tab (or
+    rebuilding the window) stops it. Pictures are cut out in the background: show() waits for them."""
+    HEIGHT, WIDTH = 300, 356
+
+    def __init__(self, master):
+        super().__init__(master, bg=T.P["bg"], bd=0)
+        self._token = 0
+
+    def preload(self, first):
+        """Prepare every tab's picture in the background, tab `first` (the one shown) first."""
+        n = len(T.TAB_PICTURES)
+        order = [first] + [j for j in range(n) if j != first]
+        T.preload_pictures([T.TAB_PICTURES[j] for j in order if j < n], self.HEIGHT, self.WIDTH)
+
+    def show(self, i, token=None):
+        if token is None:
+            self._token += 1
+            token = self._token
+        elif token != self._token or not self.winfo_exists():
+            return
+        name = T.TAB_PICTURES[i] if i < len(T.TAB_PICTURES) else None
+        res = T.tab_picture(name, self.HEIGHT, self.WIDTH) if name else None
+        if res == "pending":        # still being prepared in the background: look again shortly
+            self.config(image="")
+            self.after(150, self.show, i, token)
+            return
+        if res and res[0] == "anim":
+            self._play(res[1], 0, token)
+            return
+        img = res[1] if res else None
+        self.config(image=img or "")
+        self.image = img
+
+    def _play(self, frames, k, token):
+        if token != self._token or not self.winfo_exists():
+            return          # another tab was opened (or the window rebuilt): this animation stops
+        if T.resizing[0]:           # the window is being resized: stand still, the layout needs the time
+            self.after(120, self._play, frames, k, token)
+            return
+        img, ms = frames[k % len(frames)]
+        if isinstance(img, T._LazyPhoto):   # each frame becomes a PhotoImage the first time it is shown
+            img = img()
+        self.config(image=img)
+        self.image = img
+        self.after(ms, self._play, frames, k + 1, token)
