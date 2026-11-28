@@ -415,17 +415,33 @@ def friend_selected_row(frame, rows=FRIEND_ROWS):
 # bare icons. Reading that box's text is exact, where matching the tab icons mixed up Team / Recent / Public Teams
 # over a busy background (the map behind the menu).
 SOCIAL_TAB_REGION = (950, 140, 330, 50)
+TAB_BOX_MAX_H = 34
+
+
+def frame_yellow_mask(frame):
+    """The yellow of a selection FRAME, a little looser than yellow_mask: a frame line that falls between two pixels
+    is drawn half strength ((185, 156, 75), (163, 139, 69) on the TEAM box), and the cream icons beside it are
+    never this yellow."""
+    f = np.asarray(frame)[:, :, :3].astype(np.int16)
+    r, g, b = f[:, :, 0], f[:, :, 1], f[:, :, 2]
+    return (r > 150) & (g > 120) & (b < 120) & (r - b > 70)
 
 
 def social_tab_box(frame):
+    """The selected tab's box in the tab bar: (x0, y0, x1, y1), or None. Measured from its top edge down, so the
+    highlighted friend row just below the bar (yellow too) doesn't stretch it."""
     l, t, w, h = SOCIAL_TAB_REGION
-    m = yellow_mask(np.asarray(frame)[t:t + h, l:l + w])
-    cols = np.where(m.sum(axis=0) >= 10)[0]
+    m = frame_yellow_mask(np.asarray(frame)[t:t + h, l:l + w])
     rows = np.where(m.sum(axis=1) >= 25)[0]
-    if not len(cols) or not len(rows):
+    if not len(rows):
+        return None
+    rows = rows[rows <= rows.min() + TAB_BOX_MAX_H]
+    band = m[rows.min():rows.max() + 1]
+    cols = np.where(band.sum(axis=0) >= 10)[0]
+    if not len(cols):
         return None
     x0, y0, x1, y1 = l + cols.min(), t + rows.min(), l + cols.max(), t + rows.max()
-    if not (18 <= y1 - y0 <= 34 and 50 <= x1 - x0 <= 220):
+    if not (18 <= y1 - y0 <= TAB_BOX_MAX_H and 50 <= x1 - x0 <= 220):
         return None
     return int(x0), int(y0), int(x1), int(y1)
 
@@ -436,10 +452,11 @@ def social_tab_label(frame):
     if b is None:
         return None
     x0, y0, x1, y1 = b
-    t = re.sub(r"[^a-z ]", " ", _ocr(np.asarray(frame)[y0 + 2:y1 - 1, x0 + 2:x1 - 1], psm=7, scale=3).lower())
+    # Letters only, spaces dropped: "FRIENDS (24/181)" reads "F_RIENDS (24/181)" (the little marker under the F).
+    t = re.sub(r"[^a-z]", "", _ocr(np.asarray(frame)[y0 + 2:y1 - 1, x0 + 2:x1 - 1], psm=7, scale=3).lower())
     if "public" in t or "pub" in t:
         return "public"
-    if "friend" in t or "frien" in t:
+    if "friend" in t or "frien" in t or "riends" in t:
         return "friends"
     if "recent" in t or "rece" in t:
         return "recent"

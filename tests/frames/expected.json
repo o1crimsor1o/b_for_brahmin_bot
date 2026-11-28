@@ -3,6 +3,23 @@
     "map_state": "closed",
     "caps_prompt_visible": false,
     "workbench_menu": null,
-    "head_hunt_on_screen": false
+    "head_hunt_on_screen": false,
+    "social_tab": null
+  },
+  "social_tab_friends.png": {
+    "social_tab": "friends",
+    "map_state": "closed"
+  },
+  "social_tab_public.png": {
+    "social_tab": "public",
+    "map_state": "closed"
+  },
+  "social_tab_recent.png": {
+    "social_tab": "recent",
+    "map_state": "closed"
+  },
+  "social_tab_team.png": {
+    "social_tab": "team",
+    "map_state": "closed"
   }
 }

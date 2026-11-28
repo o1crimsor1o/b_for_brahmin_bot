@@ -198,22 +198,13 @@ def team_bonus_multiplier(text):
 
 def social_tab_from_matches(friends, team, recent, public=False):
     """
-    Which social tab is SELECTED, from which tab images matched. friends_tab.png and PublicTeamTab.png are the
-    SELECTED look (framed); team_tab.png / recent_tab.png are the UNSELECTED look, so a visible TEAM / RECENT image
-    means that tab is NOT selected. Tab order: Friends, Team, Public Teams, Recent (it wraps).
-      friends image                    -> Friends        public image (framed)          -> Public Teams
-      Team image, no Recent image      -> Recent         Recent image, no Team image    -> Team
-      both or neither (Friends / Public selected but not matched, or mid-animation)   -> None (unknown)
+    Which social tab is SELECTED, from which tab images matched (the fallback when the selected tab's box can't be
+    read). Only the selected tab shows its NAME (in its box); the others are bare icons. So the FRIENDS / PUBLIC
+    TEAMS images (framed) and the TEAM / RECENT words each mean that tab is the selected one. More than one
+    (mid-animation) or none -> None (unknown). Tab order: Friends, Team, Public Teams, Recent (it wraps).
     """
-    if friends:
-        return "friends"
-    if public:
-        return "public"
-    if team and not recent:
-        return "recent"
-    if recent and not team:
-        return "team"
-    return None
+    hits = [name for name, hit in (("friends", friends), ("team", team), ("public", public), ("recent", recent)) if hit]
+    return hits[0] if len(hits) == 1 else None
 
 
 HEAD_HUNT_PHRASE = re.compile(r"\bhead ?hunt\b")   # "Head Hunt", not "Head Hunts" (the tracker's prose)
