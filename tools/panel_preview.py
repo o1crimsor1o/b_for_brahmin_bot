@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Render the Control Panel to PNGs, one per tab, without touching your setup: a throwaway state folder, no path
-autodetect, no automatic UniMap install, no global hotkeys, no bot. Needs an X display (XWayland is fine) and
+autodetect, no automatic UniMap install, no reading other installs' stats, no global hotkeys, no bot. Needs an X display (XWayland is fine) and
 ImageMagick's `import`; the window shows on screen for a few seconds.
 
     runtime/venv/bin/python tools/panel_preview.py OUT_DIR                     # the default colours
@@ -38,6 +38,7 @@ def main(out, preset=None, accent=None):
     import theme as T
     import ui
     ui.start_global_f5_listener = lambda: None
+    ui.event_stats_import = lambda: None     # it would read other installs' stats from your home folder
 
     root = tk.Tk()
     root.withdraw()
