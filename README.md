@@ -36,7 +36,7 @@ auto-update, no shared scoreboard, nothing that tells anyone you run it.
 ## Quick start
 
 ```bash
-git clone https://github.com/o1crimsor1o/b_for_brahmin.git && cd b_for_brahmin
+git clone https://github.com/o1crimsor1o/b_for_brahmin_bot.git && cd b_for_brahmin_bot
 ./brahmin.sh            # first run sets everything up, then opens the Control Panel
 ./brahmin.sh --doctor   # checks everything the bot needs, one line each (safe with the game open)
 ```
