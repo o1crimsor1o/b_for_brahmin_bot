@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Make Fallout 76 (Steam app 1151340) run as an XWayland / X11 window under Proton, which B for Brahmin needs to find the game.
+Make Fallout 76 (Steam app 1151340) run as an XWayland / X11 window under Proton, which B for Brahmin Bot needs to find the game.
 
-Newer Proton builds can give the game a native Wayland window. B for Brahmin drives the game through X11 (screenshots, mouse,
+Newer Proton builds can give the game a native Wayland window. B for Brahmin Bot drives the game through X11 (screenshots, mouse,
 keys, window lookup), so it cannot see such a window. The fix is the game's Steam launch option
 
         PROTON_ENABLE_WAYLAND=0 %command%
@@ -271,7 +271,7 @@ def apply(assume_yes=False):
     text = _read(path)
     existing = current_options(text) or ""
     new = wanted_options(existing)
-    print("B for Brahmin needs Fallout 76 to run as an X11 / XWayland window (Proton's native Wayland window can't be driven).")
+    print("B for Brahmin Bot needs Fallout 76 to run as an X11 / XWayland window (Proton's native Wayland window can't be driven).")
     print(f"Steam launch options for Fallout 76:  {existing or '(none)'}")
     print(f"They would become:                    {new}")
     if steam_running():
@@ -305,7 +305,7 @@ def apply(assume_yes=False):
         return 2
     print(f"\nDone. Fallout 76 will start with: {new}")
     print(f"(backup: {backup})")
-    print("If the game is already running, close it and let B for Brahmin start it again.")
+    print("If the game is already running, close it and let B for Brahmin Bot start it again.")
     return 0
 
 

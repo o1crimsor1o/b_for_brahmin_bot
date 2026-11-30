@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# B for Brahmin for Linux (Steam / Proton). Run:  ./brahmin.sh     (or: bash brahmin.sh)
+# B for Brahmin Bot for Linux (Steam / Proton). Run:  ./brahmin.sh     (or: bash brahmin.sh)
 #
 #   First run : checks Python 3 + Tk, the Tesseract text reader and the X11 libraries; if something is missing it
 #               shows the ONE command it would run (apt / dnf / pacman / zypper) and asks first. No, or SteamOS / an
 #               immutable distro, = a private copy of Python + Tk + Tesseract from conda-forge inside runtime/.
 #               Then it installs requirements-linux.txt into runtime/ (nothing system-wide), makes sure Fallout 76
-#               runs as an X11 / XWayland window (PROTON_ENABLE_WAYLAND=0), adds a B for Brahmin app-menu entry, and opens
+#               runs as an X11 / XWayland window (PROTON_ENABLE_WAYLAND=0), adds a B for Brahmin Bot app-menu entry, and opens
 #               the Control Panel.
 #   Later runs: straight to the Control Panel (packages are installed again only when requirements-linux.txt changes).
 #
@@ -42,7 +42,7 @@ case "${1:-}" in
     -h|--help) sed -n '2,/^[^#]/p' "$SELF" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac
 
-[ -f "$UI" ] || die "This isn't a B for Brahmin folder (no src/ui.py). Unpack the whole archive and run brahmin.sh from inside it."
+[ -f "$UI" ] || die "This isn't a B for Brahmin Bot folder (no src/ui.py). Unpack the whole archive and run brahmin.sh from inside it."
 mkdir -p "$RT"
 
 # ---- the game must be an X11 / XWayland window: the bot can't see a native Wayland one --------------------------------
@@ -117,7 +117,7 @@ setup_system() {                               # 0 = system route is ready
         immutable_os && { say "This looks like SteamOS / an immutable system: using a private copy instead."; return 1; }
         local cmd; cmd="$(system_install_cmd)"
         [ -n "$cmd" ] || { say "Couldn't tell how to install packages here: using a private copy instead."; return 1; }
-        say "B for Brahmin needs Python 3 with Tk, the Tesseract text reader and two X11 libraries."
+        say "B for Brahmin Bot needs Python 3 with Tk, the Tesseract text reader and two X11 libraries."
         say "It would run:   $cmd"
         ask "Run it now?" || { say "OK: using a private copy (no system changes) instead."; return 1; }
         # shellcheck disable=SC2086
@@ -223,7 +223,7 @@ desktop_entry() {
     local body
     body="[Desktop Entry]
 Type=Application
-Name=B for Brahmin
+Name=B for Brahmin Bot
 Comment=Fallout 76 event bot and Scrap Bot
 Exec=bash \"$HERE/brahmin.sh\"
 Path=$HERE
@@ -235,7 +235,7 @@ Categories=Game;"
 }
 
 # ---- go ---------------------------------------------------------------------------------------------------------------------
-printf '\n  B FOR BRAHMIN (Linux)\n'
+printf '\n  B FOR BRAHMIN BOT (Linux)\n'
 
 if [ "$FORCE_SETUP" = 1 ] || ! pick_python || [ "$(cat "$MARK" 2>/dev/null)" != "$(req_hash)" ]; then
     if [ "$FORCE_SETUP" = 0 ] && pick_python && "$PY" -c pass >/dev/null 2>&1; then
@@ -257,7 +257,7 @@ steam_option
 
 if [ -z "${DISPLAY:-}" ]; then
     if [ -n "${WAYLAND_DISPLAY:-}" ]; then
-        die "There's no X display (DISPLAY is empty). B for Brahmin and the game both need XWayland: enable it in your desktop's settings, or log in to an X11 session."
+        die "There's no X display (DISPLAY is empty). B for Brahmin Bot and the game both need XWayland: enable it in your desktop's settings, or log in to an X11 session."
     fi
     die "There's no graphical display (DISPLAY is empty). Run brahmin.sh from a desktop session."
 fi

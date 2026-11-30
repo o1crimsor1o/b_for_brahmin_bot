@@ -415,7 +415,7 @@ def press_chord(*keys, hold=0.1):
 def stop_bot(message):
     logger.error(message)
     try:
-        desktop.message_box(message, "B for Brahmin stopped")
+        desktop.message_box(message, "B for Brahmin Bot stopped")
     except Exception as e:
         logger.warning(f"Couldn't show the stop notice on the desktop: {e!r}")
     sys.exit(0)

@@ -1,4 +1,4 @@
-# B for Brahmin on Linux. brahmin.sh installs these into runtime/venv (or runtime/env) on first run, and again whenever this
+# B for Brahmin Bot on Linux. brahmin.sh installs these into runtime/venv (or runtime/env) on first run, and again whenever this
 # file changes. Window, screen and input access is src/desktop.py + src/x11.py (libX11 / libXtst through ctypes).
 # Tkinter and the Tesseract program come from the system (brahmin.sh sorts that out).
 #

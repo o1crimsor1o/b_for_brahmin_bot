@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-B for Brahmin: a Python/Tkinter bot that farms Fallout 76 public events (plus a Scrap Bot, S.C.O.R.E. booster, friend
+B for Brahmin Bot: a Python/Tkinter bot that farms Fallout 76 public events (plus a Scrap Bot, S.C.O.R.E. booster, friend
 following, team greetings with emotes) by reading the screen (OpenCV template matching + Tesseract OCR) and sending
 keys/mouse. It is a **Linux-only (Steam/Proton) fork of John76** (itself a fork of Fo76Bot, written for Windows) and
 drives the game through X11 directly (`src/desktop.py` on `src/x11.py`). The fork is deliberately offline/anonymous:

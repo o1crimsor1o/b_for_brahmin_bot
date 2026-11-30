@@ -1,5 +1,5 @@
 """
-Where B for Brahmin's files live.
+Where B for Brahmin Bot's files live.
 
     paths.assets("icons", "ok.png")     # shipped, read-only: src/ (icons, brand pictures, seed data)
     paths.state("config.json")          # everything the Control Panel and the bot write
@@ -197,5 +197,5 @@ def migrate(project_dir=PROJECT_DIR, seed_dir=SEED_DIR):
     if os.path.isdir(seed_dir):
         copied += _copy_missing(seed_dir, state_dir())
     with open(mark, "w", encoding="utf-8") as f:
-        f.write("B for Brahmin state folder: older files copied in and seeds added once. Delete this file to redo it.\n")
+        f.write("B for Brahmin Bot state folder: older files copied in and seeds added once. Delete this file to redo it.\n")
     return copied

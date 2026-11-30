@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Every check B for Brahmin has, in one go: byte-compile, pyflakes, unit tests. Exit code 0 = all passed.
+Every check B for Brahmin Bot has, in one go: byte-compile, pyflakes, unit tests. Exit code 0 = all passed.
 
     tools/check.py            # from anywhere in the repo
     tools/check.py --quick    # compile + pyflakes only

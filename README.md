@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.png" alt="B for Brahmin: a pink two-headed brahmin badge beside the name" width="100%"></p>
+<p align="center"><img src="docs/banner.png" alt="B for Brahmin Bot: a pink two-headed brahmin badge beside the name" width="100%"></p>
 
 <p align="center">
   <b>A Fallout 76 event bot for Linux.</b><br>
@@ -42,7 +42,7 @@ git clone https://github.com/o1crimsor1o/b_for_brahmin_bot.git && cd b_for_brahm
 ```
 
 The first run installs what's missing (it shows the one `sudo` command and asks first; on SteamOS or an immutable
-distro it keeps a private copy in `runtime/` instead) and adds **B for Brahmin** to your app menu. Then press
+distro it keeps a private copy in `runtime/` instead) and adds **B for Brahmin Bot** to your app menu. Then press
 **Start event bot**: the game, its settings file and Tesseract are found by themselves.
 
 **You need:** Linux (X11, or Wayland with XWayland) · Fallout 76 on Steam / Proton, played once, in Borderless or

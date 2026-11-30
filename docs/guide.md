@@ -1,4 +1,4 @@
-# B for Brahmin: the field guide
+# B for Brahmin Bot: the field guide
 
 How each part of the bot works, in detail. The [README](../README.md) is the short version; the **Hints** button in
 the Control Panel has the day-to-day help.
@@ -19,7 +19,7 @@ the Control Panel has the day-to-day help.
 
 The first run checks for Python 3 with Tk, Tesseract and the X11 test library (it shows the one `sudo` command it
 would run for apt / dnf / pacman / zypper and asks first; no, or SteamOS / an immutable distro, = a private copy from
-conda-forge inside `runtime/`), installs `requirements-linux.txt` into `runtime/`, and adds a **B for Brahmin**
+conda-forge inside `runtime/`), installs `requirements-linux.txt` into `runtime/`, and adds a **B for Brahmin Bot**
 app-menu entry. Later runs go straight to the Control Panel. Other options: `--setup` (redo the setup),
 `--steam-options` (set / check the game's Steam launch option, see Wayland below), `--help`.
 
@@ -219,9 +219,9 @@ each with its date, length and levels made, fading the older they are. The **Sho
 ### Earlier sessions from other opens, folders and versions
 
 Every finished session is also kept in `~/.local/share/brahmin/sessions_archive.json`, which every install and
-version shares. At each start the Control Panel also reads the `event_stats.json` of other installs on the PC (John76
-or B for Brahmin folders in Desktop, Downloads, Documents, a few levels deep) into it, so Session Stats' earlier
-sessions include runs from older versions unpacked elsewhere.
+version shares. At each start the Control Panel also reads `event_stats.json` from other installs of John76,
+B for Brahmin, and B for Brahmin Bot. It looks a few levels deep in Desktop, Downloads, and Documents so
+Session Stats includes runs from older versions unpacked elsewhere.
 
 ## Emotes
 

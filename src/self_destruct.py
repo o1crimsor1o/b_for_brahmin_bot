@@ -60,7 +60,7 @@ def _font(root, families, size, weight="bold"):
 def _window(seconds, focused, poll):
     import tkinter as tk
     root = tk.Tk()
-    root.title("B FOR BRAHMIN")
+    root.title("B FOR BRAHMIN BOT")
     root.configure(bg=BG)
     root.attributes("-topmost", True)
     root.resizable(False, False)

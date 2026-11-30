@@ -1,10 +1,11 @@
 # Changelog
 
-All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first.
+All notable changes to B for Brahmin Bot (formerly John76, Linux fork). Newest first.
 
 ## Unreleased
 
 ### Changed
+- The app now uses the name **B for Brahmin Bot** across the desktop launcher, Control Panel, and documentation.
 - `fo76bot.log` is about half the size and easy to read: the raw OCR word dumps (screen words, post-join words,
   the World Activity panel's full text) go to the terminal only, a starting game logs one line per wait instead of a
   warning, an error and a Todd Howard quote every few seconds, and each map read is scanned and logged once (it was

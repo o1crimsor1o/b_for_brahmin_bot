@@ -324,15 +324,17 @@ class HeaderBand(tk.Canvas):
             self.create_image(46, h / 2 - 2, image=emblem)
         else:
             T.draw_emblem(self, 46, h / 2 - 2, 27)
-        self.create_text(88, h / 2 - 12, text="B FOR BRAHMIN", font=T.FONT["brand"], fill=T.P["text"], anchor="w")
-        x = 88 + T.FONT["brand"].measure("B FOR BRAHMIN") + 10
-        self.create_text(x, h / 2 - 9, text="CONTROL TERMINAL", font=T.FONT["h"], fill=T.P["accent"], anchor="w")
+        title = "B FOR BRAHMIN BOT"
+        subtitle = "CONTROL TERMINAL"
+        self.create_text(88, h / 2 - 12, text=title, font=T.FONT["brand"], fill=T.P["text"], anchor="w")
+        x = 88 + T.FONT["brand"].measure(title) + 10
+        self.create_text(x, h / 2 - 9, text=subtitle, font=T.FONT["h"], fill=T.P["accent"], anchor="w")
         self.create_text(89, h / 2 + 15, text="Automated events, scrapping and S.C.O.R.E. boosts for Fallout 76",
                          font=T.FONT["brand_sub"], fill=mix(T.P["text"], bot, 0.25), anchor="w")
         # right side: status light + state, boost badge under it, Hints button
         rx = w - 20
         logo = T.brand_image("logo", height=60)        # maker's mark between the name and the status
-        if logo:
+        if logo and rx - 300 - logo.width() >= x + T.FONT["h"].measure(subtitle) + 16:
             self.create_image(rx - 300, h / 2 - 2, image=logo, anchor="e")
         self.create_window(rx, 18, window=self.right, anchor="ne")
         sx = rx - self.hints_btn.winfo_reqwidth() - 22

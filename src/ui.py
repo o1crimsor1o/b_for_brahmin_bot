@@ -528,7 +528,7 @@ def setup_main_app_window(root_window, start_tab=0):
         T.set_palette(colour.get("preset"), colour.get("accent"))
     T.init(root_window)
     T.restyle(root_window)
-    root_window.title(f"B for Brahmin Control Terminal v{VERSION}")
+    root_window.title(f"B for Brahmin Bot Control Terminal v{VERSION}")
     first_build = not getattr(root_window, "_brahmin_placed", False)
     window_need = {"size": (0, 0)}
 

@@ -167,7 +167,7 @@ def record(kind, what, label="", detail=""):
 # download) started with no history. Every finished session is now also kept in a per-user folder that every
 # install and version shares:
 #     ~/.local/share/brahmin/sessions_archive.json  (paths.state_dir())
-# and the event_stats.json of other app folders on the PC (John76 or B for Brahmin) (any version, any folder name) are read into it.
+# and the event_stats.json of other app folders on the PC (John76, B for Brahmin, or B for Brahmin Bot) (any version, any folder name) are read into it.
 ARCHIVE_FILE = "sessions_archive.json"
 ARCHIVE_MAX = 500
 SEARCH_VISITS = 6000            # folders looked at, at most, when looking for other installs
@@ -270,7 +270,7 @@ def is_install(folder):
 
 
 def find_installs(home=None, extra=(), max_visits=SEARCH_VISITS):
-    """Other installs on this PC (John76 or B for Brahmin) (any version, any folder name): the usual places, a few levels deep."""
+    """Other installs on this PC (John76, B for Brahmin, or B for Brahmin Bot) (any version, any folder name): the usual places, a few levels deep."""
     home = home or os.path.expanduser("~")
     starts = [os.path.join(home, p) for p in ("Desktop", "Downloads", "Documents", "Games")] + [home] + list(extra)
     found, seen, visits = [], set(), [0]
