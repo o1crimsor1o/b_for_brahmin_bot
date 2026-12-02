@@ -8,6 +8,7 @@ READABLE = [("text", s, 7.0) for s in ("bg", "panel", "panel_hi", "header", "ban
            [("ink", "accent", 7.0), ("ink", "accent_hi", 7.0), ("accent", "panel", 4.5), ("accent", "band", 4.5),
             ("accent", "header", 4.5), ("score", "panel", 4.5), ("score", "band", 4.5), ("muted", "panel", 3.0),
             ("off", "panel", 2.6)] + \
+           [("box", s, 3.0) for s in ("bg", "panel", "panel_hi", "field")] + \
            [(role, "panel", 4.5) for role in ("red", "green", "amber")]
 
 

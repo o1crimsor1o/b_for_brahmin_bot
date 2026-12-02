@@ -1,5 +1,5 @@
 """
-Original artwork for "B for Brahmin": a two-headed cow, drawn with Pillow (no source images).
+Original artwork for "B for Brahmin Bot": a two-headed cow, drawn with Pillow (no source images).
 
     python tools/brahmin_art.py          -> writes everything below into src/brand/ and docs/
 
@@ -312,10 +312,16 @@ def banner(w=1280, h=320):
     badge.putalpha(mask_of(emblem(size)))
     im.alpha_composite(badge, (round(h * 0.16), round((h - 8 - size) / 2)))
     x = round(h * 0.16 + size + h * 0.12)
-    d.text((x, h * 0.20), "B FOR BRAHMIN", font=font(round(h * 0.30)), fill=(247, 232, 236))
-    d.text((x + 4, h * 0.56), "Event bot for Fallout 76 on Linux", font=font(round(h * 0.11)), fill=PINK)
     side = side_brahmin(round(w * 0.20))
-    im.alpha_composite(side, (w - side.width - round(h * 0.14), h - 8 - side.height - round(h * 0.10)))
+    side_x = w - side.width - round(h * 0.14)
+    title = "B FOR BRAHMIN BOT"
+    title_size = round(h * 0.30)
+    title_width = d.textlength(title, font=font(title_size))
+    available = max(1, side_x - x - round(h * 0.08))
+    title_font = font(max(1, min(title_size, int(title_size * available / title_width))))
+    d.text((x, h * 0.20), title, font=title_font, fill=(247, 232, 236))
+    d.text((x + 4, h * 0.56), "Event bot for Fallout 76 on Linux", font=font(round(h * 0.11)), fill=PINK)
+    im.alpha_composite(side, (side_x, h - 8 - side.height - round(h * 0.10)))
     return im
 
 

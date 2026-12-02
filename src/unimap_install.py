@@ -329,7 +329,7 @@ def install(exe, prefs, archive):
         try:
             done = copy_mod(root, data)
         except PermissionError:
-            return False, "B for Brahmin isn't allowed to write to the game's Data folder (is the game running, or is the " \
+            return False, "B for Brahmin Bot isn't allowed to write to the game's Data folder (is the game running, or is the " \
                           "folder read-only?). Close the game and try again."
         missing = [b for b in BA2S if not os.path.isfile(os.path.join(data, b))]
         if missing:

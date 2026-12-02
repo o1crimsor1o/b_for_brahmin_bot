@@ -13,6 +13,11 @@ brahmin colours: warm aubergine panels, bone text, a brahmin-skin pink bar, unde
     T.ask(parent, "Title", "Message", ["Yes", "No"]) -> index | None     T.info / T.warn / T.error / T.yesno
 
 Colours and fonts are module-level so every pane shares one palette (P) and one type scale (FONT).
+
+This is the reference for the Brahmin family look. b_for_brahmin, b_for_brahmin_downloader and b_for_item_search
+use the same Brahmin palette and the same rules: every group is a titled box (header strip, accent edge, uppercase
+title) outlined in "box", fields are outlined in "box" too, selection is the pink bar with ink text, and focus turns
+an outline pink. "line" is only for thin rules inside a box.
 """
 import logging
 import paths
@@ -29,7 +34,8 @@ BRAHMIN = {
     "panel":      "#221A1E",   # panel
     "panel_hi":   "#2C2228",   # rows, fields
     "header":     "#33252D",   # panel title strip
-    "line":       "#55394A",   # hairline
+    "line":       "#55394A",   # hairline: rules inside a box
+    "box":        "#9A5C72",   # box and field outlines: 3:1 on every surface they sit on, so boxes stay visible
     "accent":     "#F4A3BE",   # brahmin-skin pink: the selection bar, keys, highlights
     "accent_hi":  "#FFC4D7",
     "accent_dim": "#9A5C72",
@@ -123,6 +129,7 @@ def monochrome(accent):
     out["muted"] = lift(mix(k, a, 0.55), panel, 3.0)
     out["off"] = lift(mix(k, a, 0.40), panel, 2.6)
     out["off_panel"] = mix(k, a, 0.055)
+    out["box"] = lift(mix(k, a, 0.50), out["panel_hi"], 3.0)
     out["score"] = lift(mix(a, w, 0.45), top, 7.0)
     out["green"] = lift(mix("#7CD84B", a, 0.45), panel, 4.5)
     out["red"] = lift(mix("#FF4A3D", a, 0.22), panel, 4.5)
@@ -1082,7 +1089,7 @@ class Panel(tk.Frame):
     """A titled panel: a dark title strip with an accent edge, then the body (put children in .body)."""
 
     def __init__(self, master, text="", padx=10, pady=8, **kw):
-        super().__init__(master, bg=P["panel"], highlightthickness=1, highlightbackground=P["line"], bd=0)
+        super().__init__(master, bg=P["panel"], highlightthickness=1, highlightbackground=P["box"], bd=0)
         self.head = tk.Frame(self, bg=P["header"])
         self.head.pack(fill="x")
         self.edge = tk.Frame(self.head, bg=P["accent"], width=3)
@@ -1328,7 +1335,7 @@ class Check(tk.Frame):
 # ---------------------------------------------------------------- Entry / Listbox / Text
 def Entry(master, **kw):
     opts = dict(bg=P["field"], fg=P["text"], insertbackground=P["accent"], relief="flat", bd=0,
-                highlightthickness=1, highlightbackground=P["line"], highlightcolor=P["accent"],
+                highlightthickness=1, highlightbackground=P["box"], highlightcolor=P["accent"],
                 disabledbackground=P["panel"], disabledforeground=P["off"], selectbackground=P["accent"],
                 selectforeground=P["ink"], font=FONT["body"])
     opts.update(kw)
@@ -1338,7 +1345,7 @@ def Entry(master, **kw):
 
 def style_listbox(lb):
     lb.config(bg=P["field"], fg=P["text"], selectbackground=P["accent"], selectforeground=P["ink"],
-              highlightthickness=1, highlightbackground=P["line"], highlightcolor=P["accent"], relief="flat",
+              highlightthickness=1, highlightbackground=P["box"], highlightcolor=P["accent"], relief="flat",
               bd=0, activestyle="none", disabledforeground=P["off"], font=FONT["body"])
     return lb
 
@@ -1354,7 +1361,7 @@ class Dropdown(tk.Frame):
     """A field that opens a list of choices under it (the selected one on the yellow bar)."""
 
     def __init__(self, master, variable, values, command=None, width=22, bg=None):
-        super().__init__(master, bg=P["field"], highlightthickness=1, highlightbackground=P["line"],
+        super().__init__(master, bg=P["field"], highlightthickness=1, highlightbackground=P["box"],
                          cursor="hand2")
         self.var, self.values, self._cmd, self._state = variable, list(values), command, "normal"
         self.text = tk.Label(self, textvariable=variable, font=FONT["body"], bg=P["field"], fg=P["text"],
@@ -1370,7 +1377,7 @@ class Dropdown(tk.Frame):
 
     def _edge(self, on):
         if self._state != "disabled":
-            self.config(highlightbackground=P["accent"] if on else P["line"])
+            self.config(highlightbackground=P["accent"] if on else P["box"])
 
     def open(self, _e=None):
         if self._state == "disabled":

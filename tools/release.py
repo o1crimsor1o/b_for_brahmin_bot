@@ -20,7 +20,7 @@ START_HERE = os.path.join(ROOT, "START HERE.txt")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
 VERSION_RX = re.compile(r'^VERSION = "([^"]+)"$', re.M)
 UNRELEASED = "## Unreleased"
-TITLE_NAME = "B FOR BRAHMIN"
+TITLE_NAME = "B FOR BRAHMIN BOT"
 
 
 class ReleaseError(Exception):
@@ -114,7 +114,7 @@ def tag():
     name = f"v{version}"
     if git("tag", "--list", name):
         raise ReleaseError(f"{name} already exists")
-    git("tag", "-a", name, "-m", f"B for Brahmin {version}", "origin/main")
+    git("tag", "-a", name, "-m", f"B for Brahmin Bot {version}", "origin/main")
     git("push", "-q", "origin", name)
     print(f"Tagged origin/main as {name}.")
 

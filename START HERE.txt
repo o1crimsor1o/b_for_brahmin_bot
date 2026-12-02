@@ -1,5 +1,5 @@
-B FOR BRAHMIN v2.5 - LINUX - START HERE
-=======================================
+B FOR BRAHMIN BOT v2.6 - LINUX - START HERE
+===========================================
 
 1. Unpack the archive (or clone the repository) anywhere you like, open a terminal in that folder and run
 
@@ -13,7 +13,7 @@ B FOR BRAHMIN v2.5 - LINUX - START HERE
      command it would run (apt / dnf / pacman / zypper) and asks first. Say no, or be on SteamOS / an immutable
      distro, and it uses a private copy from conda-forge inside runtime/ instead (nothing system-wide).
    - It installs the bot's Python packages into runtime/.
-   - It adds a "B for Brahmin" entry to your app menu.
+   - It adds a "B for Brahmin Bot" entry to your app menu.
 
 3. Wayland: Fallout 76 must run as an X11 / XWayland window, because the bot reads and clicks the game through X11.
    Newer Proton can give the game a native Wayland window, which the bot can't see. The fix is the game's Steam launch

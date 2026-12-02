@@ -1,10 +1,17 @@
 # Changelog
 
-All notable changes to B for Brahmin (formerly John76, Linux fork). Newest first.
+All notable changes to B for Brahmin Bot (formerly John76, Linux fork). Newest first.
 
-## Unreleased
+## 2.6 - 2026-12-01
 
 ### Changed
+- **Clearer boxes.** Panel, field, list and dropdown outlines use a new outline colour that stands out at least 3:1
+  from every surface it sits on (the old hairline was about 1.7:1, so fields nearly vanished). Thin rules inside a
+  panel are unchanged. Every one-colour display gets a matching outline. This look is now shared by every
+  B for Brahmin app: the mod manager, the mod downloader and B for Item Search.
+- `tools/check.py` (and so the pre-commit hook) checks that the other B for Brahmin apps checked out next to
+  this one still use the palette in `src/theme.py`.
+- The app now uses the name **B for Brahmin Bot** across the desktop launcher, Control Panel, and documentation.
 - `fo76bot.log` is about half the size and easy to read: the raw OCR word dumps (screen words, post-join words,
   the World Activity panel's full text) go to the terminal only, a starting game logs one line per wait instead of a
   warning, an error and a Todd Howard quote every few seconds, and each map read is scanned and logged once (it was

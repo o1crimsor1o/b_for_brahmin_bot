@@ -70,7 +70,7 @@ def hotkeys():
         reason = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
         return WARN, f"pynput can't listen ({reason[:90]}); use the Control Panel's buttons"
     if os.environ.get("XDG_SESSION_TYPE") == "wayland":
-        return WARN, "Wayland: hotkeys only reach B for Brahmin while an X11 / XWayland window (like the game) has focus"
+        return WARN, "Wayland: hotkeys only reach B for Brahmin Bot while an X11 / XWayland window (like the game) has focus"
     return OK, "pynput can listen"
 
 
@@ -113,7 +113,7 @@ def steam_option():
     if rc == 0:
         return OK, "PROTON_ENABLE_WAYLAND=0 is set"
     if rc == 1:
-        return WARN, "PROTON_ENABLE_WAYLAND=0 isn't set: newer Proton may give the game a Wayland window B for Brahmin can't see"
+        return WARN, "PROTON_ENABLE_WAYLAND=0 isn't set: newer Proton may give the game a Wayland window B for Brahmin Bot can't see"
     return WARN, "couldn't find Steam's settings to check (run ./brahmin.sh --steam-options)"
 
 
@@ -204,7 +204,7 @@ def run(checks=CHECKS, out=print):
 
 
 def main():
-    print("\n  B for Brahmin health check\n")
+    print("\n  B for Brahmin Bot health check\n")
     failed = run()
     print(f"\n  {'All good.' if not failed else f'{failed} problem(s) above need fixing.'}\n")
     return 1 if failed else 0
