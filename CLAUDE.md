@@ -29,7 +29,8 @@ a real run. The Control Panel can be rendered: `tools/panel_preview.py OUT_DIR [
 (throwaway state folder, no autodetect, UniMap install or hotkeys); look at it after any UI change.
 
 ```bash
-tools/check.py                                                           # everything: compile, pyflakes, tests
+tools/check.py                                                           # everything: compile, pyflakes, family palette, tests
+tools/family_palette.py                                                  # do the sibling apps still match theme.py's palette?
 runtime/venv/bin/python -m unittest discover -s tests -t .              # all unit tests (stdlib unittest)
 runtime/venv/bin/python -m unittest tests.test_event_data                # one module
 runtime/venv/bin/python -m unittest tests.test_paths.Migrate.test_runs_once_per_state_folder   # one test

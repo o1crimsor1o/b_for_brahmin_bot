@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-Every check B for Brahmin Bot has, in one go: byte-compile, pyflakes, unit tests. Exit code 0 = all passed.
+Every check B for Brahmin Bot has, in one go: byte-compile, pyflakes, the family palette, unit tests. Exit code 0 =
+all passed. The family palette check compares the sibling apps' copies of the Brahmin palette (tools/family_palette.py).
 
     tools/check.py            # from anywhere in the repo
     tools/check.py --quick    # compile + pyflakes only
@@ -72,9 +73,14 @@ def unit_tests():
     return r.returncode == 0
 
 
+def family_palette():
+    return subprocess.run([python_for_tests(), os.path.join(ROOT, "tools", "family_palette.py")]).returncode == 0
+
+
 def main(argv):
     files = sources()
-    steps = [("compile", lambda: compile_all(files)), ("pyflakes", lambda: pyflakes(files))]
+    steps = [("compile", lambda: compile_all(files)), ("pyflakes", lambda: pyflakes(files)),
+             ("family palette", family_palette)]
     if "--quick" not in argv:
         steps.append(("tests", unit_tests))
     failed = [name for name, step in steps if not step()]
