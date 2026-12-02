@@ -2,7 +2,7 @@
 
 All notable changes to B for Brahmin Bot (formerly John76, Linux fork). Newest first.
 
-## Unreleased
+## 2.6 - 2026-12-01
 
 ### Changed
 - **Clearer boxes.** Panel, field, list and dropdown outlines use a new outline colour that stands out at least 3:1
