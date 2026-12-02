@@ -91,7 +91,7 @@ class FriendsPane(T.Panel):
         self.pics_btn.pack(side="left", padx=(4, 0))
         self._dialog = None
 
-        holder = tk.Frame(body, bg=self._bg, highlightthickness=1, highlightbackground=P["line"])
+        holder = tk.Frame(body, bg=self._bg, highlightthickness=1, highlightbackground=P["box"])
         holder.pack(fill="both", expand=True)
         self.canvas = tk.Canvas(holder, height=LIST_HEIGHT, bg=COLORS["row"], highlightthickness=0, bd=0)
         self.scroll = T.Scrollbar(holder, orient="vertical", command=self.canvas.yview)

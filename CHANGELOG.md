@@ -5,6 +5,10 @@ All notable changes to B for Brahmin Bot (formerly John76, Linux fork). Newest f
 ## Unreleased
 
 ### Changed
+- **Clearer boxes.** Panel, field, list and dropdown outlines use a new outline colour that stands out at least 3:1
+  from every surface it sits on (the old hairline was about 1.7:1, so fields nearly vanished). Thin rules inside a
+  panel are unchanged. Every one-colour display gets a matching outline. This look is now shared by every
+  B for Brahmin app: the mod manager, the mod downloader and B for Item Search.
 - The app now uses the name **B for Brahmin Bot** across the desktop launcher, Control Panel, and documentation.
 - `fo76bot.log` is about half the size and easy to read: the raw OCR word dumps (screen words, post-join words,
   the World Activity panel's full text) go to the terminal only, a starting game logs one line per wait instead of a

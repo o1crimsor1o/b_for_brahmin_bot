@@ -108,7 +108,7 @@ def pick_emotes(parent, chosen, title, on_done, single=False):
     def paint():
         for eid, (cell, num) in cells.items():
             on = eid in sel
-            cell.config(highlightbackground=P["accent"] if on else P["line"], highlightthickness=3 if on else 1)
+            cell.config(highlightbackground=P["accent"] if on else P["box"], highlightthickness=3 if on else 1)
             num.config(text=str(sel.index(eid) + 1) if on and not single else "")
 
     def toggle(eid):
@@ -127,7 +127,7 @@ def pick_emotes(parent, chosen, title, on_done, single=False):
     row = 0
     for (slot, label), ids in sorted(groups.items(), key=lambda kv: kv[0][0]):
         for eid in sorted(ids, key=lambda i: (m.emotes[i].get("sub") is not None, m.emotes[i].get("sub") or 0)):
-            cell = tk.Frame(grid, bg=P["panel"], highlightthickness=1, highlightbackground=P["line"], cursor="hand2")
+            cell = tk.Frame(grid, bg=P["panel"], highlightthickness=1, highlightbackground=P["box"], cursor="hand2")
             cell.grid(row=row, column=col, padx=3, pady=3)
             ph = photo(cell, m, eid, PICK)
             pic = tk.Label(cell, image=ph, bg=P["panel"], bd=0) if ph else tk.Label(

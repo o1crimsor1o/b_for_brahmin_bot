@@ -284,7 +284,7 @@ class ConfigurationPane(T.Panel):
         custom.pack(fill=tk.X, pady=(8, 0))
         start = T.current["accent"] or T.BRAHMIN["accent"]
         rgb = list(T._rgb(start))
-        swatch = tk.Canvas(custom, width=46, height=46, highlightthickness=1, highlightbackground=T.P["line"], bd=0,
+        swatch = tk.Canvas(custom, width=46, height=46, highlightthickness=1, highlightbackground=T.P["box"], bd=0,
                            bg=start)
         swatch.pack(side=tk.LEFT, padx=(0, 12))
         sliders = tk.Frame(custom, bg=T.P["panel"])
