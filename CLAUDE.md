@@ -120,8 +120,8 @@ The pre-commit hook runs `tools/check.py`; install it once per clone with `git c
 - **Game inis**: `game_ini.py` is the only writer of `Fallout76Prefs.ini` / `Fallout76Custom.ini`: it changes just the
   keys asked for and keeps case, comments, BOM, line endings and duplicates, backs the file up once and writes
   atomically. Never use `configparser` on a game ini.
-- **Branding**: everything in `src/brand/` (emblem and logo marks, recoloured by `theme.py`; the four `tab_*.png`
-  pictures; `icon.png`, the app-menu and window icon) and `docs/banner.png` is original art drawn by
-  `tools/brahmin_art.py` in the Brahmin colours (pink, berry, teal, horn). Redraw with it rather than editing the
-  PNGs. Don't add Bethesda or other third-party artwork.
+- **Branding**: the emblem and logo marks (recoloured by `theme.py`) and the four `tab_*.png` pictures in `src/brand/`
+  are original art drawn by `tools/brahmin_art.py` in the Brahmin colours (pink, berry, teal, horn). Redraw with it
+  rather than editing the PNGs. `brahmin-gui-badge.png`, `icon.png` (the app-menu icon) and `docs/banner.png` are
+  copies written by `tools/build_assets.py` in the sibling `b_for_brahmin_branding` repository; change them there. Don't add Bethesda or other third-party artwork.
 - **Version**: `src/version.py` (`VERSION`, shown in the title bar), also in `START HERE.txt`. History in `CHANGELOG.md`.

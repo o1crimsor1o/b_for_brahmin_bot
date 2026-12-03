@@ -1,22 +1,20 @@
 """
 Original artwork for "B for Brahmin Bot": a two-headed cow, drawn with Pillow (no source images).
 
-    python tools/brahmin_art.py          -> writes everything below into src/brand/ and docs/
+    python tools/brahmin_art.py          -> writes everything below into src/brand/
 
     src/brand/emblem.png, logo.png     one-colour marks the Control Panel recolours: dark shape on white, white
                                        inside = see-through (badge, front view / side view silhouette)
     src/brand/tab_*.png                the picture under Session Stats for each tab, in the brahmin colours
-    docs/banner.png                    the README's header
 
-The app-menu and window icons (src/brand/icon.png, brahmin-gui-badge.png) are the shared badge from
-b_for_brahmin_branding (tools/build_assets.py there), not drawn here.
+The app-menu and window icons (src/brand/icon.png, brahmin-gui-badge.png) and the README banner (docs/banner.png) come
+from the shared badge in b_for_brahmin_branding (tools/build_assets.py there), not drawn here.
 """
 import math
 import os
-import subprocess
 import sys
 
-from PIL import Image, ImageChops, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw
 
 SS = 4                      # supersampling: draw 4x, then shrink with a good filter for smooth edges
 INK, PAPER = (34, 34, 34), (255, 255, 255)
@@ -276,57 +274,16 @@ def tab_configuration():
     return done(im)
 
 
-def font(size):
-    """Roboto Condensed Bold (the Control Panel's own face on Linux), else DejaVu Sans Condensed Bold."""
-    for name in ("Roboto Condensed:style=Bold", "DejaVu Sans Condensed:style=Bold"):
-        try:
-            path = subprocess.run(["fc-match", "-f", "%{file}", name], capture_output=True, text=True).stdout
-        except OSError:
-            break
-        if path and name.split(":")[0].replace(" ", "").lower() in os.path.basename(path).replace("-", "").lower():
-            return ImageFont.truetype(path, size)
-    return ImageFont.load_default(size)
-
-
-def banner(w=1280, h=320):
-    """The README header: the brahmin and the name on the Control Panel's berry band, its pink rule beneath."""
-    im = Image.new("RGBA", (w, h), BERRY_DEEP + (255,))
-    d = ImageDraw.Draw(im)
-    for y in range(h):                                                   # the header band's top-to-bottom shade
-        t = y / h
-        d.line((0, y, w, y), fill=tuple(round(a + (b - a) * t) for a, b in zip(BERRY, BERRY_DEEP)) + (255,))
-    d.rectangle((0, h - 8, w, h), fill=PINK + (255,))
-    size = round(h * 0.70)
-    badge = Image.new("RGBA", (size, size), PINK + (255,))
-    badge.putalpha(mask_of(emblem(size)))
-    im.alpha_composite(badge, (round(h * 0.16), round((h - 8 - size) / 2)))
-    x = round(h * 0.16 + size + h * 0.12)
-    side = side_brahmin(round(w * 0.20))
-    side_x = w - side.width - round(h * 0.14)
-    title = "B FOR BRAHMIN BOT"
-    title_size = round(h * 0.30)
-    title_width = d.textlength(title, font=font(title_size))
-    available = max(1, side_x - x - round(h * 0.08))
-    title_font = font(max(1, min(title_size, int(title_size * available / title_width))))
-    d.text((x, h * 0.20), title, font=title_font, fill=(247, 232, 236))
-    d.text((x + 4, h * 0.56), "Event bot for Fallout 76 on Linux", font=font(round(h * 0.11)), fill=PINK)
-    im.alpha_composite(side, (side_x, h - 8 - side.height - round(h * 0.10)))
-    return im
-
-
-def write_all(brand, docs):
-    os.makedirs(docs, exist_ok=True)
+def write_all(brand):
     emblem().save(os.path.join(brand, "emblem.png"))
     logo().save(os.path.join(brand, "logo.png"))
     for name, draw in (("tab_events", tab_events), ("tab_friends", tab_friends), ("tab_scrap", tab_scrap),
                        ("tab_configuration", tab_configuration)):
         draw().save(os.path.join(brand, name + ".png"), optimize=True)
-    banner().save(os.path.join(docs, "banner.png"), optimize=True)
 
 
 if __name__ == "__main__":
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     brand = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "src", "brand")
-    docs = sys.argv[2] if len(sys.argv) > 2 else os.path.join(root, "docs")
-    write_all(brand, docs)
-    print("written", brand, docs)
+    write_all(brand)
+    print("written", brand)

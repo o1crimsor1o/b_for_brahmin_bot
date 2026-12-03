@@ -46,10 +46,11 @@ The window opens big enough for its tallest tab (Configuration, with the second-
 the monitor, and back where it was when you last closed or moved it (`window` in config.json). If that monitor is
 gone it opens centred on the main one.
 
-**Branding:** everything in `src/brand/` is original art drawn by `tools/brahmin_art.py` (run it to redraw it all):
-the emblem (header, two-headed badge) and the logo (maker's mark, side view), the four tab pictures under Session
-Stats (a brahmin under an event flag, two brahmin face to face, a pack brahmin with a bag of scrap, the badge in a
-gear), the app icon, and `docs/banner.png` at the top of this page. To use your own, put pictures in `src/brand/`
+**Branding:** everything in `src/brand/` is original art. `tools/brahmin_art.py` draws the emblem (header,
+two-headed badge) and the logo (maker's mark, side view) and the four tab pictures under Session Stats (a brahmin
+under an event flag, two brahmin face to face, a pack brahmin with a bag of scrap, the badge in a gear). The
+full-colour badge, the app icon and `docs/banner.png` at the top of this page come from the B for Brahmin branding
+repository. To use your own, put pictures in `src/brand/`
 with the same names (`emblem.*`, `logo.*`, `icon.*`, `tab_events.*`, `tab_friends.*`, `tab_scrap.*`,
 `tab_configuration.*`; an animated GIF plays). Transparent, white, black or checkerboard backgrounds, frame lines and
 small watermarks are cut away automatically (`src/brand/README.txt`). Cutting a long GIF out takes a few seconds, so
