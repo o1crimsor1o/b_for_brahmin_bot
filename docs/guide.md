@@ -1,5 +1,7 @@
 # B for Brahmin Bot: the field guide
 
+First open the Control Panel and choose **Configuration → Check health**. The result will help you pick the right part of this guide. Press **F7** to pause or **F5** to stop. The **Hints** button explains the open tab.
+
 How each part of the bot works, in detail. The [README](../README.md) is the short version; the **Hints** button in
 the Control Panel has the day-to-day help.
 

@@ -2,6 +2,12 @@
 
 All notable changes to B for Brahmin Bot (formerly John76, Linux fork). Newest first.
 
+## 2.7
+
+- UniMap setup checks archive files and protects existing game files from links.
+
+- Added a short Linux manual and clearer help for getting started or stopping the Bot.
+
 ## 2.6 - 2026-12-01
 
 ### Changed

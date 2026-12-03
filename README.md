@@ -58,6 +58,10 @@ Windowed · Python 3 with Tk, Tesseract, libX11 and libXtst (`brahmin.sh` checks
 > On Wayland, Fallout 76 has to run as an X11 window. `./brahmin.sh --steam-options` sets the launch option that
 > does it (`PROTON_ENABLE_WAYLAND=0 %command%`), or add it yourself in Steam › Fallout 76 › Properties.
 
+## If you get stuck
+
+Open **Hints** in the Control Panel for help with the selected tab. Use **Configuration → Check health** to see why the Bot is not ready. In a terminal, `./brahmin.sh --doctor` prints a short checklist. You can also read the [field guide](docs/guide.md) or run `man -l docs/b-for-brahmin-bot.1` from this folder.
+
 ## Hotkeys
 
 | Key | Does |
@@ -84,6 +88,10 @@ like the game, is in front; the panel's buttons always work.
 *Current Action* shows what the bot is doing right now and *Session Stats* counts events joined, completed and
 failed, with your S.C.O.R.E. level. The display colour is **Brahmin** by default, or a one-colour Pip-Boy look
 (green, amber, blue, white, red, or your own).
+
+## Security check
+
+UniMap setup checks archive contents and keeps your existing settings. See the [family security check](https://github.com/o1crimsor1o/b_for_brahmin_downloader/blob/development/docs/security-audit.md) for what was tested and what is still open.
 
 ## Learn more
 

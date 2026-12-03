@@ -36,3 +36,27 @@ class UpdateIni(TempStateCase):
             self.assertEqual(ui._tar(), "/usr/bin/bsdtar")
         finally:
             shutil.which = real
+
+    def test_linked_destination_is_left_alone(self):
+        source = os.path.join(self.tmp, "pack")
+        data = os.path.join(self.tmp, "Data")
+        os.makedirs(data)
+        outside = self.write(os.path.join(self.tmp, "outside"), "original")
+        self.write(os.path.join(source, "UniMap.ba2"), "mod bytes")
+        target = os.path.join(data, "UniMap.ba2")
+        os.symlink(outside, target)
+        with self.assertRaisesRegex(ValueError, "link or special file"):
+            ui.copy_mod(source, data)
+        self.assertEqual(self.read(outside), "original")
+        self.assertTrue(os.path.islink(target))
+
+    def test_existing_player_edits_are_kept(self):
+        source = os.path.join(self.tmp, "pack")
+        data = os.path.join(self.tmp, "Data")
+        for name in ("UniMap.ba2", "UniMapConfig.xml", "UniMap_Custom/map.txt"):
+            self.write(os.path.join(source, name), "published")
+            self.write(os.path.join(data, name), "local")
+        ui.copy_mod(source, data)
+        self.assertEqual(self.read(os.path.join(data, "UniMap.ba2")), "published")
+        self.assertEqual(self.read(os.path.join(data, "UniMapConfig.xml")), "local")
+        self.assertEqual(self.read(os.path.join(data, "UniMap_Custom/map.txt")), "local")

@@ -1,3 +1,7 @@
+Start here
+
+These files are the pictures you see in the Control Panel. Use Configuration to choose the display colours. Read below if you want to replace a picture.
+
 Pictures for the Control Panel. All of the ones shipped here are original art drawn by tools/brahmin_art.py
 (run it to redraw them). Replace any of them with your own, using the same name (any of .png .webp .jpg .gif):
 

@@ -1,5 +1,7 @@
 # Project plan
 
+This page records upcoming work. For the version you can use today, start with the [quick start](README.md#quick-start).
+
 See the [Control Panel branding plan](docs/branding-plan.md) for this repository’s work and the [shared pack release plan](../b_for_brahmin_downloader/plan.md#remaining-release-work) for cross-repository milestones.
 
 ## 0.24.0 checkpoint

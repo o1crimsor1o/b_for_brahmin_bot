@@ -27,6 +27,7 @@ import glob
 import logging
 import os
 import shutil
+import stat
 import subprocess
 import tempfile
 import zipfile
@@ -247,22 +248,43 @@ def find_archive(extra_dirs=()):
     return None
 
 
+def _check_extracted_tree(dest):
+    for root, dirs, files in os.walk(dest, followlinks=False):
+        for name in dirs:
+            if not stat.S_ISDIR(os.lstat(os.path.join(root, name)).st_mode):
+                raise ValueError(f"archive contains a linked folder: {name}")
+        for name in files:
+            entry = os.lstat(os.path.join(root, name))
+            if not stat.S_ISREG(entry.st_mode) or entry.st_nlink != 1:
+                raise ValueError(f"archive contains a linked or special file: {name}")
+
+
 def _extract(archive, dest):
     if archive.lower().endswith(".zip") and zipfile.is_zipfile(archive):
         with zipfile.ZipFile(archive) as z:
-            for m in z.namelist():           # no path escapes
-                target = os.path.normpath(os.path.join(dest, m))
-                if not target.startswith(os.path.normpath(dest) + os.sep) and target != os.path.normpath(dest):
-                    raise ValueError(f"unsafe path in the archive: {m}")
+            available = shutil.disk_usage(dest).free
+            total = 0
+            for entry in z.infolist():
+                name = entry.filename.replace(chr(92), "/")
+                parts = name.split("/")
+                if name.startswith("/") or ".." in parts or ":" in parts[0]:
+                    raise ValueError(f"unsafe path in the archive: {entry.filename}")
+                mode = stat.S_IFMT(entry.external_attr >> 16)
+                if mode not in (0, stat.S_IFREG, stat.S_IFDIR):
+                    raise ValueError(f"archive contains a linked or special file: {entry.filename}")
+                total += entry.file_size
+            if total > available:
+                raise ValueError("Not enough space to unpack UniMap.")
             z.extractall(dest)
-        return
-    tar = _tar()
-    if not tar:
-        raise RuntimeError("This is a .7z / .rar file and this PC has no tool to open it. Download the .zip "
-                           "version of the file, or extract it yourself and drop the folder into the app's mods folder.")
-    r = subprocess.run([tar, "-xf", archive, "-C", dest], capture_output=True, text=True, timeout=300)
-    if r.returncode != 0:
-        raise RuntimeError("Couldn't open the archive: " + (r.stderr or r.stdout).strip()[:200])
+    else:
+        tar = _tar()
+        if not tar:
+            raise RuntimeError("This is a .7z / .rar file and this PC has no tool to open it. Download the .zip "
+                               "version of the file, or extract it yourself and drop the folder into the app's mods folder.")
+        r = subprocess.run([tar, "-xf", archive, "-C", dest], capture_output=True, text=True, timeout=300)
+        if r.returncode != 0:
+            raise RuntimeError("Couldn't open the archive: " + (r.stderr or r.stdout).strip()[:200])
+    _check_extracted_tree(dest)
 
 
 def _mod_root(folder):
@@ -273,38 +295,80 @@ def _mod_root(folder):
     return None
 
 
+def _real_directory(path):
+    if not stat.S_ISDIR(os.lstat(path).st_mode):
+        raise ValueError(f"expected a real folder: {path}")
+
+
+def _copy_file(source, target, replace):
+    try:
+        entry = os.lstat(target)
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISREG(entry.st_mode):
+            raise ValueError(f"a link or special file is in the way: {target}")
+        if not replace:
+            return False
+
+    with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as reader:
+        entry = os.fstat(reader.fileno())
+        if not stat.S_ISREG(entry.st_mode) or entry.st_nlink != 1:
+            raise ValueError(f"expected a regular archive file: {source}")
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(target), delete=False) as staged:
+            temporary = staged.name
+            try:
+                shutil.copyfileobj(reader, staged)
+                os.fchmod(staged.fileno(), stat.S_IMODE(entry.st_mode) & 0o666)
+                staged.close()
+                if replace:
+                    os.replace(temporary, target)
+                else:
+                    try:
+                        os.link(temporary, target)
+                    except FileExistsError:
+                        return False
+                return True
+            finally:
+                if os.path.lexists(temporary):
+                    os.unlink(temporary)
+
+
 def _copy_tree_missing(src, dst):
-    """Copy files that aren't in dst yet (never overwrite a map book the player edited)."""
-    n = 0
-    for root, _dirs, files in os.walk(src):
+    """Copy missing files without following links in the game's Data folder."""
+    os.makedirs(dst, exist_ok=True)
+    _real_directory(dst)
+    copied = 0
+    for root, dirs, files in os.walk(src, followlinks=False):
         rel = os.path.relpath(root, src)
         out = dst if rel == "." else os.path.join(dst, rel)
-        os.makedirs(out, exist_ok=True)
-        for f in files:
-            t = os.path.join(out, f)
-            if not os.path.exists(t):
-                shutil.copy2(os.path.join(root, f), t)
-                n += 1
-    return n
+        _real_directory(out)
+        for name in dirs:
+            folder = os.path.join(out, name)
+            os.makedirs(folder, exist_ok=True)
+            _real_directory(folder)
+        for name in files:
+            copied += _copy_file(os.path.join(root, name), os.path.join(out, name), replace=False)
+    return copied
 
 
 def copy_mod(root, data):
-    """Copy the mod's files from `root` into the game's Data folder. The .ba2 files are always replaced (this is how
-    UniMap is updated); UniMapConfig.xml and the two folders only get what is missing (they hold the player's own
-    map book list / custom maps)."""
+    """Replace UniMap archives and add missing player settings."""
+    _real_directory(data)
+    _check_extracted_tree(root)
     done = []
     for name in os.listdir(root):
         src = os.path.join(root, name)
+        target = os.path.join(data, name)
         low = name.lower()
         if os.path.isfile(src) and low.endswith(".ba2"):
-            shutil.copy2(src, os.path.join(data, name))
+            _copy_file(src, target, replace=True)
             done.append(name)
         elif os.path.isfile(src) and low == CONFIG_XML.lower():
-            if not os.path.exists(os.path.join(data, name)):
-                shutil.copy2(src, os.path.join(data, name))
+            if _copy_file(src, target, replace=False):
                 done.append(name)
         elif os.path.isdir(src) and name in FOLDERS:
-            if _copy_tree_missing(src, os.path.join(data, name)):
+            if _copy_tree_missing(src, target):
                 done.append(name + "/")
     return done
 

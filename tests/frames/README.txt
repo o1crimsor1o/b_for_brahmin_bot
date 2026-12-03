@@ -1,3 +1,7 @@
+Start here
+
+This folder is for example screenshots used to check the Bot. Look over a screenshot before sharing it. Crop names, chat, and anything you want to keep private.
+
 Real game captures for the screen-reading tests (tests/test_replay.py, RealFrames).
 
 The quick way: when the bot misreads a screen, press F8 while that screen is up (the Control Panel saves the game
