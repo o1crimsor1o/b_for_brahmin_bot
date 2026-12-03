@@ -19,6 +19,8 @@
 
 <p align="center"><img src="docs/control-panel.png" alt="The Control Panel: event priority, operations priority, current action and session stats in pink on aubergine" width="88%"></p>
 
+The full-colour Control Panel header and window icon use the shared pink badge. See the [Control Panel branding plan](docs/branding-plan.md) for the artwork rollout.
+
 ## What it does
 
 | | |

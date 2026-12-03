@@ -319,7 +319,10 @@ class HeaderBand(tk.Canvas):
         # the pink rule the band sits on, and a thin bone line above it
         self.create_rectangle(0, h - 3, w, h, fill=T.P["accent"], outline="")
         self.create_line(0, h - 5, w, h - 5, fill=mix(T.P["text"], bot, 0.75))
-        emblem = T.brand_image("emblem", height=60)      # your own picture in src/brand/, else the drawn stand-in
+        emblem = (
+            T.brand_image("brahmin-gui-badge", height=60)
+            if not T.is_monochrome() else None
+        ) or T.brand_image("emblem", height=60)
         if emblem:
             self.create_image(46, h / 2 - 2, image=emblem)
         else:

@@ -301,7 +301,7 @@ def set_icon(win):
     app menu's), in a one-colour display the emblem in that colour; the drawn stand-in if neither is there."""
     try:
         from PIL import Image, ImageDraw, ImageTk
-        icon = brand_file("icon") if not is_monochrome() else None
+        icon = None if is_monochrome() else (brand_file("brahmin-gui-badge") or brand_file("icon"))
         if icon:
             with Image.open(icon) as src:
                 sq = src.convert("RGBA")
@@ -609,6 +609,9 @@ def brand_pil(name, height=None, width=None, pal=None):
         return None
     pal = pal or palette_snapshot()
     from PIL import Image
+    if name == "brahmin-gui-badge":
+        with Image.open(path) as source:
+            return _fit(source.convert("RGBA"), height, width)
     kind, colour = BRAND_STYLE.get(name, ("picture", None))
     if kind == "mark":
         stamp = _file_stamp(path)
