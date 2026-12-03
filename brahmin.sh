@@ -15,6 +15,10 @@
 #   ./brahmin.sh --help
 #
 # The logic that matters for Wayland lives in launcher/linux_steam_options.py.
+#
+# Installed from a deb, rpm or Arch package, the b-for-brahmin-bot command runs this with BRAHMIN_PACKAGED=1: the app
+# folder is read-only there, so runtime/ moves to ~/.local/share/brahmin/runtime and the package's own app-menu entry
+# replaces the one this script writes.
 
 set -u
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -22,7 +26,11 @@ HERE="$(dirname "$SELF")"
 cd "$HERE" || exit 1
 chmod +x "$SELF" 2>/dev/null || true          # an update may have written this file without the executable bit
 
-RT="$HERE/runtime"
+if [ "${BRAHMIN_PACKAGED:-}" = 1 ]; then
+    RT="${XDG_DATA_HOME:-$HOME/.local/share}/brahmin/runtime"
+else
+    RT="$HERE/runtime"
+fi
 VENV="$RT/venv"
 CENV="$RT/env"                                # the conda-forge fallback environment
 REQ="$HERE/requirements-linux.txt"
@@ -124,7 +132,7 @@ setup_system() {                               # 0 = system route is ready
         $cmd >>"$LOG" 2>&1 || { say "That command didn't work (see $LOG): using a private copy instead."; return 1; }
         system_ready || { say "Still missing something after that: using a private copy instead."; return 1; }
     fi
-    say "Creating a private Python environment (runtime/venv) ..."
+    say "Creating a private Python environment ($VENV) ..."
     rm -rf "$VENV"
     python3 -m venv "$VENV" >>"$LOG" 2>&1 || { rm -rf "$VENV"; say "Couldn't create the environment (see $LOG)."; return 1; }
     PY="$VENV/bin/python"
@@ -136,7 +144,7 @@ setup_conda() {                                # the private conda-forge copy (m
     case "$(uname -m)" in x86_64|amd64) arch=linux-64 ;; aarch64|arm64) arch=linux-aarch64 ;; *) die "Unsupported CPU: $(uname -m)" ;; esac
     url="https://micro.mamba.pm/api/micromamba/$arch/latest"
     if [ ! -x "$mm" ]; then
-        say "Downloading micromamba (a small package manager, kept inside runtime/) ..."
+        say "Downloading micromamba (a small package manager, kept in $RT) ..."
         command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || die "Need curl or wget to download the private Python."
         command -v bzip2 >/dev/null 2>&1 || command -v bunzip2 >/dev/null 2>&1 || die "Need bzip2 to unpack micromamba."
         mkdir -p "$RT/dl"
@@ -262,7 +270,7 @@ if [ -z "${DISPLAY:-}" ]; then
     die "There's no graphical display (DISPLAY is empty). Run brahmin.sh from a desktop session."
 fi
 
-desktop_entry
+[ "${BRAHMIN_PACKAGED:-}" = 1 ] || desktop_entry
 
 printf '\n'
 exec "$PY" "$UI" ${ARGS[@]+"${ARGS[@]}"}

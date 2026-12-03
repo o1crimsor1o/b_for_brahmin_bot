@@ -51,6 +51,10 @@ The first run installs what's missing (it shows the one `sudo` command and asks 
 distro it keeps a private copy in `runtime/` instead) and adds **B for Brahmin Bot** to your app menu. Then press
 **Start event bot**: the game, its settings file and Tesseract are found by themselves.
 
+To install the Bot as a system package instead, run `make deb`, `make rpm` or `make aur` in the checkout, install the
+package from `dist/`, and start **B for Brahmin Bot** from the app menu or `b-for-brahmin-bot` in a terminal. The
+first start still downloads the Bot's Python packages, into `~/.local/share/brahmin/runtime`.
+
 **You need:** Linux (X11, or Wayland with XWayland) · Fallout 76 on Steam / Proton, played once, in Borderless or
 Windowed · Python 3 with Tk, Tesseract, libX11 and libXtst (`brahmin.sh` checks).
 

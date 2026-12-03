@@ -4,6 +4,8 @@ All notable changes to B for Brahmin Bot (formerly John76, Linux fork). Newest f
 
 ## 2.7
 
+- `make deb`, `make rpm` and `make aur` build Debian, Fedora and Arch packages, and `make install` installs the bot system-wide. The installed `b-for-brahmin-bot` command keeps the bot's Python packages in `~/.local/share/brahmin/runtime`, since the installed files are read-only. The bot is now under the MIT license.
+
 - The app-menu icon uses the shared Brahmin family badge, like the Control Panel window, with a robot in the corner so it stands out from the other Brahmin apps. The README banner matches.
 
 - Pausing (F7) stops the self-destruct warning: a paused Bot never closes or restarts the game.

@@ -1,13 +1,20 @@
 .TH B-FOR-BRAHMIN-BOT 1 "" "B for Brahmin Bot" "User Commands"
 .SH NAME
-brahmin.sh \- open the Fallout 76 Bot Control Panel on Linux
+brahmin.sh, b-for-brahmin-bot \- open the Fallout 76 Bot Control Panel on Linux
 .SH SYNOPSIS
 .B ./brahmin.sh
+.RB [ \-\-help | \-\-doctor | \-\-setup ]
+.br
+.B b-for-brahmin-bot
 .RB [ \-\-help | \-\-doctor | \-\-setup ]
 .SH GET STARTED
 Run
 .B ./brahmin.sh
-from the Bot folder.
+from the Bot folder, or
+.B b-for-brahmin-bot
+if you installed the Bot as a deb, rpm or Arch package.
+The package keeps the Bot's private Python copy in
+.IR ~/.local/share/brahmin/runtime .
 On the first run, read the setup questions before accepting any changes.
 Open Configuration and choose Check health if the Bot cannot see the game.
 .SH HELP WHILE IT RUNS
@@ -26,3 +33,4 @@ Run setup again.
 Show the command list.
 .SH SEE ALSO
 Read README.md for setup and docs/guide.md for the controls.
+Installed packages keep both in /usr/share/doc.

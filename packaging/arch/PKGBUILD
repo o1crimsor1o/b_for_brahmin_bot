@@ -1,0 +1,35 @@
+# Maintainer: o1crimsor1o
+#
+# Builds the latest main branch of the private repo over SSH, so your GitHub SSH key must be loaded.
+#   cd packaging/arch && makepkg -si
+# `make aur` from the repository root builds the checkout's HEAD instead.
+
+pkgname=b-for-brahmin-bot-git
+_repo=b_for_brahmin_bot
+pkgver=2.7
+pkgrel=1
+pkgdesc='B for Brahmin Bot: Fallout 76 event bot for Linux'
+arch=('any')
+url='https://github.com/o1crimsor1o/b_for_brahmin_bot'
+license=('MIT')
+# gcc builds evdev, one of the Python packages the bot installs per user on first run.
+depends=('bash' 'gcc' 'libx11' 'libxtst' 'python' 'tesseract' 'tesseract-data-eng' 'tk')
+makedepends=('git')
+provides=('b-for-brahmin-bot')
+conflicts=('b-for-brahmin-bot')
+source=("$_repo::git+ssh://git@github.com/o1crimsor1o/$_repo.git#branch=main")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$_repo"
+  local version
+  version=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' src/version.py)
+  printf '%s.r%s.g%s' "$version" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+package() {
+  cd "$_repo"
+  make install DESTDIR="$pkgdir" PREFIX=/usr
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md CHANGELOG.md docs/guide.md
+}
