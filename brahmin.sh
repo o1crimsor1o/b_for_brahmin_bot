@@ -74,7 +74,7 @@ req_hash() { sha256sum "$REQ" 2>/dev/null | cut -d' ' -f1; }
 env_ok() {                                     # the chosen Python can import what the Control Panel needs
     "$PY" - >/dev/null 2>&1 <<'PYEOF'
 import sys, tkinter, ctypes.util
-import numpy, cv2, PIL, psutil, requests, cryptography, pytesseract
+import numpy, cv2, PIL, psutil, requests, pytesseract
 assert ctypes.util.find_library("X11") or __import__("os").path.exists("/usr/lib/x86_64-linux-gnu/libX11.so.6")
 PYEOF
 }

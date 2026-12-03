@@ -50,6 +50,15 @@ class UpdateIni(TempStateCase):
         self.assertEqual(self.read(outside), "original")
         self.assertTrue(os.path.islink(target))
 
+    def test_only_unimap_archives_are_copied(self):
+        source = os.path.join(self.tmp, "pack")
+        data = os.path.join(self.tmp, "Data")
+        self.write(os.path.join(source, "UniMap.ba2"), "mod bytes")
+        self.write(os.path.join(source, "SeventySix - Interface.ba2"), "repacked")
+        self.write(os.path.join(data, "SeventySix - Interface.ba2"), "game bytes")
+        self.assertEqual(ui.copy_mod(source, data), ["UniMap.ba2"])
+        self.assertEqual(self.read(os.path.join(data, "SeventySix - Interface.ba2")), "game bytes")
+
     def test_existing_player_edits_are_kept(self):
         source = os.path.join(self.tmp, "pack")
         data = os.path.join(self.tmp, "Data")

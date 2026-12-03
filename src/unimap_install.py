@@ -353,7 +353,8 @@ def _copy_tree_missing(src, dst):
 
 
 def copy_mod(root, data):
-    """Replace UniMap archives and add missing player settings."""
+    """Replace UniMap's own archives and add missing player settings. Any other archive in the download is left out,
+    so a repacked download can never overwrite the game's archives."""
     _real_directory(data)
     _check_extracted_tree(root)
     done = []
@@ -361,7 +362,7 @@ def copy_mod(root, data):
         src = os.path.join(root, name)
         target = os.path.join(data, name)
         low = name.lower()
-        if os.path.isfile(src) and low.endswith(".ba2"):
+        if os.path.isfile(src) and low in {b.lower() for b in BA2S}:
             _copy_file(src, target, replace=True)
             done.append(name)
         elif os.path.isfile(src) and low == CONFIG_XML.lower():
