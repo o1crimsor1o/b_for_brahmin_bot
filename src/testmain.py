@@ -4619,7 +4619,7 @@ def main(tesseract_path, ini_path, height, width, loc_x, loc_y, fullscreen, bord
                          "The details are in fo76bot.log.")
             time.sleep(5)
             ok = True
-        if ok is False:
+        if ok is False and not pause_control.wait_if_paused():   # paused (F7): never close the game, look again
             close_exe()
             time.sleep(5)
         time.sleep(0.25)

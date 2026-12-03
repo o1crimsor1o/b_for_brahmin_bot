@@ -252,6 +252,8 @@ def switch_to_application(open_if_not_found=True, tries=FOCUS_TRIES, quiet=False
     except Exception as e:
         log_once.note(logger, "focus-read", f"Couldn't read which window is in front: {e!r}")
     for attempt in range(tries):
+        if pause_control.wait_if_paused():    # F7 puts the panel in front: tries made while paused would not count
+            hwnd = find_game_window() or hwnd
         if focus_window(hwnd):
             if attempt:
                 logger.info(f"Game window in front (attempt {attempt + 1}/{tries}).")
@@ -272,10 +274,17 @@ def game_unreachable():
     """
     if not fo76running():
         return False
+    if pause_control.wait_if_paused():
+        return True      # paused (F7) while trying: look at the game window again now that the bot is resumed
     logger.warning(f"Fallout 76 is open but won't come to the front. Self-destruct warning: "
                    f"{SELF_DESTRUCT_SECONDS}s to stop it (NOOOO!) or click the game window.")
     import self_destruct
-    answer = self_destruct.countdown(SELF_DESTRUCT_SECONDS, focused=game_is_foreground)
+    answer = self_destruct.countdown(SELF_DESTRUCT_SECONDS, focused=game_is_foreground,
+                                     paused=pause_control.is_paused)
+    if answer == "paused":
+        logger.info("Self-destruct stopped: the bot was paused. Trying the game window again after the pause.")
+        pause_control.wait_if_paused()
+        return True
     if answer == "focused":
         logger.info("Self-destruct stopped: the game window is in front again. Carrying on.")
         return True
