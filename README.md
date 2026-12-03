@@ -21,6 +21,10 @@
 
 The full-colour Control Panel header and window icon use the shared pink badge. See the [Control Panel branding plan](docs/branding-plan.md) for the artwork rollout.
 
+## Which Brahmin app do I need?
+
+Use **Bot** for the in-game actions listed below. To choose mods for your own game, use [B for Brahmin Manager](https://github.com/o1crimsor1o/b_for_brahmin). To share a pack or install one a friend sent you, see [Publisher and Pack Installer](https://github.com/o1crimsor1o/b_for_brahmin_downloader). To find an item across your characters, use [B for Item Search](https://github.com/o1crimsor1o/b_for_item_search).
+
 ## What it does
 
 | | |
