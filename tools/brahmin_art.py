@@ -6,8 +6,10 @@ Original artwork for "B for Brahmin Bot": a two-headed cow, drawn with Pillow (n
     src/brand/emblem.png, logo.png     one-colour marks the Control Panel recolours: dark shape on white, white
                                        inside = see-through (badge, front view / side view silhouette)
     src/brand/tab_*.png                the picture under Session Stats for each tab, in the brahmin colours
-    src/brand/icon.png                 the app-menu and window icon, full colour
     docs/banner.png                    the README's header
+
+The app-menu and window icons (src/brand/icon.png, brahmin-gui-badge.png) are the shared badge from
+b_for_brahmin_branding (tools/build_assets.py there), not drawn here.
 """
 import math
 import os
@@ -274,19 +276,6 @@ def tab_configuration():
     return done(im)
 
 
-def icon(size=256):
-    """The app icon: the pink badge on a berry tile, readable on light and dark desktops."""
-    W = size * SS
-    im = Image.new("RGBA", (W, W), CLEAR)
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((0, 0, W - 1, W - 1), radius=W * 0.22, fill=BERRY + (255,))
-    inner = round(W * 0.84)
-    badge = Image.new("RGBA", (inner, inner), PINK + (255,))
-    badge.putalpha(mask_of(emblem(inner // SS).resize((inner, inner), Image.LANCZOS)))
-    im.alpha_composite(badge, ((W - inner) // 2, (W - inner) // 2))
-    return im.convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")
-
-
 def font(size):
     """Roboto Condensed Bold (the Control Panel's own face on Linux), else DejaVu Sans Condensed Bold."""
     for name in ("Roboto Condensed:style=Bold", "DejaVu Sans Condensed:style=Bold"):
@@ -332,7 +321,6 @@ def write_all(brand, docs):
     for name, draw in (("tab_events", tab_events), ("tab_friends", tab_friends), ("tab_scrap", tab_scrap),
                        ("tab_configuration", tab_configuration)):
         draw().save(os.path.join(brand, name + ".png"), optimize=True)
-    icon().save(os.path.join(brand, "icon.png"), optimize=True)
     banner().save(os.path.join(docs, "banner.png"), optimize=True)
 
 

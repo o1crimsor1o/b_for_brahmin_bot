@@ -4,6 +4,8 @@ All notable changes to B for Brahmin Bot (formerly John76, Linux fork). Newest f
 
 ## 2.7
 
+- The app-menu icon uses the shared Brahmin family badge, like the Control Panel window.
+
 - Pausing (F7) stops the self-destruct warning: a paused Bot never closes or restarts the game.
 
 - First-run setup no longer fails on a fresh install (it checked for a package the Bot stopped using).
