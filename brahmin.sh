@@ -15,6 +15,10 @@
 #   ./brahmin.sh --help
 #
 # The logic that matters for Wayland lives in launcher/linux_steam_options.py.
+#
+# Installed from a deb, rpm or Arch package, the b-for-brahmin-bot command runs this with BRAHMIN_PACKAGED=1: the app
+# folder is read-only there, so runtime/ moves to ~/.local/share/brahmin/runtime and the package's own app-menu entry
+# replaces the one this script writes.
 
 set -u
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -22,7 +26,11 @@ HERE="$(dirname "$SELF")"
 cd "$HERE" || exit 1
 chmod +x "$SELF" 2>/dev/null || true          # an update may have written this file without the executable bit
 
-RT="$HERE/runtime"
+if [ "${BRAHMIN_PACKAGED:-}" = 1 ]; then
+    RT="${XDG_DATA_HOME:-$HOME/.local/share}/brahmin/runtime"
+else
+    RT="$HERE/runtime"
+fi
 VENV="$RT/venv"
 CENV="$RT/env"                                # the conda-forge fallback environment
 REQ="$HERE/requirements-linux.txt"
@@ -74,7 +82,7 @@ req_hash() { sha256sum "$REQ" 2>/dev/null | cut -d' ' -f1; }
 env_ok() {                                     # the chosen Python can import what the Control Panel needs
     "$PY" - >/dev/null 2>&1 <<'PYEOF'
 import sys, tkinter, ctypes.util
-import numpy, cv2, PIL, psutil, requests, cryptography, pytesseract
+import numpy, cv2, PIL, psutil, requests, pytesseract
 assert ctypes.util.find_library("X11") or __import__("os").path.exists("/usr/lib/x86_64-linux-gnu/libX11.so.6")
 PYEOF
 }
@@ -92,7 +100,7 @@ have_lib() {                                   # have_lib X11 / Xtst
         || { command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q "lib$1\.so"; }
 }
 
-immutable_os() {
+immutable_os() {                               # SteamOS, Silverblue ...: packages can't be installed normally
     [ -r /etc/os-release ] && . /etc/os-release
     case "${ID:-}${ID_LIKE:-}" in *steamos*|*bazzite*|*silverblue*|*kinoite*|*coreos*) return 0 ;; esac
     command -v rpm-ostree >/dev/null 2>&1 && return 0
@@ -110,6 +118,7 @@ system_install_cmd() {                         # prints the install command for 
     fi
 }
 
+# Everything the system route needs is installed.
 system_ready() { sys_python_ok && have_tesseract && have_lib X11 && have_lib Xtst; }
 
 setup_system() {                               # 0 = system route is ready
@@ -124,7 +133,7 @@ setup_system() {                               # 0 = system route is ready
         $cmd >>"$LOG" 2>&1 || { say "That command didn't work (see $LOG): using a private copy instead."; return 1; }
         system_ready || { say "Still missing something after that: using a private copy instead."; return 1; }
     fi
-    say "Creating a private Python environment (runtime/venv) ..."
+    say "Creating a private Python environment ($VENV) ..."
     rm -rf "$VENV"
     python3 -m venv "$VENV" >>"$LOG" 2>&1 || { rm -rf "$VENV"; say "Couldn't create the environment (see $LOG)."; return 1; }
     PY="$VENV/bin/python"
@@ -136,7 +145,7 @@ setup_conda() {                                # the private conda-forge copy (m
     case "$(uname -m)" in x86_64|amd64) arch=linux-64 ;; aarch64|arm64) arch=linux-aarch64 ;; *) die "Unsupported CPU: $(uname -m)" ;; esac
     url="https://micro.mamba.pm/api/micromamba/$arch/latest"
     if [ ! -x "$mm" ]; then
-        say "Downloading micromamba (a small package manager, kept inside runtime/) ..."
+        say "Downloading micromamba (a small package manager, kept in $RT) ..."
         command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 || die "Need curl or wget to download the private Python."
         command -v bzip2 >/dev/null 2>&1 || command -v bunzip2 >/dev/null 2>&1 || die "Need bzip2 to unpack micromamba."
         mkdir -p "$RT/dl"
@@ -159,7 +168,7 @@ use_conda_tesseract() {                        # only when the private copy is t
     fi
 }
 
-install_packages() {
+install_packages() {                           # requirements-linux.txt into $PY's environment; notes its hash in $MARK
     say "Installing the bot's Python packages (requirements-linux.txt) ..."
     "$PY" -m pip install --disable-pip-version-check -q --upgrade pip >>"$LOG" 2>&1 || true
     "$PY" -m pip install --disable-pip-version-check -q -r "$REQ" >>"$LOG" 2>&1 \
@@ -174,8 +183,8 @@ install_packages() {
     req_hash >"$MARK"
 }
 
-first_run_setup() {
-    step 1/3 "Python, Tk, Tesseract"
+first_run_setup() {                            # Python (system or private), the bot's packages, then a check of both
+    step 1/2 "Python, Tk, Tesseract"
     : >>"$LOG"
     PY=""
     if ! setup_system; then
@@ -183,7 +192,7 @@ first_run_setup() {
         setup_conda
     fi
     use_conda_tesseract
-    step 2/3 "The bot's packages"
+    step 2/2 "The bot's packages"
     install_packages
     use_conda_tesseract
     env_ok || die "The packages installed but Python still can't load them (see $LOG)."
@@ -196,7 +205,7 @@ PYEOF
 }
 
 # ---- Steam launch option ----------------------------------------------------------------------------------------------
-steam_option() {
+steam_option() {                               # offer the Wayland launch option once, then only remind
     local rc
     "$PY" "$HERE/launcher/linux_steam_options.py" check; rc=$?
     case $rc in
@@ -214,7 +223,7 @@ steam_option() {
 }
 
 # ---- app-menu entry -------------------------------------------------------------------------------------------------------
-desktop_entry() {
+desktop_entry() {                              # write the app-menu entry; does nothing when it is already right
     local dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications" f icon
     f="$dir/brahmin.desktop"
     rm -f "$dir/john76.desktop" 2>/dev/null || true          # the entry under the old name
@@ -262,7 +271,7 @@ if [ -z "${DISPLAY:-}" ]; then
     die "There's no graphical display (DISPLAY is empty). Run brahmin.sh from a desktop session."
 fi
 
-desktop_entry
+[ "${BRAHMIN_PACKAGED:-}" = 1 ] || desktop_entry
 
 printf '\n'
 exec "$PY" "$UI" ${ARGS[@]+"${ARGS[@]}"}

@@ -1,0 +1,3 @@
+#!/bin/sh
+# The installed b-for-brahmin-bot command. See BRAHMIN_PACKAGED in brahmin.sh.
+BRAHMIN_PACKAGED=1 exec bash "@APPDIR@/brahmin.sh" "$@"

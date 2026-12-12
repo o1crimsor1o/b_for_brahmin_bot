@@ -1,6 +1,8 @@
-"""
-The Control Panel's building blocks: the header band, the field manual (hints) panel, the Current Action box,
-labelled file fields, the tab strip, the status line and tooltips. Split out of ui.py.
+"""The Control Panel's building blocks: the header band, the field manual (hints) panel, the Current Action box,
+labelled file fields, the tab strip, the command bar, tab pictures, the status line and tooltips. Split out of ui.py.
+
+Widgets read theme.P when they are built, so a new display colour rebuilds the window instead of recolouring them.
+What has to outlive that rebuild is kept in `live_state`.
 """
 import tkinter as tk
 import theme as T
@@ -16,10 +18,12 @@ class CreateToolTip(object):
     """Hover help in the panel's style (theme.Tooltip). Kept under its old name."""
 
     def __init__(self, widget, text='widget info'):
+        """Show `text` while the pointer rests on `widget`."""
         self.tip = T.Tooltip(widget, text)
 
 
 def hint_sections():
+    """The field manual's text: [(heading, [paragraph, ...])]. A function because it quotes the Bot Resolution."""
     bot_res = res_mod.format_res(*res_mod.BOT_RESOLUTION)
     return [
         ("General", [
@@ -113,9 +117,11 @@ def hint_sections():
 
 class HintsPanel:
     """Hints in a side window docked to the Control Panel's right edge (left edge if there is no room)."""
+    # Width of the side window in pixels.
     WIDTH = 400
 
     def __init__(self, root, button):
+        """`root` is the Control Panel window, `button` the Hints button whose caption follows the panel."""
         self.root, self.button, self.win = root, button, None
         root._brahmin_hints = self     # the window's newest panel (it is rebuilt on a colour change)
         if not getattr(root, "_brahmin_hints_bound", False):   # one binding per window, not one per rebuild
@@ -123,12 +129,14 @@ class HintsPanel:
             root.bind("<Configure>", lambda e: root._brahmin_hints._place() if e.widget is root else None, add="+")
 
     def toggle(self):
+        """Open the panel, or close it when it is open."""
         if self.win and self.win.winfo_exists():
             self.close()
         else:
             self.open()
 
     def open(self):
+        """Build the side window, fill it from hint_sections() and dock it."""
         self.win = tk.Toplevel(self.root, bg=T.P["bg"])
         self.win.title("Hints")
         self.win.transient(self.root)
@@ -156,6 +164,7 @@ class HintsPanel:
         self._place()
 
     def close(self):
+        """Close the side window and give the button its caption back."""
         if self.win and self.win.winfo_exists():
             self.win.destroy()
         self.win = None
@@ -169,6 +178,7 @@ class HintsPanel:
         self.root.after_idle(self._do_place)
 
     def _do_place(self):
+        """Dock the side window to whichever side of the main window has room, at the same height."""
         self._place_due = False
         if not (self.win and self.win.winfo_exists()):
             return
@@ -188,6 +198,7 @@ class ActionPane(T.Panel):
     HISTORY = 4      # lines shown: the current one + 3 before it
 
     def __init__(self, master):
+        """Starts with the lines kept in live_state, so a rebuild doesn't lose them."""
         super().__init__(master, text="Current action", padx=10, pady=6)
         self.LEVEL_COLORS = {"DEBUG": T.P["muted"], "INFO": T.P["score"], "WARNING": T.P["amber"],
                              "ERROR": T.P["red"], "CRITICAL": T.mix(T.P["red"], "#D46BFF", 0.5)}
@@ -209,6 +220,7 @@ class ActionPane(T.Panel):
         self._render()
 
     def push(self, level, text):
+        """Show a new action. The same one twice in a row is shown once."""
         level = str(level or "INFO").upper()
         if self.lines and self.lines[-1] == (level, text):
             return
@@ -222,6 +234,7 @@ class ActionPane(T.Panel):
         self.event_lbl.config(text=(f"{name}  ({label.lower()})" if label else name) if name else "")
 
     def set_running(self, running):
+        """Tell the box whether a bot runs. When one stops, the event is cleared and the box says so."""
         if running == self._running:
             return
         self._running = running
@@ -233,6 +246,7 @@ class ActionPane(T.Panel):
         self._render()
 
     def _render(self):
+        """Redraw every line, newest first."""
         t = self.text
         t.config(state=tk.NORMAL)
         t.delete("1.0", "end")
@@ -255,9 +269,11 @@ class HeaderBand(tk.Canvas):
     The product band across the top: deep berry, the brahmin emblem, the name, and on the right what the bot is doing
     (STANDBY / EVENT BOT RUNNING / SCRAP BOT RUNNING), the S.C.O.R.E. badge and the Hints button.
     """
+    # Height of the band in pixels.
     HEIGHT = 86
 
     def __init__(self, master):
+        """Draws itself on the first <Configure>, when its width is known."""
         super().__init__(master, height=self.HEIGHT, bg=T.P["band"], highlightthickness=0, bd=0)
         self.state_text, self.state_on = "STANDBY", False
         self.boost_text, self.boost_color = "", T.P["text_dim"]
@@ -280,11 +296,13 @@ class HeaderBand(tk.Canvas):
         self._redraw_id = self.after(60, self.draw)
 
     def set_state(self, text, on):
+        """What the bot is doing (upper case), and whether the status light is on."""
         if (text, on) != (self.state_text, self.state_on):
             self.state_text, self.state_on = text, on
             self.draw()
 
     def set_boost(self, text, color):
+        """The S.C.O.R.E. readout and its colour; "" hides it."""
         self.boost_text, self.boost_color = text, color
         self.draw()
 
@@ -305,6 +323,7 @@ class HeaderBand(tk.Canvas):
         self.after(140, self._tick)
 
     def draw(self):
+        """Redraw the whole band for the current width."""
         self._redraw_id = None
         if not self.winfo_exists():
             return
@@ -319,7 +338,10 @@ class HeaderBand(tk.Canvas):
         # the pink rule the band sits on, and a thin bone line above it
         self.create_rectangle(0, h - 3, w, h, fill=T.P["accent"], outline="")
         self.create_line(0, h - 5, w, h - 5, fill=mix(T.P["text"], bot, 0.75))
-        emblem = T.brand_image("emblem", height=60)      # your own picture in src/brand/, else the drawn stand-in
+        emblem = (
+            T.brand_image("brahmin-gui-badge", height=60)
+            if not T.is_monochrome() else None
+        ) or T.brand_image("emblem", height=60)
         if emblem:
             self.create_image(46, h / 2 - 2, image=emblem)
         else:
@@ -379,6 +401,7 @@ class Field(tk.Frame):
     """One Configuration row: label, path field, Browse button."""
 
     def __init__(self, master, label, var, browse=None, tip=None):
+        """`var` is the StringVar the path lives in, `browse` the Browse button's command (None = no button)."""
         super().__init__(master, bg=T.P["panel"])
         lbl = T.label(self, label, role="body", fg=T.P["text_dim"], width=17, anchor="w")
         lbl.pack(side="left")
@@ -391,12 +414,12 @@ class Field(tk.Frame):
 
 
 class TabStrip(tk.Frame):
-    """
-    The game's menu tabs: Z) on the left, C) on the right, the open tab boxed in yellow. Z / C (outside a text
-    field) and clicks switch tabs.
+    """The game's menu tabs: Z) on the left, C) on the right, the open tab on the accent colour. Z / C (outside a text
+    field; bound in ui.py) and clicks switch tabs.
     """
 
     def __init__(self, master, names, on_select):
+        """on_select(index) runs on every select(), also for the tab that is already open."""
         super().__init__(master, bg=T.P["bg"])
         self.names, self.on_select, self.current = names, on_select, 0
         self.labels = []
@@ -413,20 +436,24 @@ class TabStrip(tk.Frame):
         self.paint()
 
     def _hover(self, i, on):
+        """Brighten a tab's name under the pointer; the open tab stays as it is."""
         if i != self.current:
             self.labels[i].config(fg=T.P["text"] if on else T.P["text_dim"])
 
     def paint(self):
+        """Colour the tabs for the one that is open."""
         for i, lbl in enumerate(self.labels):
             sel = i == self.current
             lbl.config(bg=T.P["accent"] if sel else T.P["bg"], fg=T.P["ink"] if sel else T.P["text_dim"])
 
     def select(self, i):
+        """Open tab `i`; the index wraps round at both ends."""
         self.current = i % len(self.names)
         self.paint()
         self.on_select(self.current)
 
     def step(self, d):
+        """Move `d` tabs to the right (negative = left)."""
         self.select(self.current + d)
 
 
@@ -434,11 +461,13 @@ class StatusLabel(tk.Label):
     """The footer status line. The rest of the panel writes 'Status: ...'; the footer shows the message itself."""
 
     def configure(self, cnf=None, **kw):
+        """tk.Label.configure, dropping a leading "Status: " from the text."""
         kw = dict(cnf or {}, **kw)
         if "text" in kw and isinstance(kw["text"], str) and kw["text"].startswith("Status: "):
             kw["text"] = kw["text"][len("Status: "):]
         return tk.Label.configure(self, **kw)
 
+    # Tk's other name for it.
     config = configure
 
 
@@ -447,6 +476,7 @@ class CommandBar(tk.Frame):
     The buttons are .start, .scrap, .resolution, .pause, .stop; the friend's status is .rabbit."""
 
     def __init__(self, master, on_start, on_scrap, on_resolution, on_pause, on_stop):
+        """Each on_* is called without arguments when its button is pressed."""
         bg = T.P["bg"]
         super().__init__(master, bg=bg)
         self.start = T.Button(self, "Start event bot", command=on_start, kind="primary", height=36, width=180, bg=bg)
@@ -482,9 +512,11 @@ class CommandBar(tk.Frame):
 class TabPicture(tk.Label):
     """The open tab's picture (src/brand/tab_*.*) under the page. An animated one plays; opening another tab (or
     rebuilding the window) stops it. Pictures are cut out in the background: show() waits for them."""
+    # Largest picture size in pixels; smaller ones aren't enlarged past it.
     HEIGHT, WIDTH = 300, 356
 
     def __init__(self, master):
+        """`_token` counts show() calls: an animation or a wait belonging to an older one stops."""
         super().__init__(master, bg=T.P["bg"], bd=0)
         self._token = 0
 
@@ -495,6 +527,9 @@ class TabPicture(tk.Label):
         T.preload_pictures([T.TAB_PICTURES[j] for j in order if j < n], self.HEIGHT, self.WIDTH)
 
     def show(self, i, token=None):
+        """Show tab `i`'s picture, or nothing when it has none. `token` is only passed by the wait for a pending
+        picture.
+        """
         if token is None:
             self._token += 1
             token = self._token
@@ -514,6 +549,7 @@ class TabPicture(tk.Label):
         self.image = img
 
     def _play(self, frames, k, token):
+        """Show frame `k` of an animation and schedule the next. `frames` is [(image, milliseconds)]."""
         if token != self._token or not self.winfo_exists():
             return          # another tab was opened (or the window rebuilt): this animation stops
         if T.resizing[0]:           # the window is being resized: stand still, the layout needs the time

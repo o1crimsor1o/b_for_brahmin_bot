@@ -1,0 +1,32 @@
+Source: b-for-brahmin-bot
+Section: utils
+Priority: optional
+Maintainer: o1CRiMSON1o <166033026+o1crimsor1o@users.noreply.github.com>
+Build-Depends:
+ debhelper-compat (= 13),
+Rules-Requires-Root: no
+Homepage: https://github.com/o1crimsor1o/b_for_brahmin_bot
+
+Package: b-for-brahmin-bot
+Architecture: all
+Depends:
+ ${misc:Depends},
+ gcc,
+ libc6-dev,
+ libx11-6,
+ libxtst6,
+ python3 (>= 3.9),
+ python3-dev,
+ python3-tk,
+ python3-venv,
+ tesseract-ocr,
+ tesseract-ocr-eng,
+Description: Fallout 76 event bot for Linux
+ B for Brahmin Bot joins public events, follows a friend between worlds, keeps
+ the team and S.C.O.R.E. boost going, greets friends with emotes and scraps
+ junk, all by reading the screen. The game must run as an X11 or XWayland
+ window.
+ .
+ On first run, b-for-brahmin-bot downloads the bot's pinned Python packages
+ into ~/.local/share/brahmin/runtime, so it needs an internet connection then.
+ gcc and the Python headers build one of them (evdev).

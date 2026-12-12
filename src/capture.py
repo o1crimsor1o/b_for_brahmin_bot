@@ -22,6 +22,7 @@ import desktop
 import frame_replay
 import paths
 
+# Folder inside the state folder that captures are saved in.
 FOLDER = "captures"
 
 

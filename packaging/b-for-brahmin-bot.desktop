@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=B for Brahmin Bot
+Comment=Fallout 76 event bot and Scrap Bot
+Exec=b-for-brahmin-bot
+Icon=b-for-brahmin-bot
+Terminal=true
+Categories=Game;
+Keywords=Fallout;Fallout 76;bot;events;

@@ -1,25 +1,25 @@
-"""
-"Rabbit Status" in the Control Panel's command bar, between the Resolution and Stop bot buttons:
+""""Rabbit Status" in the Control Panel's command bar, between the Resolution and Pause bot buttons:
 
     Rabbit Status:
     ★ +Homelander  [Online] [Joining]
 
-The starred friend (the one the bot chases), where he is, and what the bot is doing about it. The bot posts
+The starred friend the bot follows, where they are, and what the bot is doing about it. The bot posts
 ("rabbit", name, presence, join) on its live queue (live_status.post_rabbit); this widget only draws them.
 
     presence: Online | Offline | Visiting Private | Unknown | (any other text, shown as it is: Private, Custom ...)
     join:     Joining | In Server | Elsewhere | Finding | Waiting | (any other text)
 
-The colours are FIXED, the same in every display colour (like the S.C.O.R.E. badge), each lifted just enough
-to read on the panel: green = good news, red = away, accent = in progress / private, score teal = elsewhere, dim = nothing
-to do. The last status stays on
-screen after the bot stops, and survives the window being rebuilt (the caller keeps it).
+The colours are FIXED, the same in every display colour (like the S.C.O.R.E. badge), each lifted just enough to read
+on the panel: green = good news, red = away, accent = in progress / private, score teal = elsewhere, dim = nothing to
+do. The last status stays on screen after the bot stops, and survives the window being rebuilt (the caller keeps it).
 """
 import tkinter as tk
 
 import theme as T
 
+# Drawn in front of the friend's name.
 STAR = "★"
+# Longest name shown, in characters.
 NAME_MAX = 16
 
 # text (lowercase) -> colour role. Anything else reads as plain text.
@@ -30,6 +30,7 @@ JOIN_ROLE = {"joining": "accent", "in server": "green", "elsewhere": "score", "f
 
 
 def role_of(table, text, default="text"):
+    """The colour role `table` gives a status text, ignoring case."""
     return table.get(str(text or "").strip().lower(), default)
 
 
@@ -43,12 +44,15 @@ def colour(role):
 
 
 def shorten(name, limit=NAME_MAX):
+    """A name cut to `limit` characters, the last one an ellipsis."""
     name = str(name or "")
     return name if len(name) <= limit else name[:limit - 1] + "…"
 
 
 class RabbitStatus(tk.Frame):
+    """The status line itself. Set it with set(); it never reads anything on its own."""
     def __init__(self, master, bg=None):
+        """Starts as "no starred friend"."""
         bg = bg or T.P["bg"]
         super().__init__(master, bg=bg)
         self._bg = bg

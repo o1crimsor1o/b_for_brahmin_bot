@@ -27,12 +27,17 @@ from dataclasses import dataclass
 import paths
 import unimap_install
 
+# The panel's log: this module runs in the Control Panel, not in the bot.
 log = logging.getLogger("Fo76Bot")
 
+# The whole of the bot's own Custom.ini, line by line.
 LINES = ("[Archive]", "bInvalidateOlderFiles=1",
          f"{unimap_install.INI_KEY}={','.join(unimap_install.BA2S)}")
+# Prep's note for Restore, in the state folder.
 STATE_FILE = "custom_ini.json"
+# Suffix of the first backup; a later one adds "-<time>".
 BACKUP = ".brahminbak"
+# Suffix John76 used. Still accepted as a backup.
 OLD_BACKUP = ".john76bak"
 MAX_BYTES = 1 << 20          # a Custom.ini is a few lines: anything near this is not one
 
@@ -43,22 +48,30 @@ class Refused(Exception):
 
 @dataclass
 class State:
+    """What the game's Custom.ini is right now, for the panel and the health check."""
     kind: str                # prepped / own / none / unknown
+    # Its real path, or None when it couldn't be worked out.
     ini: str | None
     text: str                # one line for the panel and the health check
+    # True if restore() would go through.
     can_restore: bool = False
 
 
 def bot_bytes():
+    """The exact bytes of the bot's Custom.ini; the file counts as prepped only when it matches them."""
     return ("\r\n".join(LINES) + "\r\n").encode("ascii")
 
 
 def _sha(data):
+    """Hex SHA-256 of `data`."""
     return hashlib.sha256(data).hexdigest()
 
 
 def locate(prefs, exe=None):
-    """The real path of the game's Custom.ini (symlinks resolved), beside an existing Fallout76Prefs.ini."""
+    """The real path of the game's Custom.ini (symlinks resolved), beside an existing Fallout76Prefs.ini.
+
+    Raises Refused when the prefs path isn't set or its folder is missing.
+    """
     ini = unimap_install.custom_ini_path(prefs, exe)
     if not ini:
         raise Refused("the Fallout76Prefs.ini path isn't set (Configuration tab)")
@@ -94,6 +107,7 @@ def _backups(ini):
 
 
 def _backup_name(base):
+    """Pattern that matches the full names this module gives to backups of `base`, and nothing else."""
     return re.compile(re.escape(base) + r"(?:\.brahminbak(?:-\d{8}-\d{6})?|\.john76bak)")
 
 
@@ -112,6 +126,9 @@ def _keep_copy(ini, current, clock):
 
 
 def _record(ini, backup, current):
+    """Note which backup (None = there was no file) holds `current`, for Restore. A failed note is logged, not raised:
+    Restore then falls back to a single unambiguous backup.
+    """
     data = {"ini": ini, "backup": backup, "sha256": _sha(current) if current is not None else None,
             "at": time.strftime("%Y-%m-%d %H:%M:%S")}
     try:
@@ -132,7 +149,10 @@ def _recorded(ini):
 
 
 def prep(prefs, exe=None, clock=time.time):
-    """Put the bot's Custom.ini in, keeping the file that was there first. (ini, backup or None, changed?)."""
+    """Put the bot's Custom.ini in, keeping the file that was there first. (ini, backup or None, changed?).
+
+    Raises Refused when it won't touch the file, OSError when it can't be read or written.
+    """
     ini = locate(prefs, exe)
     current = _read(ini)
     want = bot_bytes()
@@ -174,7 +194,10 @@ def _restore_source(ini):
 
 
 def restore(prefs, exe=None):
-    """Put back the file Prep replaced. Only replaces the bot's own file. (ini, backup used or None)."""
+    """Put back the file Prep replaced. Only replaces the bot's own file. (ini, backup used or None).
+
+    Raises Refused when it isn't sure what to put back, OSError when a file can't be read or written.
+    """
     ini = locate(prefs, exe)
     current = _read(ini)
     if current != bot_bytes():
@@ -195,6 +218,7 @@ def restore(prefs, exe=None):
 
 
 def state(prefs, exe=None):
+    """The Custom.ini's State. Never raises: a problem reads as kind "unknown" with the reason as its text."""
     try:
         ini = locate(prefs, exe)
         current = _read(ini)

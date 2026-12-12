@@ -1,0 +1,5 @@
+b-for-brahmin-bot (2.7+local1) unstable; urgency=medium
+
+  * Package the bot with a b-for-brahmin-bot command and an app-menu entry.
+
+ -- o1CRiMSON1o <166033026+o1crimsor1o@users.noreply.github.com>  Thu, 03 Dec 2026 15:00:00 -0500

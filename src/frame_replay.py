@@ -19,31 +19,37 @@ FRAME_SIZE = (1280, 800)     # the Bot Resolution every region and template assu
 
 
 def _map_state():
+    """"open", "weak" or "closed": how surely the map is on the frame."""
     import testmain
     return testmain.map_state()[0]
 
 
 def _caps_prompt_visible():
+    """True if the Pay Caps? box is on the frame."""
     import map_screen
     return bool(map_screen.caps_prompt_visible())
 
 
 def _workbench_menu():
+    """"scrap menu", "workbench menu" or None."""
     import map_screen
     return map_screen.workbench_menu()
 
 
 def _camp_label_found():
+    """True if the map shows the player's own C.A.M.P. label."""
     import map_screen
     return bool(map_screen.camp_label_found())
 
 
 def _head_hunt_on_screen():
+    """True if the frame's words say a Head Hunt is running."""
     import testmain
     return bool(testmain.is_head_hunt(testmain.strip_team_labels(testmain.read_screen_words())))
 
 
 def _social_tab():
+    """The selected tab of the social menu, or None when it isn't open."""
     import social_menu
     return social_menu.selected_social_tab()
 
@@ -65,6 +71,7 @@ def showing(frame):
     frame = np.ascontiguousarray(np.asarray(frame)[:, :, :3])
 
     def screenshot(region=None):
+        """Stands in for game_io.screenshot: a copy of `frame`, or of `region` in it."""
         if not region:
             return Image.fromarray(frame.copy())
         left, top, w, h = (int(v) for v in region)

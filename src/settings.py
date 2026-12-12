@@ -8,15 +8,22 @@ import logging
 import os
 import game_ini
 import paths
+# Full path of config.json. Worked out at import, so BRAHMIN_HOME must be set before this module loads.
 CACHE_FILE = paths.state("config.json")
+# Names of the saved display settings, in the same order as game_ini.DISPLAY_KEYS.
 DISPLAY_FIELDS = ("height", "width", "loc_x", "loc_y", "fullscreen", "borderless")
 
 
+# The panel's logger: goes to panel.log, not the bot's log.
 log = logging.getLogger("Brahmin.panel")
 
 
 def get_cached_data():
-    """Reads config.json and returns settings."""
+    """The saved paths and display settings, as a 7-tuple:
+
+    (game path, tesseract path, prefs ini path, display settings in DISPLAY_FIELDS order, second game path,
+    use the second install?, second prefs ini path). Missing settings come back as "", [] or False.
+    """
     data = load_config()
     raw_settings = data.get("ini_settings")
     if isinstance(raw_settings, dict):
@@ -31,7 +38,7 @@ def get_cached_data():
 
 
 def save_cached_data(fp1, fp2, fp3, ini_settings, fp1_sec, use_sec, fp3_sec):
-    """Saves data to config.json."""
+    """Save what get_cached_data returns, in the same order, keeping every other key in config.json."""
     data = load_config()   # keep keys this function doesn't manage (e.g. player_resolution)
     data.update({
         "game_path": fp1,
@@ -87,7 +94,7 @@ def drop_legacy_config():
 
 
 def _write_config(data):
-    """config.json, written atomically (the bot reads it while the panel writes)."""
+    """Write config.json atomically (the bot reads it while the panel writes). False, with a log line, if it failed."""
     try:
         paths.write_atomic(CACHE_FILE, json.dumps(data, indent=4))
         return True
@@ -103,6 +110,7 @@ def save_scrap_sort(sort, weight_limit):
 
 
 def scrap_db_url():
+    """The player's own item database address for the Scrap Bot, or None to use the built-in one."""
     return str(load_config().get("scrap_db_url", "") or "").strip() or None
 
 

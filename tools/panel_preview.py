@@ -15,13 +15,19 @@ import subprocess
 import sys
 import tempfile
 
+# The repository.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Tabs in the Control Panel.
 TABS = 4
 SETTLE_MS = 1500          # per tab: pictures are cut out in the background
 FIRST_MS = 4000           # the first build also sizes and places the window
 
 
 def main(out, preset=None, accent=None):
+    """Render every tab into `out` (created if missing). Returns 1 if a picture couldn't be taken.
+
+    preset and accent are the Display Color settings; None is the default look.
+    """
     home = tempfile.mkdtemp(prefix="brahmin-preview-")
     os.environ["BRAHMIN_HOME"] = home
     sys.path.insert(0, os.path.join(ROOT, "src"))
@@ -49,6 +55,7 @@ def main(out, preset=None, accent=None):
     failed = []
 
     def shoot(i):
+        """Save the window, frame included, as tab<i>.png."""
         root.update()
         root.lift()
         frame = root.wm_frame()
@@ -60,6 +67,7 @@ def main(out, preset=None, accent=None):
             failed.append(path)
 
     def step(i):
+        """Show tab `i`, take its picture once it has settled, and go on to the next; close the window after the last."""
         if i >= TABS:
             root.destroy()
             return

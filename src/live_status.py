@@ -1,18 +1,28 @@
-"""
-Live status from the bot process to the Control Panel: the action the bot is taking right now (a summarised log
-line with its level) and the S.C.O.R.E. boost state.
+"""Live status from the bot process to the Control Panel, as tuples on one multiprocessing.Queue:
 
-    bot process:  live_status.attach(queue, logger)   # main() / scrap_main(), after setup_logger()
-                  live_status.post_boost("active")     # "active" | "out" | "inactive" | "unknown"
-    Control Panel: reads ("action", level, text) and ("boost", state) tuples from the same multiprocessing.Queue
+    ("action", level, text)                what the bot is doing: a log line, summarised
+    ("boost", state)                       S.C.O.R.E. boost: "active" | "out" | "inactive" | "unknown"
+    ("boost_time", seconds, read_at)       time left on the booster when it was last read
+    ("rabbit", name, presence, join)       the starred friend the bot follows
+    ("event", name, label)                 the event the bot loaded into
+    ("friends", statuses)                  what the Friends list said about each friend
+    ("scrap", "running" | other)           the event bot's own Auto Scrap run started / ended
+
+    bot process:   live_status.attach(queue, logger)   # main() / scrap_main(), after setup_logger()
+                   live_status.post_boost("active")
+    Control Panel: ui.poll_live reads them
 
 summarize() turns a raw log message into the short action shown in the panel: OCR word dumps are dropped (or cut
 off), and a few chatty messages get a plain-words summary. It is a pure function (tests/test_live_status.py).
+
+Posting never blocks or raises: a full or broken queue loses the message, not the bot.
 """
 import logging
 import re
 
+# The queue attach() was given. None until then, and nothing is posted.
 _queue = None
+# Longest action text the panel shows, in characters.
 MAX_LEN = 150
 
 # (pattern, replacement): the first that matches wins. Replacement None = don't show this line at all (keep the
@@ -33,6 +43,7 @@ RULES = [
     (r"^Walk checkpoint '([^']+)': confirmed.*", r"Walk checkpoint: \1 confirmed"),
     (r"^Walk checkpoint '([^']+)': NOT confirmed.*", r"Walk checkpoint: \1 not confirmed, carrying on"),
 ]
+# RULES, compiled.
 _RULES = [(re.compile(p, re.S), r) for p, r in RULES]
 # Tails that are raw OCR / debug dumps: everything from here on is cut off.
 _CUT = re.compile(r"\s*(?:\.\s*)?(?:OCR words|Words|Full panel|Panel|Raw)\s*:\s*[\[{'\"(].*$", re.S | re.I)
@@ -62,10 +73,12 @@ class LiveHandler(logging.Handler):
     """Sends INFO and above, summarised, to the Control Panel queue. Never blocks or raises."""
 
     def __init__(self, queue):
+        """Sends to `queue`, a multiprocessing.Queue the Control Panel reads."""
         super().__init__(level=logging.INFO)
         self.queue = queue
 
     def emit(self, record):
+        """Post the record's summary, unless it is one that isn't worth showing."""
         try:
             text = summarize(record.levelname, record.getMessage())
             if text is None:
@@ -87,6 +100,7 @@ def attach(queue, logger):
 
 
 def post(kind, *values):
+    """Send (kind, *values) to the Control Panel. Dropped when there is no queue or it is full."""
     if _queue is None:
         return
     try:
@@ -96,10 +110,12 @@ def post(kind, *values):
 
 
 def post_boost(state):
+    """Send the boost state: "active", "out" (no boosters left), "inactive" or "unknown"."""
     post("boost", state)
 
 
 # ---- the starred friend ("rabbit"): who he is, where he is, and what the bot is doing about it
+# Friends-list state -> the word the panel shows for where the friend is.
 PRESENCE = {"online": "Online", "same_server": "Online", "visiting": "Visiting Private", None: "Offline",
             "unknown": "Unknown"}
 
@@ -130,6 +146,7 @@ def rabbit_labels(state, joining=False, finding=False):
     return presence, join
 
 
+# The last rabbit message sent, so an unchanged one isn't sent again.
 _rabbit_last = [None]
 
 

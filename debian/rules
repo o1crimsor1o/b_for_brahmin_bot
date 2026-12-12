@@ -1,0 +1,16 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@ --buildsystem=makefile
+
+override_dh_auto_build:
+
+# The tests need the bot's Python packages, which the bot installs per user on first run.
+override_dh_auto_test:
+
+override_dh_auto_install:
+	$(MAKE) install DESTDIR="$(CURDIR)/debian/b-for-brahmin-bot" PREFIX=/usr
+
+# CHANGELOG.md is the app's own history (installed as a doc), not the Debian changelog.
+override_dh_installchangelogs:
+	dh_installchangelogs -XCHANGELOG.md

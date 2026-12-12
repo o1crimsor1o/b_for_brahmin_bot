@@ -12,6 +12,7 @@ import os
 import re
 import sys
 
+# The repository; its sibling folders hold the other apps.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
@@ -33,19 +34,23 @@ MANAGER_ORDER = ["bg", "panel", "panel_hi", "accent", "accent", "text", "text_di
 
 
 def hex6(r, g, b):
+    """"#RRGGBB" from three number literals as they appear in the source ("0x1F" or "31")."""
     return "#%02X%02X%02X" % (int(r, 0), int(g, 0), int(b, 0))
 
 
 def css_block(text, selector):
+    """{custom property: colour} of the first CSS rule with this selector ({} if there is none)."""
     m = re.search(re.escape(selector) + r"[^{]*\{([^}]*)\}", text)
     return dict((k, v.upper()) for k, v in re.findall(r"--([\w-]+):\s*(#[0-9A-Fa-f]{6})\s*;", m.group(1))) if m else {}
 
 
 def rust_consts(text, pattern):
+    """{constant: colour} for every match of a pattern with groups (name, r, g, b)."""
     return {name: hex6(*rgb) for name, *rgb in re.findall(pattern, text)}
 
 
 def manager_theme(text):
+    """The manager app's "brahmin" theme as {"index:key": colour}; its colours have no names, only an order."""
     m = re.search(r'theme\("brahmin", "Brahmin", \[(.*?)\]\)', text)
     if not m:
         return {}
@@ -53,6 +58,7 @@ def manager_theme(text):
     return {f"{index}:{key}": color for index, (key, color) in enumerate(zip(MANAGER_ORDER, colors))}
 
 
+# (repo, file, reader, {name in that file: key in theme.BRAHMIN}) for every copy of the palette.
 COPIES = [
     ("b_for_item_search", "ui/style.css", lambda t: css_block(t, ":root"), CSS_ROLES),
     ("b_for_item_search", "src-tauri/src/tui/render.rs",
@@ -66,6 +72,7 @@ COPIES = [
 
 
 def problems(parent, reference):
+    """Compare every copy under `parent` with `reference`. Returns (problem lines, number of files checked)."""
     found, checked = [], 0
     for repo, rel, read, roles in COPIES:
         path = os.path.join(parent, repo, rel)
@@ -86,6 +93,7 @@ def problems(parent, reference):
 
 
 def main():
+    """Print the result and return the exit code."""
     import theme
     found, checked = problems(os.path.dirname(ROOT), theme.BRAHMIN)
     for line in found:

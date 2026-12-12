@@ -28,6 +28,7 @@ except ImportError:      # lets the module import on a machine without them (the
 
 
 # ------------------------------------------------------------------ main menu
+# Top to bottom.
 MAIN_MENU_ITEMS = ["PLAY", "CHARACTER", "ATOMIC SHOP", "SEASONS", "SOCIAL",
                    "PHOTO GALLERY", "CUSTOMER SUPPORT", "SETTINGS", "CREDITS", "QUIT"]
 # Vertical centre of each item's highlight bar (big items 43 px apart, small ones 20 px apart).
@@ -42,6 +43,7 @@ MAIN_MENU_WORDS = ("play", "character", "atomic", "shop", "seasons", "social", "
 MAIN_MENU_MIN_WORDS = 3                # distinct menu words needed to call it the main menu
 
 # ------------------------------------------------------------------ play select
+# Left to right.
 PLAY_SELECT_CARDS = ["ADVENTURE", "PRIVATE ADVENTURE", "HIGH RISK", "CUSTOM WORLD"]
 PLAY_SELECT_CARD_X = [(60, 345), (365, 630), (660, 925), (952, 1215)]   # each card's top edge, left..right
 PLAY_SELECT_FRAME_ROWS = (140, 160)    # the selected card's yellow frame runs along here
@@ -94,6 +96,7 @@ def selected_item(frame):
 
 
 def selected_label(index):
+    """An item's name for the log."""
     return MAIN_MENU_ITEMS[index] if index is not None else "unknown"
 
 
@@ -130,6 +133,7 @@ def _word_hits(words, vocab):
 
 
 def main_menu_word_hits(words):
+    """The main menu words among these OCR words."""
     return _word_hits(words, MAIN_MENU_WORDS)
 
 

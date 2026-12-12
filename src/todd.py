@@ -12,12 +12,16 @@ import re
 import sys
 import time
 
+# The line itself.
 QUOTE = '"It just works." - Todd Howard'
 LOOP_PASSES = 4          # more than this many identical passes in a row = a loop
 MIN_GAP = 2.0            # s: an error storm prints the quote at most this often
+# Numbers are blanked before log lines are compared, so a counter in the text doesn't hide a loop.
 _DIGITS = re.compile(r"\d+")
 
+# The logger install() was given, or None before that.
 _log = None
+# time.time() of the last quote, for MIN_GAP.
 _last_said = 0.0
 
 
@@ -44,10 +48,14 @@ class ToddHandler(logging.Handler):
     """Watches every record the bot logs. Never blocks, never raises."""
 
     def __init__(self):
+        """Starts with no streak: `key` is the last line seen, `count` its run length, `said` whether this run was
+        quoted.
+        """
         super().__init__(level=logging.INFO)
         self.key, self.count, self.said = None, 0, False
 
     def emit(self, record):
+        """Quote on an error, or once when the same line has come round more than LOOP_PASSES times in a row."""
         try:
             if getattr(record, "todd", False):
                 return
@@ -79,6 +87,7 @@ def install(logger, console_handler=None):
     prev = sys.excepthook
 
     def hook(etype, value, tb):
+        """Quote before the previous hook reports an uncaught exception; a normal exit or Ctrl+C stays quiet."""
         if not issubclass(etype, (KeyboardInterrupt, SystemExit)):
             say("error")
         prev(etype, value, tb)

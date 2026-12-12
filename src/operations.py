@@ -19,7 +19,9 @@ import os
 import time
 
 import event_stats
+import paths
 
+# Every operation's key. The saved file and the bot use these.
 OPS = ("events", "rabbit", "teams", "housekeeping", "scrapping")
 LABELS = {"events": "Events", "rabbit": "Follow Rabbit", "teams": "Join / Create Teams",
           "housekeeping": "Housekeeping", "scrapping": "Scrapping"}
@@ -31,17 +33,21 @@ DESCRIPTIONS = {
     "scrapping": "Run the Scrap Bot.",
 }
 DEFAULT_ORDER = ["events", "rabbit", "teams", "housekeeping", "scrapping"]
+# The state file's name, in the state folder.
 FILE = "operations_priority.json"
 LOCK_MAX_S = 20 * 60          # a lock gives up after this long (the bot never waits on one for ever)
 
+# The state as last read, and the file it came from.
 _cache = {"mtime": None, "path": None, "order": list(DEFAULT_ORDER), "locks": frozenset()}
 
 
 def _path():
+    """Full path of the state file."""
     return os.path.join(event_stats.data_dir(), FILE)
 
 
 def _valid(order):
+    """True if `order` has every operation exactly once."""
     return isinstance(order, list) and sorted(order) == sorted(OPS)
 
 
@@ -88,10 +94,8 @@ def save(order, locks=()):
     if not _valid(list(order)):
         return False
     try:
-        path = _path()
-        with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"order": list(order), "lock_in": sorted(_one_lock(list(order), locks))}, f, indent=2)
-        os.replace(path + ".tmp", path)
+        paths.write_atomic(_path(), json.dumps(
+            {"order": list(order), "lock_in": sorted(_one_lock(list(order), locks))}, indent=2))
         _cache["mtime"] = None                 # re-read next time
         return True
     except OSError:
@@ -99,14 +103,17 @@ def save(order, locks=()):
 
 
 def order():
+    """The operations in the player's order, best first (a copy)."""
     return list(get()[0])
 
 
 def is_locked(op):
+    """True if the operation is locked in."""
     return op in get()[1]
 
 
 def rank(op):
+    """The operation's place in the order, 0 = first."""
     return get()[0].index(op)
 
 
@@ -117,6 +124,7 @@ def higher(op):
 
 
 def outranks(a, b):
+    """True if `a` comes before `b` in the order."""
     return rank(a) < rank(b)
 
 
@@ -131,6 +139,7 @@ class Arbiter:
     STALL_PARK_S = 120        # ... for this long (so a task that can't make progress never starves the rest)
 
     def __init__(self, ready, event_waiting, in_event, now=time.time):
+        """in_event() -> True while the bot is in an event; now() is the clock in seconds."""
         self.ready, self.event_waiting, self.in_event, self.now = ready, event_waiting, in_event, now
         self.lock_since = {}
         self.runs = {}
@@ -138,6 +147,7 @@ class Arbiter:
 
     # ----- stall guard
     def ran(self, op):
+        """Note that an operation just ran. STALL_RUNS of them close together park it."""
         t = self.now()
         q = [x for x in self.runs.get(op, []) if t - x < self.STALL_WINDOW_S] + [t]
         self.runs[op] = q
@@ -146,9 +156,11 @@ class Arbiter:
             self.runs[op] = []
 
     def parked_now(self, op):
+        """True while an operation is sitting out after stalling."""
         return self.parked.get(op, 0) > self.now()
 
     def _ready(self, op):
+        """True if the operation has work and isn't parked."""
         return (not self.parked_now(op)) and bool(self.ready(op))
 
     # ----- locks
@@ -165,6 +177,7 @@ class Arbiter:
         return self.now() - since < LOCK_MAX_S
 
     def locked_op(self):
+        """The locked-in operation that has work, or None."""
         for op in get()[0]:
             if self._lock_active(op):
                 return op
@@ -172,6 +185,7 @@ class Arbiter:
 
     # ----- the rule
     def may_run(self, op):
+        """True if `op` may run now: no lock belongs to another operation, and nothing ranked higher has work."""
         L = self.locked_op()
         if L is not None:
             return op == L                     # a locked operation finishes first, then the list again

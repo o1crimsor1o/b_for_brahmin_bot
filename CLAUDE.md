@@ -29,7 +29,7 @@ a real run. The Control Panel can be rendered: `tools/panel_preview.py OUT_DIR [
 (throwaway state folder, no autodetect, UniMap install or hotkeys); look at it after any UI change.
 
 ```bash
-tools/check.py                                                           # everything: compile, pyflakes, family palette, tests
+tools/check.py                                                           # everything: compile, pyflakes, documentation, family palette, tests
 tools/family_palette.py                                                  # do the sibling apps still match theme.py's palette?
 runtime/venv/bin/python -m unittest discover -s tests -t .              # all unit tests (stdlib unittest)
 runtime/venv/bin/python -m unittest tests.test_event_data                # one module
@@ -41,8 +41,8 @@ Tests cover the logic that doesn't need the game: paths, migration and the John7
 runtime folder, autodetect, event classification and priority, loading-card learning, the OCR-word classifiers
 (`screen_text`), Current Action summaries, Do Not Scrap matching, game ini edits (`game_ini`), the Scrap Bot status
 file, session stats, friend pictures, damaged-file handling, the key/mouse mapping (against a fake `x11`), the doctor,
-the release tool, `bot_state`, `log_once`, the step failure budget, the Scrap Bot's name matching and the palette's
-contrast (`tests/test_theme.py`). Screen reading runs on frames through `tests/replay.py` (`ReplayCase` on `frame_replay.showing`: a
+the release tool, the documentation check, `bot_state`, `log_once`, the step failure budget, the Scrap Bot's name matching and the palette's
+contrast (`tests/test_theme.py`), and the panel logic that needs no display (`tests/test_panel.py`). Screen reading runs on frames through `tests/replay.py` (`ReplayCase` on `frame_replay.showing`: a
 frame stands in for the game window): synthetic frames built from the icon templates, and real captures listed in
 `tests/frames/expected.json` (see `tests/frames/README.txt`; F8 in the panel plus `tools/add_capture.py` add one
 whenever the bot misreads a screen).
@@ -50,13 +50,33 @@ whenever the bot misreads a screen).
 `tests.helpers.TempStateCase` for anything that touches state. Screen reading and input can only be checked against
 the running game, or on a capture in `tests/frames/`.
 
+## Documentation
+
+Everything is documented, and stays that way: a reader should understand any module, class or function from its docs
+alone. In the same edit as the code:
+
+- Every module, class, function and method has a docstring, private, nested and test ones included. The first line is
+  one plain sentence, present tense, third person ("Returns ...", "True when ..."). Add parameters, return value,
+  exceptions, units, side effects and the thread it runs on only where the names don't already say it.
+- Every module or class constant, and every starting value on `S`, has a comment beside or above it (one comment may
+  cover a group).
+- Inline comments say why, never what. No commented-out code, no history ("used to ..."): that is `CHANGELOG.md`'s job.
+- `tools/doc_coverage.py` (part of `tools/check.py`, so of the pre-commit hook) fails on a missing docstring or
+  constant comment. It can't tell whether the words are right: that is the reviewer's job.
+- A test's docstring states the behaviour or regression it guards. A `_rule_*` docstring also says why the rule sits
+  where it does in `STEP_RULES`.
+- A change the player can see also updates `CHANGELOG.md`, the Hints text and `docs/guide.md`; a new option in
+  `brahmin.sh` also goes in its header and `docs/b-for-brahmin-bot.1`.
+
 ## Release workflow
 
 Work on `development`; `main` only receives PRs from it. Note every user-visible change under `## Unreleased` at
 the top of `CHANGELOG.md` as you go. Then:
 
 1. `tools/release.py X.Y` on a clean `development`: runs `tools/check.py`, turns `## Unreleased` into
-   `## X.Y - <date>`, bumps `src/version.py` and the `START HERE.txt` title, commits `Release X.Y`.
+   `## X.Y - <date>`, bumps `src/version.py` and the `START HERE.txt` title, commits `Release X.Y`. It doesn't touch
+   the package recipes: add the version to `debian/changelog` and `packaging/rpm/b-for-brahmin-bot.spec` and commit
+   that first (`make deb` / `make rpm` refuse a mismatch).
 2. Push, open the PR `development` → `main`, merge with **Create a merge commit** (squash cuts `main` off from
    `development`'s history and every later back-merge conflicts).
 3. `tools/release.py --tag`: tags `origin/main` as `vX.Y` and pushes the tag. Then `git merge --ff-only origin/main`
@@ -73,9 +93,9 @@ The pre-commit hook runs `tools/check.py`; install it once per clone with `git c
   one function whose closures share state; the stateless parts are in `settings.py` (config.json), `panel_widgets.py`
   (header, `CommandBar`, `TabPicture`, hints, ...) and `window_place.py`, the boxes in
   `*_pane.py` (the Configuration tab is `config_pane.ConfigurationPane`, fed its Tk variables as `ConfigVars`), the
-  look in `theme.py`. Palette keys are roles, not colours (`accent`, `text`, `text_dim`, `score`, `band`, ...): use
+  look in `theme.py` (bind the mouse wheel with `T.bind_wheel`: X11 sends buttons 4 / 5, not `<MouseWheel>`). Palette keys are roles, not colours (`accent`, `text`, `text_dim`, `score`, `band`, ...): use
   `T.P[...]` (or `T.ALARM` for the self-destruct warning), never a hex literal in a pane.
-- **Bot core**: `src/testmain.py` (~4.5k lines) is a loop-driven state machine: each `step()` asks the rules in
+- **Bot core**: `src/testmain.py` (~4.8k lines) is a loop-driven state machine: each `step()` asks the rules in
   `STEP_RULES`, in order, whether they know the screen (map open, loading, in event, workbench, dialogs, caps prompt,
   …); the first that does presses keys, the others return `PASS`. The order is the logic: add a rule where it belongs
   and pin any order it depends on in `tests/test_step_rules.py`. `S.step_rule` is the rule being asked. Everything the bot remembers between
@@ -120,8 +140,8 @@ The pre-commit hook runs `tools/check.py`; install it once per clone with `git c
 - **Game inis**: `game_ini.py` is the only writer of `Fallout76Prefs.ini` / `Fallout76Custom.ini`: it changes just the
   keys asked for and keeps case, comments, BOM, line endings and duplicates, backs the file up once and writes
   atomically. Never use `configparser` on a game ini.
-- **Branding**: everything in `src/brand/` (emblem and logo marks, recoloured by `theme.py`; the four `tab_*.png`
-  pictures; `icon.png`, the app-menu and window icon) and `docs/banner.png` is original art drawn by
-  `tools/brahmin_art.py` in the Brahmin colours (pink, berry, teal, horn). Redraw with it rather than editing the
-  PNGs. Don't add Bethesda or other third-party artwork.
+- **Branding**: the emblem and logo marks (recoloured by `theme.py`) and the four `tab_*.png` pictures in `src/brand/`
+  are original art drawn by `tools/brahmin_art.py` in the Brahmin colours (pink, berry, teal, horn). Redraw with it
+  rather than editing the PNGs. `brahmin-gui-badge.png`, `icon.png` (the app-menu icon) and `docs/banner.png` are
+  copies written by `tools/build_assets.py` in the sibling `b_for_brahmin_branding` repository; change them there. Don't add Bethesda or other third-party artwork.
 - **Version**: `src/version.py` (`VERSION`, shown in the title bar), also in `START HERE.txt`. History in `CHANGELOG.md`.

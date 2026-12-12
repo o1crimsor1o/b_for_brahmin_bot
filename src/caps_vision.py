@@ -23,15 +23,18 @@ except ImportError:            # tests without the OCR stack
 
 BOX = (368, 312, 912, 488)            # left, top, right, bottom of the gold frame
 TITLE = (380, 318, 520, 30)           # left, top, width, height of the title line
+# Where each button is filled when selected: y0, y1, x0, x1.
 YES_BAND = (412, 446, 580, 700)       # y0, y1, x0, x1
 NO_BAND = (447, 480, 580, 700)
 BORDER_MIN = 380                      # gold pixels on the top / bottom border line (a full line is ~544)
 FILL_MIN = 450                        # yellow pixels of a selected button (measured 1140-1310)
 FILL_OTHER_MAX = 250                  # the other button is plain text (measured 0)
+# Any of these in the title makes it a Pay Caps box.
 TITLE_WORDS = ("caps", "cap", "pay", "travel to this")
 
 
 def _gold(f, y0, y1, x0, x1):
+    """The frame's gold in rows y0-y1 and columns x0-x1, as a mask."""
     r = f[y0:y1, x0:x1, 0].astype(np.int16)
     g = f[y0:y1, x0:x1, 1].astype(np.int16)
     b = f[y0:y1, x0:x1, 2].astype(np.int16)
@@ -51,6 +54,7 @@ def box_visible(f):
 
 
 def _fill(f, band):
+    """Pixels of the selected button's yellow in a button's band."""
     y0, y1, x0, x1 = band
     r = f[y0:y1, x0:x1, 0].astype(np.int16)
     g = f[y0:y1, x0:x1, 1].astype(np.int16)
@@ -69,6 +73,7 @@ def selected(f):
 
 
 def title_text(f):
+    """The box's title line, "" when it can't be read."""
     if sv is None:
         return ""
     try:
@@ -78,6 +83,7 @@ def title_text(f):
 
 
 def state(f, read_title=True):
+    """Look at the box: the dict in the module docstring. read_title=False skips the OCR and calls any such box caps."""
     out = {"box": False, "selected": None, "caps": False, "title": ""}
     if not box_visible(f):
         return out

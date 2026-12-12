@@ -16,12 +16,14 @@ import tkinter as tk
 import event_data as ed
 import theme as T
 
+# The live palette. set_palette updates it in place, so this stays current.
 P = T.P
-# The game's menu rows: the hovered / grabbed row sits on the yellow selection bar.
+# The game's menu rows: the hovered / grabbed row sits on the selection bar.
 COLORS = {}
 
 
 def _colors():   # rebuilt whenever the display colour changes
+    """Fill COLORS from the palette. Runs again whenever the display colour changes."""
     COLORS.update({
         "row":        P["panel_hi"],
         "row_hover":  P["accent"],
@@ -41,7 +43,12 @@ T.on_palette(_colors)
 
 
 class EventPriorityPane(T.Panel):
+    """A list of rows dragged into order, each with an Ignore tick-box, locked while a bot runs.
+
+    What is listed comes from the overridable methods at the end, so OperationsPane reuses all of the dragging.
+    """
     def __init__(self, master, on_change=None, text="Event Priority", **kw):
+        """on_change(order) runs after every reorder, reset or Ignore tick. Other keywords are accepted and ignored."""
         super().__init__(master, text=text, padx=10, pady=8)
         self._panel_bg = P["panel"]
         self.on_change = on_change          # optional callback(order) after every reorder
@@ -99,6 +106,7 @@ class EventPriorityPane(T.Panel):
         self._poll()
 
     def reset(self):
+        """Go back to the default order, with nothing ignored."""
         if not self._enabled:
             return
         if self._ignored_now():                       # Reset clears the Ignore ticks too
@@ -110,6 +118,7 @@ class EventPriorityPane(T.Panel):
 
     # ------------------------------------------------------------------ rows
     def _build_rows(self):
+        """Make the row widgets afresh, in the current order."""
         for r in self.rows:
             r["frame"].destroy()
         self.rows = []
@@ -161,6 +170,7 @@ class EventPriorityPane(T.Panel):
             self._paint_row(i)
 
     def _row_style(self, i):
+        """(background, text, secondary text, rank number) colours for row `i` as it is now."""
         if not self._enabled:
             return COLORS["off_row"], COLORS["off_text"], COLORS["off_sub"], COLORS["off_text"]
         if i == self._drag:
@@ -170,6 +180,7 @@ class EventPriorityPane(T.Panel):
         return COLORS["row"], COLORS["text"], COLORS["subtext"], P["accent"]
 
     def _paint_row(self, i):
+        """Colour one row, skipping it when nothing changed."""
         r = self.rows[i]
         style = self._row_style(i)
         if r.get("style") == style:
@@ -194,6 +205,7 @@ class EventPriorityPane(T.Panel):
         self.after_idle(self._update_hover)
 
     def _update_hover(self):
+        """Find the row under the pointer, and repaint it and the one lit before."""
         self._hover_due = False
         if not self.winfo_exists() or not self._enabled or self._drag is not None:
             return
@@ -213,6 +225,7 @@ class EventPriorityPane(T.Panel):
 
     # ------------------------------------------------------------------ drag and drop
     def _press(self, idx):
+        """Start dragging row `idx`."""
         if not self._enabled:
             return
         self._drag = idx
@@ -220,6 +233,7 @@ class EventPriorityPane(T.Panel):
         self._paint()
 
     def _motion(self, event):
+        """Show the line where the row would land."""
         if not self._enabled or self._drag is None:
             return
         y = event.y_root - self.list.winfo_rooty()
@@ -238,6 +252,7 @@ class EventPriorityPane(T.Panel):
         self.indicator.lift()
 
     def _release(self, _event):
+        """Drop the row where the line is."""
         if self._drag is None:
             return
         src, dst = self._drag, self._target
@@ -250,12 +265,14 @@ class EventPriorityPane(T.Panel):
         self._commit(order)
 
     def _cancel_drag(self):
+        """Forget the drag and clear its line and highlight."""
         self._drag = None
         self._target = None
         self.indicator.place_forget()
         self._paint()
 
     def _commit(self, order):
+        """Take a new order: save it, rebuild the rows, tell on_change. Nothing happens when it is the same."""
         if order == self.order:
             return
         self.order = order
@@ -266,34 +283,44 @@ class EventPriorityPane(T.Panel):
             self.on_change(list(order))
 
     # ------------------------------------------------------------------ what this list is made of (overridable)
+    # Name of the file _save writes, for messages.
     FILE_NAME = "event_priority.json"
 
     def _load(self):
+        """The saved order, as a list of row keys."""
         return ed.load_priority()
 
     def _default(self):
+        """The order Reset goes back to."""
         return ed.DEFAULT_ORDER
 
     def _label(self, kind):
+        """A row's title."""
         return ed.KIND_LABELS[kind]
 
     def _describe(self, kind):
+        """A row's small print."""
         return ed.KIND_DESCRIPTIONS[kind]
 
     def _save(self, order):
+        """Apply and save an order. False if the file couldn't be written (the order still applies)."""
         return ed.set_order(order, save=True)
 
     # ----- the Ignore tick-box on each row (a subclass with its own _row_extras, like OperationsPane, has none)
     def _ignored_now(self):
+        """The set of keys that are ignored."""
         return ed.get_ignored()
 
     def _set_ignored(self, kinds):
+        """Apply and save the ignored keys. False if the file couldn't be written."""
         return ed.set_ignored(kinds, save=True)
 
     def _rank_text(self, kind, i):
+        """The number in front of a row: its place, or "-" when it is ignored."""
         return "-" if kind in self._ignored_now() else str(i + 1)
 
     def _row_extras(self, row, frame, kind):
+        """Add controls of its own to a row. They must not start a drag."""
         box = tk.Label(frame, text="", font=T.FONT["tiny"], padx=6, cursor="hand2", bg=COLORS["row"])
         box.pack(side="right", padx=(0, 8))
         box.bind("<ButtonPress-1>", lambda e, k=kind: self._toggle_ignore(k))
@@ -303,10 +330,12 @@ class EventPriorityPane(T.Panel):
         self._paint_ignore(row)
 
     def _paint_ignore(self, row):
+        """Set the tick-box's text for the row."""
         on = row["kind"] in self._ignored_now()
         row["ignore"].config(text=("\u2611 IGNORED" if on else "\u2610 Ignore"))
 
     def _paint_extras(self, row, bg, fg, sub):
+        """Colour what _row_extras added to match the row."""
         if "ignore" not in row:
             return
         on = row["kind"] in self._ignored_now()
@@ -323,6 +352,7 @@ class EventPriorityPane(T.Panel):
         self._paint_ignore(row)
 
     def _toggle_ignore(self, kind):
+        """Ignore the kind, or stop ignoring it, and save."""
         if not self._enabled:
             return
         ignored = self._ignored_now() ^ {kind}
@@ -338,9 +368,11 @@ class EventPriorityPane(T.Panel):
 
     # ------------------------------------------------------------------ helpers
     def _set_status(self, text):
+        """Show a short line under the list."""
         self.status.config(text=text)
 
     def _poll(self):
+        """Follow the function given to watch(). One that fails counts as "not running"."""
         if self._watch_fn is None:
             return
         try:
@@ -362,6 +394,7 @@ if __name__ == "__main__":
     pane.watch(lambda: state["running"])
 
     def toggle():
+        """Fake the bot starting or stopping."""
         state["running"] = not state["running"]
         btn.config(text="Stop bot" if state["running"] else "Start bot")
 

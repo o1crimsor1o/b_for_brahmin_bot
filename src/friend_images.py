@@ -10,6 +10,7 @@ import re
 
 import paths
 
+# Sub folder of the state folder.
 ICON_SUBDIR = "icons/friends"
 
 # (slot, label in the UI, what the crop should show). Same five kinds as +Homelander's images.
@@ -20,23 +21,28 @@ SLOTS = [
     ("in_server",          "In your server",          "Name alone, row NOT selected"),
     ("in_server_selected", "In your server, selected", "Name alone, row selected (yellow)"),
 ]
+# Only their names.
 SLOT_KEYS = [s[0] for s in SLOTS]
 
 # +Homelander's crops are at most 225 x 30. Anything much bigger is a whole screenshot, which can never match.
 MAX_W, MAX_H = 600, 80
 MIN_W, MIN_H = 15, 8
+# Picture files the pictures window takes.
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp")
 
 
 def norm(name):
+    """A friend's name as a file name: lower case letters and digits only."""
     return re.sub(r"[^a-z0-9]", "", str(name).lower())
 
 
 def friend_dir():
+    """Where the pictures are saved."""
     return paths.state(*ICON_SUBDIR.split("/"))
 
 
 def _pattern(name, slot):
+    """Matches the file names of one friend's slot, every variant."""
     return re.compile(rf"{re.escape(norm(name))}_{slot}(_\d+)?\.png", re.IGNORECASE)
 
 
@@ -77,6 +83,7 @@ def shown_files(name, slot):
     return ([b], True) if b else ([], False)
 
 
+# _saved_index's cache: the folder's path and time, and the names found.
 _index = {"stamp": None, "names": frozenset()}
 
 
@@ -104,6 +111,7 @@ def _saved_index():
 
 
 def has_images(name):
+    """True if this friend has any saved picture."""
     key = norm(name)
     return bool(key) and key in _saved_index()
 

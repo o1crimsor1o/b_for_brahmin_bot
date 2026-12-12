@@ -10,7 +10,7 @@ from settings import load_config, log
 WINDOW_KEY = "window"     # config.json: {"x", "y", "w", "h", "zoomed"} from the last time it was closed / moved
 
 
-FRAME_EXTRA = 40          # the title bar and borders Windows adds round the window's inside size
+FRAME_EXTRA = 40          # the title bar and borders the window manager adds round the window's inside size
 
 
 MIN_WINDOW = (720, 480)   # the window can be dragged this small (the panel scrolls); it opens big enough for every tab
@@ -40,6 +40,7 @@ def _work_area_at(root, x, y):
 
 
 def _primary_work_area(root):
+    """Work area (left, top, right, bottom) of the main screen, or all of it when the desktop doesn't say."""
     try:
         area = tuple(int(v) for v in res_mod._work_area())
         if len(area) == 4 and area[2] > area[0] and area[3] > area[1]:
@@ -83,15 +84,20 @@ def place_window(root, need_w, need_h, roomy_h):
     root.geometry(f"{w}x{h}+{sx}+{sy}")
     if saved.get("zoomed"):
         try:
-            root.state("zoomed")
+            root.attributes("-zoomed", True)
         except tk.TclError:
             pass
+
+
+def is_maximised(root):
+    """True while the window is maximised. On X11 that is an attribute; root.state() says "normal" either way."""
+    return root.getboolean(root.attributes("-zoomed"))
 
 
 def keep_window_fitting(root, need_w, need_h):
     """After a section opens (or the window is rebuilt): grow the window if what it shows no longer fits."""
     try:
-        if root.state() != "normal":
+        if root.state() != "normal" or is_maximised(root):
             return
         root.update_idletasks()
         g = _parse_geometry(root.geometry())

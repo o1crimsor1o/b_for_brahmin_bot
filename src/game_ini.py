@@ -15,6 +15,7 @@ import shutil
 
 import paths
 
+# Used by both the Control Panel and the bot.
 log = logging.getLogger("Fo76Bot")
 
 DISPLAY_KEYS = ("iSize H", "iSize W", "iLocation X", "iLocation Y", "bFull Screen", "bBorderless")   # [Display]
@@ -25,6 +26,10 @@ class IniText:
     """A file's lines without their line endings, plus what it takes to write them back the same way."""
 
     def __init__(self, path):
+        """Read the file. A missing one starts empty, with CRLF line endings.
+
+        Raises OSError when the file exists but can't be read.
+        """
         self.path = path
         try:
             with open(path, "rb") as f:

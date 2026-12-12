@@ -6,6 +6,7 @@ ASCII art for the launcher's terminal. Plain ASCII only, so it shows the same in
 """
 import sys
 
+# The two-headed brahmin shown when a bot starts.
 BRAHMIN_HEADS = r"""
        \\_                    _//      \\_                    _//
          \\__              __//          \\__              __//
@@ -24,6 +25,7 @@ BRAHMIN_HEADS = r"""
                                   |  |
 """
 
+# The app's name in block letters.
 BANNER = r"""
      ___    __           ___          _          _
     | _ )  / _|___ _ _  | _ )_ _ __ _| |_  _ __ (_)_ _
@@ -33,6 +35,7 @@ BANNER = r"""
 
 
 def boxed(text, width=62):
+    """`text` centred in a three-line frame `width` characters wide."""
     line = "+" + "=" * (width - 2) + "+"
     inner = f"*  *  *   {text}   *  *  *"
     return "\n".join([line, "|" + inner.center(width - 2) + "|", line])

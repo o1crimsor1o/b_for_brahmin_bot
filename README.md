@@ -19,6 +19,12 @@
 
 <p align="center"><img src="docs/control-panel.png" alt="The Control Panel: event priority, operations priority, current action and session stats in pink on aubergine" width="88%"></p>
 
+The full-colour Control Panel header and window icon use the shared pink badge. See the [Control Panel branding plan](docs/branding-plan.md) for the artwork rollout.
+
+## Which Brahmin app do I need?
+
+Use **Bot** for the in-game actions listed below. To choose mods for your own game, use [B for Brahmin Manager](https://github.com/o1crimsor1o/b_for_brahmin). To share a pack or install one a friend sent you, see [Publisher and Pack Installer](https://github.com/o1crimsor1o/b_for_brahmin_downloader). To find an item across your characters, use [B for Brahmin Item Search](https://github.com/o1crimsor1o/b_for_item_search).
+
 ## What it does
 
 | | |
@@ -45,12 +51,20 @@ The first run installs what's missing (it shows the one `sudo` command and asks 
 distro it keeps a private copy in `runtime/` instead) and adds **B for Brahmin Bot** to your app menu. Then press
 **Start event bot**: the game, its settings file and Tesseract are found by themselves.
 
+To install the Bot as a system package instead, run `make deb`, `make rpm` or `make aur` in the checkout, install the
+package from `dist/`, and start **B for Brahmin Bot** from the app menu or `b-for-brahmin-bot` in a terminal. The
+first start still downloads the Bot's Python packages, into `~/.local/share/brahmin/runtime`.
+
 **You need:** Linux (X11, or Wayland with XWayland) · Fallout 76 on Steam / Proton, played once, in Borderless or
 Windowed · Python 3 with Tk, Tesseract, libX11 and libXtst (`brahmin.sh` checks).
 
 > [!TIP]
 > On Wayland, Fallout 76 has to run as an X11 window. `./brahmin.sh --steam-options` sets the launch option that
 > does it (`PROTON_ENABLE_WAYLAND=0 %command%`), or add it yourself in Steam › Fallout 76 › Properties.
+
+## If you get stuck
+
+Open **Hints** in the Control Panel for help with the selected tab. Use **Configuration → Check health** to see why the Bot is not ready. In a terminal, `./brahmin.sh --doctor` prints a short checklist. You can also read the [field guide](docs/guide.md) or run `man -l docs/b-for-brahmin-bot.1` from this folder.
 
 ## Hotkeys
 
@@ -79,6 +93,10 @@ like the game, is in front; the panel's buttons always work.
 failed, with your S.C.O.R.E. level. The display colour is **Brahmin** by default, or a one-colour Pip-Boy look
 (green, amber, blue, white, red, or your own).
 
+## Security check
+
+UniMap setup checks archive contents and keeps your existing settings. See the [family security check](https://github.com/o1crimsor1o/b_for_brahmin_downloader/blob/development/docs/security-audit.md) for what was tested and what is still open.
+
 ## Learn more
 
 - **[Field guide](docs/guide.md)**: how every part works, from the Scrap Bot's bench walk to how emotes are learned.
@@ -87,6 +105,6 @@ failed, with your S.C.O.R.E. level. The display colour is **Brahmin** by default
 
 Your settings, logs and stats live in `~/.local/share/brahmin/`, so the app folder can be replaced or `git pull`ed
 freely. Contributing: run `tools/check.py` before you commit (`git config core.hooksPath tools/hooks` does it for
-you); `CLAUDE.md` has the architecture notes.
+you), document everything you add, and see `CLAUDE.md` for the architecture notes and the documentation rules.
 
-<p align="center"><sub>All artwork is original, drawn by <code>tools/brahmin_art.py</code>.</sub></p>
+<p align="center"><sub>All artwork is original: the badge, icon and banner come from the B for Brahmin branding repository, the rest is drawn by <code>tools/brahmin_art.py</code>.</sub></p>

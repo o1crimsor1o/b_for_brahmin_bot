@@ -1,7 +1,10 @@
 """
 The social menu and the game's menus: which social tab is selected and getting to one, the HUD team panel (who is
 on the team, who to greet), the Public Teams cards (walking them, joining one), selecting a friend's row, and the
-main menu / play select screens. Split out of testmain.py; nothing here keeps bot state.
+main menu / play select screens.
+
+Split out of testmain.py. The bot's own state is on bot_state.S; only what these menus need is kept here: who was
+greeted, the friends' last seen status and the main menu guesses.
 """
 import time
 
@@ -13,7 +16,7 @@ import scrap_vision as sv   # scrap / workbench menu reading (shared with the Sc
 import team_vision as tv    # HUD team panel names + "<name> joined the team." notice
 import menu_vision as mv    # main menu (which item is highlighted) + play select screen, without the INFO badge
 from event_data import norm_text
-from game import (GAME_REGION, _menu_frame, _needle, find_any, grab_frame, icon_exists, inputs, invalidate_frame,
+from game import (GAME_REGION, _needle, find_any, grab_frame, icon_exists, inputs, invalidate_frame,
                   logger, menu_frame, resource_path)
 from screen_text import social_tab_from_matches, team_bonus_multiplier
 from friend_rows import FRIEND_NAME_MIN_LEN, norm_friend_name, same_friend
@@ -21,6 +24,7 @@ from map_screen import (PLAYER_ON_TEAM_ICON, PLAYER_TEAM_BONUS_ICON, TEAM_LABEL_
                         team_panel_origin)
 
 
+# The main menu's "V) INFO" badge, as older versions of the game draw it.
 MENU_ICONS = ["icons/menuicon.png", "icons/fo1menuicon.png"]
 
 
@@ -39,7 +43,7 @@ FRIEND_TAB_ICONS = {  # checked in this order
 FRIEND_ROW_STEP_WAIT = 0.4          # seconds after a Down before reading the newly selected row
 
 
-TEAM_GREET_COOLDOWN = 180       # seconds before the same friend can be greeted again (safety net; was 600, which
+TEAM_GREET_COOLDOWN = 180       # seconds before the same friend can be greeted again (a safety net)
 
 
 team_greet = {"present": {}, "greeted": {}, "last_read": 0.0, "seeded": False,
@@ -77,6 +81,7 @@ def tab_is_framed(icon, pos, need=0.5):
         x0, y0 = int(pos[0] - GAME_REGION[0] - w // 2), int(pos[1] - GAME_REGION[1] - h // 2)
 
         def yellow(a):
+            """The frame's yellow, as a mask."""
             return (a[..., 0] > 140) & (a[..., 1] > 110) & (a[..., 2] < 120) & (a[..., 0] - a[..., 2] > 60)
         rows = [r for r in range(h) if yellow(needle[r]).mean() > 0.6]     # the frame's top / bottom lines
         if not rows:
@@ -196,6 +201,7 @@ MENU_GUESS_MAX = 2          # main menu guesses from full-screen words that didn
 MENU_GUESS_PAUSE = 120      # then no such guess for this long (the real main menu is still found by its bar / badge)
 
 
+# Wrong guesses in a row, and when the last one was.
 _menu_guess = {"fails": 0, "t": 0.0}
 
 
@@ -230,6 +236,7 @@ def find_friend_tab():
 SOCIAL_TAB_ORDER = ["friends", "team", "public", "recent"]   # left to right in the social menu
 
 
+# Tab names for the log.
 SOCIAL_TAB_LABELS = {"recent": "Recent", "friends": "Friends", "team": "Team", "public": "Public Teams"}
 
 
@@ -304,6 +311,7 @@ def go_to_friends_tab(tab=None):
     return False
 
 
+# What the bot last saw of each friend; every change goes to the panel's Friends tab.
 friend_board = friend_status.Board(on_change=lambda snap: live_status.post("friends", snap))
 
 
@@ -360,6 +368,7 @@ FRIEND_TEAM_JOIN_WAIT = 5.0      # seconds after the click for a box / the join 
 TEAM_CARD_STEPS = 30          # arrow presses at most while walking the Public Teams cards (scrolling included)
 
 
+# The card grid on the Public Teams page: left, top, width, height.
 TEAM_GRID_REGION = (955, 180, 315, 470)
 
 
@@ -381,12 +390,12 @@ def walk_team_cards():
     where it is; if a press ever lands on another social menu tab, it goes straight back and stops.
     """
     import numpy as np
-    f = _menu_frame()
+    f = menu_frame()
     sel = tv.selected_team_card(f)
     if sel is None:
         inputs.arrow("down")              # the grid may not have the selection yet
         time.sleep(0.4)
-        f = _menu_frame()
+        f = menu_frame()
         sel = tv.selected_team_card(f)
         if sel is None:
             logger.info("Public Teams: no selected card to start from.")
@@ -402,7 +411,7 @@ def walk_team_cards():
         before = team_grid_signature(f)
         inputs.arrow(key)
         time.sleep(0.4)
-        f = _menu_frame()
+        f = menu_frame()
         new = tv.selected_team_card(f)
         if new is None and tv.social_tab_label(f) not in (None, "public"):
             # Left / Right past the edge of the 2 columns switches the social menu TAB: straight back, and stop
@@ -430,7 +439,7 @@ def join_team_click():
     end = time.time() + FRIEND_TEAM_JOIN_WAIT
     while time.time() < end:
         time.sleep(0.5)
-        f = _menu_frame()
+        f = menu_frame()
         box = sv.popup_box(f)
         if box is None:
             continue
@@ -452,7 +461,7 @@ def join_team_click():
 def select_visible_friend_row(k):
     """Move the Friends selection onto visible row k (Up / Down from the selected row). True once it is there."""
     for _ in range(3):
-        s0 = tv.friend_selected_row(_menu_frame())
+        s0 = tv.friend_selected_row(menu_frame())
         if s0 is None:
             return False
         if s0 == k:
@@ -462,4 +471,4 @@ def select_visible_friend_row(k):
             inputs.arrow(key)
             time.sleep(0.25)
         time.sleep(FRIEND_ROW_STEP_WAIT)
-    return tv.friend_selected_row(_menu_frame()) == k
+    return tv.friend_selected_row(menu_frame()) == k

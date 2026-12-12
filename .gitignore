@@ -1,9 +1,41 @@
-runtime/
+# Launcher-managed runtime
+/runtime/
+
+# Python bytecode, virtual environments, and tool caches
 __pycache__/
-# left behind by versions before 2.3 (state now lives in ~/.local/share/brahmin/)
+*.pyc
+/.venv/
+/venv/
+.pytest_cache/
+.ruff_cache/
+
+# Legacy runtime state, logs, and caches
 config.json
 fo76bot.log*
+panel.log*
 picture_cache/
 debug/
 friend_icons/
-/*.json
+/event_stats.json
+/event_loading_cards.json
+/event_priority.json
+/do_not_scrap.json
+/do_not_scrap_cache.json
+/emote_wheel.json
+
+# Local environment files
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# OS metadata and editor swap files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+
+# Package builds (make deb / rpm / aur)
+/dist/

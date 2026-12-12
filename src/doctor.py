@@ -15,13 +15,18 @@ import sys
 
 import paths
 
+# A check's verdict.
 OK, WARN, FAIL = "OK", "WARN", "FAIL"
+# Size of the game window while the bot runs.
 BOT_SIZE = (1280, 800)
+# (title, function) of every check, in the order they are shown.
 CHECKS = []
 
 
 def check(title):
+    """Decorator: add a function returning (OK / WARN / FAIL, message) to CHECKS."""
     def wrap(fn):
+        """Register the function and return it unchanged."""
         CHECKS.append((title, fn))
         return fn
     return wrap
@@ -29,6 +34,7 @@ def check(title):
 
 @check("Python packages")
 def packages():
+    """Every Python package the bot needs can be imported."""
     missing = []
     for mod in ("numpy", "cv2", "PIL", "pytesseract", "psutil", "requests"):
         try:
@@ -42,6 +48,7 @@ def packages():
 
 @check("X display")
 def display():
+    """There is an X display and it opens."""
     if not os.environ.get("DISPLAY"):
         if os.environ.get("WAYLAND_DISPLAY"):
             return FAIL, "DISPLAY is empty: enable XWayland, or log in to an X11 session"
@@ -56,14 +63,16 @@ def display():
 
 @check("Keys and mouse (XTest)")
 def xtest():
+    """The X server can be sent keys and mouse events."""
     import x11
     if not os.environ.get("DISPLAY") or not x11.screen_size():
         return FAIL, "needs an X display (see above)"
     return (OK, "available") if x11.xtest_ok() else (FAIL, "the X server has no XTest extension (install libXtst)")
 
 
-@check("Global hotkeys (F4-F7)")
+@check("Global hotkeys (F4-F8)")
 def hotkeys():
+    """pynput can listen for the global hotkeys."""
     try:
         importlib.import_module("pynput.keyboard")
     except Exception as e:
@@ -76,6 +85,7 @@ def hotkeys():
 
 @check("Tesseract")
 def tesseract():
+    """Tesseract runs and has its English data."""
     import autodetect
     import settings
     path = settings.load_config().get("tesseract_path") or autodetect.tesseract()
@@ -94,6 +104,7 @@ def tesseract():
 
 @check("Fallout 76 install")
 def install():
+    """The game and its Fallout76Prefs.ini are found."""
     import autodetect
     import settings
     cfg = settings.load_config()
@@ -108,6 +119,7 @@ def install():
 
 @check("Steam launch option")
 def steam_option():
+    """The launch option that keeps the game on XWayland is set."""
     script = os.path.join(paths.PROJECT_DIR, "launcher", "linux_steam_options.py")
     rc = subprocess.run([sys.executable, script, "check"], capture_output=True, timeout=30).returncode
     if rc == 0:
@@ -119,6 +131,7 @@ def steam_option():
 
 @check("UniMap (Walk to a scrap bench)")
 def unimap():
+    """UniMap is installed (only the walk to a bench needs it)."""
     import autodetect
     import settings
     import unimap_install
@@ -130,6 +143,7 @@ def unimap():
 
 @check("Game Custom.ini")
 def custom_ini_check():
+    """The bot's Custom.ini is in place."""
     import autodetect
     import custom_ini
     import settings
@@ -141,6 +155,7 @@ def custom_ini_check():
 
 @check("Game window")
 def game_window():
+    """The game window is there, at the bot's size."""
     import desktop
     import game
     win = desktop.find_window()
@@ -157,6 +172,7 @@ def game_window():
 
 @check("Screen capture")
 def capture():
+    """The game window can be captured and isn't black."""
     import desktop
     if not desktop.find_window():
         return WARN, "skipped (no game window)"
@@ -170,6 +186,7 @@ def capture():
 
 @check("Settings and state folder")
 def state():
+    """The state folder is writable, the runtime folder private, and no file was found damaged."""
     import settings
     d = paths.state_dir()
     if not os.access(d, os.W_OK):
@@ -204,6 +221,7 @@ def run(checks=CHECKS, out=print):
 
 
 def main():
+    """Run every check and print the result. Returns the exit code."""
     print("\n  B for Brahmin Bot health check\n")
     failed = run()
     print(f"\n  {'All good.' if not failed else f'{failed} problem(s) above need fixing.'}\n")

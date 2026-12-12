@@ -29,6 +29,10 @@ from difflib import SequenceMatcher
 from event_data import (SEASONAL_EVENTS, HEAD_HUNT, NUKE_EVENTS, OTHER_PUBLIC_EVENTS, AREA_TRIGGERED_EVENTS,
                         UNVERIFIED_EVENTS, classify_event_kind, KIND_MUTATED, KIND_LABELS, norm_text)
 
+# The bot's log.
+log = logging.getLogger("Fo76Bot")
+
+# In the state folder.
 LEARN_FILE = "event_loading_cards.json"
 INTENT_MAX_AGE = 150          # a join intent older than this is not what a loading screen belongs to
 NO_CARD_KNOWN_AFTER = 3       # loaded this many times without a card (and never with one): has no card
@@ -82,15 +86,18 @@ CARD_PHRASES = {
     "Invaders from Beyond": ["zetan", "invaders from beyond"],
 }
 
+# Words too common to tell cards apart.
 _STOP = set("a an the of to and in on at for is are be by it its your you with from as that this or into up any "
             "will when while each event details".split())
 
 
 def display_name(name):
+    """An event's full name."""
     return DISPLAY.get(name, name)
 
 
 def _toks(text):
+    """The text's words, normalised."""
     return norm_text(str(text or "")).split()
 
 
@@ -115,6 +122,7 @@ def _name_in(tokens, name):
 
 
 def _content(tokens):
+    """The words that say something about the event."""
     return {t for t in tokens if len(t) >= 4 and t not in _STOP}
 
 
@@ -122,6 +130,7 @@ class LoadingContext:
     """The bot's notion of 'what am I loading into'. One per bot run; persists what it learns."""
 
     def __init__(self, path=None, clock=time.time, log=None):
+        """`path`, `clock` and `log` are for tests; the bot uses the state folder and the real time."""
         self.path = path or paths.state(LEARN_FILE)
         self.clock = clock
         self.log = log
@@ -134,20 +143,30 @@ class LoadingContext:
 
     # ------------------------------------------------ persistence
     def _load(self):
+        """What was learned before, {event name: {"card", "no_card", "words"}}; {} if there is nothing readable."""
         try:
             with open(self.path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            return data.get("events", {}) if isinstance(data, dict) else {}
-        except Exception:
-            return {}
+            if isinstance(data, dict) and isinstance(data.get("events", {}), dict):
+                return data.get("events", {})
+            paths.quarantine(self.path, log, "not a list of learned cards")
+        except FileNotFoundError:
+            pass                                       # nothing learned yet
+        except ValueError as e:
+            paths.quarantine(self.path, log, e)        # never let the next _save() write over it
+        except OSError as e:
+            log.warning(f"Couldn't read the learned loading cards: {e}")
+        return {}
 
     def _save(self):
+        """Write what was learned. A failure is logged."""
         try:
             paths.write_atomic(self.path, json.dumps({"events": self.learned}, indent=1))
         except OSError as e:
-            logging.getLogger("Fo76Bot").warning(f"Couldn't save the learned loading cards: {e}")
+            log.warning(f"Couldn't save the learned loading cards: {e}")
 
     def has_no_card(self, name):
+        """True if this event has loaded NO_CARD_KNOWN_AFTER times or more and never showed a card."""
         e = self.learned.get(display_name(name) if name else "", {})
         return e.get("no_card", 0) >= NO_CARD_KNOWN_AFTER and e.get("card", 0) == 0
 
@@ -158,6 +177,7 @@ class LoadingContext:
                        "t": self.clock()}
 
     def current_intent(self):
+        """The last note_intent, unless it is older than INTENT_MAX_AGE."""
         if self.intent and self.clock() - self.intent["t"] <= INTENT_MAX_AGE:
             return self.intent
         return None
@@ -197,6 +217,7 @@ class LoadingContext:
 
     @staticmethod
     def _result(event, toks, how):
+        """An identify() result for `event`; a card that says "mutated" makes it a mutated event."""
         kind, _ = classify_event_kind(event)
         if "mutated" in toks[:TITLE_WINDOW + 6]:
             kind = KIND_MUTATED
@@ -248,6 +269,7 @@ class LoadingContext:
         return result
 
     def _decide(self, final):
+        """The answer for this load from the card and the intent. See the module docstring for the rules."""
         intent = self.current_intent()
         src = intent["source"] if intent else None
         want = intent["name"] if intent else None
@@ -264,6 +286,7 @@ class LoadingContext:
                 "mismatch": False, "card_seen": self.card_seen}
 
     def _learn(self, result):
+        """Count the load with or without a card, and keep the longest card text."""
         name = result["event"]
         if not name:
             return

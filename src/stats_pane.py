@@ -17,21 +17,28 @@ import event_data as ed
 import event_stats
 import theme as T
 
+# The live palette. set_palette updates it in place, so this stays current.
 P = T.P
+# The table's columns. No result = joined, but no completed / failed banner was seen.
 COLS = ("Joined", "Completed", "Failed", "No result")
+# Secondary text colour, and each column's colour; kept current by _colors.
 SUB, COL_COLORS = None, {}
 
 
 def _colors():   # rebuilt whenever the display colour changes
+    """Refresh SUB and COL_COLORS. Runs again whenever the display colour changes."""
     global SUB
     SUB = P["text_dim"]
     COL_COLORS.update({"Joined": P["text"], "Completed": P["green"], "Failed": P["red"], "No result": SUB})
 
 
 T.on_palette(_colors)
+# Event kind -> its name in the narrow table.
 SHORT_LABELS = {0: "Seasonal", 1: "Head Hunt", 2: "Mutated", 3: "Nuke", 4: "Other public", 5: "Infestation"}
 N_KINDS = len(SHORT_LABELS)       # the table has one row per kind, then the Total row
+# Milliseconds between looks at the stats file.
 REFRESH_MS = 2000
+# How many earlier sessions can be shown.
 HISTORY_CHOICES = ("Off", "1", "3", "5", "10", "15", "20")
 DEFAULT_HISTORY = 5
 FADE_NEWEST, FADE_OLDEST = 0.62, 0.16   # how much of a row's colour shows (the rest is the panel behind it)
@@ -66,6 +73,7 @@ def score_line(score):
 
 
 def span_text(sess):
+    """When a session ran and for how long: "14:05 (1h20)", with the date in front when it wasn't today."""
     started = sess.get("started") or 0
     ended = sess.get("updated") or started
     mins = int(max(0, ended - started) // 60)
@@ -76,6 +84,7 @@ def span_text(sess):
 
 
 def parse_history_choice(v):
+    """A dropdown choice ("Off", "5") or saved number as a count from 0 to HISTORY_MAX; nonsense gives the default."""
     try:
         return 0 if str(v) == "Off" else max(0, min(event_stats.HISTORY_MAX, int(v)))
     except (TypeError, ValueError):
@@ -83,7 +92,9 @@ def parse_history_choice(v):
 
 
 class StatsPane(T.Panel):
+    """The Session Stats box. It only reads event_stats.json, and keeps refreshing until it is destroyed."""
     def __init__(self, master, is_running=None, text="Session Stats", history=DEFAULT_HISTORY, on_history=None, **kw):
+        """`history` is how many earlier sessions to show; on_history(choice) runs when the player changes it."""
         super().__init__(master, text=text, padx=10, pady=8)
         self.is_running = is_running or (lambda: False)
         self.on_history = on_history
@@ -128,7 +139,7 @@ class StatsPane(T.Panel):
         self.hist_var = tk.StringVar(value="Off" if self.history_len == 0 else str(self.history_len))
         T.Dropdown(head, self.hist_var, HISTORY_CHOICES, command=self._history_changed, width=4).pack(side="right")
         tk.Label(head, text="Show:", font=T.FONT["small"], bg=bg, fg=SUB).pack(side="right", padx=(0, 4))
-        # The earlier sessions scroll (more than a few, and they don't push High Scores off the bottom).
+        # The earlier sessions scroll (more than a few, and they don't push the lines below off the bottom).
         holder = tk.Frame(self.body, bg=bg, highlightthickness=0)
         holder.pack(fill="x")
         self.hist_canvas = tk.Canvas(holder, bg=bg, highlightthickness=0, bd=0, height=HIST_VIEW_H)
@@ -148,10 +159,8 @@ class StatsPane(T.Panel):
                 row[col].grid(row=i, column=c, sticky="e", padx=(10, 0))
             self.hist_rows.append(row)
         self.hist_inner = inner
-        for w in (self.hist_canvas, inner):
-            w.bind("<MouseWheel>", self._hist_wheel)
-            w.bind("<Button-4>", self._hist_wheel)
-            w.bind("<Button-5>", self._hist_wheel)
+        for w in (self.hist_canvas, inner, *inner.winfo_children()):     # the labels cover the canvas: they need it too
+            T.bind_wheel(w, self._hist_wheel)
         self.hist_note = tk.Label(self.body, text="", font=T.FONT["small"], anchor="w", bg=bg, fg=SUB)
         self.hist_note.pack(fill="x")
 
@@ -165,6 +174,7 @@ class StatsPane(T.Panel):
 
     # ------------------------------------------------------------------ data
     def _load(self):
+        """Read the stats file if it changed since the last look."""
         path = event_stats.stats_path()
         try:
             mtime = os.path.getmtime(path)
@@ -177,6 +187,7 @@ class StatsPane(T.Panel):
                 self._mtime, self._data = mtime, data
 
     def _history_changed(self, v):
+        """The dropdown changed: save it and redraw the earlier sessions."""
         self.history_len = parse_history_choice(v)
         self._shown_sig = None
         if self.on_history:
@@ -187,6 +198,7 @@ class StatsPane(T.Panel):
         self._show_history(event_stats.all_history(self._data))
 
     def _refresh(self):
+        """Redraw everything from the file, then come back in REFRESH_MS."""
         if not self.winfo_exists():
             return
         self._load()
@@ -258,6 +270,7 @@ class StatsPane(T.Panel):
         self._hist_rescroll()
 
     def _hist_rescroll(self):
+        """Let the list scroll over exactly the rows showing."""
         try:
             self.hist_canvas.update_idletasks()
             self.hist_canvas.configure(scrollregion=self.hist_canvas.bbox("all"))
@@ -276,11 +289,11 @@ class StatsPane(T.Panel):
             pass
 
     def _hist_wheel(self, e):
+        """Scroll the earlier sessions, when there are more than fit."""
         try:
             first, last = self.hist_canvas.yview()
             if first <= 0.0 and last >= 1.0:
                 return
-            step = -1 if getattr(e, "delta", 0) > 0 or getattr(e, "num", 0) == 4 else 1
-            self.hist_canvas.yview_scroll(step, "units")
+            self.hist_canvas.yview_scroll(T.wheel_step(e), "units")
         except tk.TclError:
             pass

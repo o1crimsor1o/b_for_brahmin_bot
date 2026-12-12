@@ -15,10 +15,13 @@ import time
 
 import x11
 
+# The game's window titles: the Steam build, then the Game Pass one.
 GAME_TITLES = ("Fallout76", "Project76")
 GAME_TTL = 1.0              # the game window is looked up at most this often
+# game_window()'s cache: the window id and when it was looked up.
 _game = {"win": 0, "t": 0.0}
 
+# A match in pixels, as returned by locate_all.
 Box = collections.namedtuple("Box", "left top width height")
 
 
@@ -53,34 +56,42 @@ def game_origin():
 
 
 def activate(win):
+    """Bring a window to the front with the keyboard focus."""
     x11.activate(win)
 
 
 def active_window():
+    """The window that has the focus, or 0."""
     return x11.active()
 
 
 def is_minimized(win):
+    """True if the window is minimised."""
     return bool(x11.is_minimized(win))
 
 
 def is_maximized(win):
+    """True if the window is maximised."""
     return bool(x11.is_maximized(win))
 
 
 def move_resize(win, x=None, y=None, w=None, h=None):
+    """Move and / or resize a window's inside, in screen pixels; None keeps that value."""
     x11.move_resize(win, x, y, w, h)
 
 
 def is_decorated(win):
+    """True if the window has a title bar and borders."""
     return bool(x11.is_decorated(win))
 
 
 def set_decorated(win, on):
+    """Turn the window's title bar and borders on or off."""
     x11.set_decorated(win, on)
 
 
 def screen_size():
+    """(width, height) of the screen in pixels."""
     return x11.screen_size()
 
 
@@ -125,7 +136,8 @@ def grab(region=None):
 
 
 def _as_bgr(img, gray):
-    """A picture (PIL image, RGB array or file path) as a contiguous OpenCV array (BGR, or grey)."""
+    """A picture as a contiguous OpenCV array, BGR or grey. Takes a PIL image (RGB), a file path, or an array already in
+    OpenCV's order, which is only made grey if asked."""
     import cv2
     import numpy as np
     from PIL import Image
@@ -165,6 +177,7 @@ def locate_all(needle, haystack, confidence=0.999, grayscale=False, region=None,
 
 
 def center(box):
+    """(x, y) of a Box's middle."""
     return int(box[0] + box[2] / 2), int(box[1] + box[3] / 2)
 
 
@@ -173,6 +186,7 @@ def center(box):
 # Enter and /, right Ctrl / Alt, the Windows and menu keys.
 EXTENDED_EVDEV = {0x48: 103, 0x50: 108, 0x4B: 105, 0x4D: 106, 0x1C: 96, 0x1D: 97, 0x38: 100, 0x47: 102, 0x4F: 107,
                   0x49: 104, 0x51: 109, 0x52: 110, 0x53: 111, 0x35: 98, 0x5B: 125, 0x5C: 126, 0x5D: 127}
+# X mouse button numbers; the wheel is buttons 4 and 5.
 LEFT, MIDDLE, RIGHT = 1, 2, 3
 WHEEL_UP, WHEEL_DOWN = 4, 5
 
@@ -184,16 +198,19 @@ def keycode(scan, extended=False):
 
 
 def key(scan, down, extended=False):
+    """Press or release a key by set-1 scan code. A code with no X key does nothing."""
     kc = keycode(scan, extended)
     if kc:
         x11.key(kc, down)
 
 
 def button(n, down):
+    """Press or release a mouse button."""
     x11.button(n, down)
 
 
 def move_rel(dx, dy):
+    """Move the pointer by (dx, dy) pixels."""
     if dx or dy:
         x11.move_rel(dx, dy)
 

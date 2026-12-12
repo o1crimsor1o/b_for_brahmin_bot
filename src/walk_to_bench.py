@@ -10,18 +10,18 @@ WalkToScrapBench: get the Scrap Bot to a scrap bench on its own (Whitespring Mal
      Box doesn't show: Tab, look where we are, and get back to it.
      NEVER pays caps (this fast travel is free): before every Enter the screen is checked for a Pay Caps prompt;
      one on screen is declined (No / Esc) and the walk fails -> event bot.
-  5. Wait for the load, then 2 s, stand up if crouching ([ HIDDEN ]: Ctrl). Walk: W 17 s, then on to the end of the hallway by the view
-     (opposite Artisan's Corner, the 2nd door), D 12.7 s (workroom), W 3.3 s (chemistry station),
-     D 2.2 s (power armor station).
+  5. Wait for the load, then 2 s, stand up if crouching ([ HIDDEN ]: Ctrl). Walk: W 17 s, then on to the end of the
+     hallway by the view (opposite Artisan's Corner, the 2nd door), D 12.7 s (workroom), W 3.3 s (chemistry
+     station), D 2.2 s (power armor station).
   6. A SCRAP ITEMS prompt on screen = success. Not there: a few small steps around, looking for it after each.
 
-Checkpoints (tests/screens, icons/walk/*.png) are only LOGGED as confirmed / unsure: lag shifts the position and
-enemies can stand in the view, so the walk always finishes and only the prompt decides. Any other failure raises
-WalkFailed; the Scrap Bot then falls back to the event bot.
+Checkpoints (icons/walk/*.png) are only LOGGED as confirmed / unsure: lag shifts the position and enemies can stand
+in the view, so the walk always finishes and only the prompt decides. Any other failure raises WalkFailed; the Scrap
+Bot then falls back to the event bot.
 
 Auto Scrap Bot: Walker(checkpoint=fn) calls fn(where) once the Whitespring Mall has loaded, after every walk leg
 (hallway, workroom, chemistry station, power armor station) and after an event the walk had to run. fn looks at
-the starred friend and raises (scrapbot.FriendBack) to stop the walk when he is back; otherwise the walk goes on.
+the starred friend and raises (scrapbot.FriendBack) to stop the walk when they are back; otherwise the walk goes on.
 """
 import os
 import paths
@@ -44,9 +44,11 @@ import screen_text
 import map_screen
 import bot_state
 
+# The bot's own log and input sender.
 logger = game.logger
 inputs = game.inputs
 
+# Down presses from the top of the Quick FT panel to TARGET_ROW.
 DOWNS_TO_NORTH_ENTRANCE = 15
 UNIMAP_TITLE_REGION = (1040, 125, 240, 40)      # "UniMap: Quick FT"
 UNIMAP_PANEL_X = (1045, 1245)                   # x range of the panel rows (highlight bar search)
@@ -77,20 +79,17 @@ CHECKPOINT_MATCH = 0.70     # template search score: same spot >= ~0.85 even shi
 EVENT_TIMEOUT = 30 * 60     # "run one event": give up waiting for it to finish after this long
 SEARCH_REGION = (250, 40, 780, 620)  # where they are looked for (no quest tracker / team panel / bottom HUD)
 SCALES = (0.85, 0.93, 1.0, 1.08, 1.17)
-# The hallway mark (icons/walk/ws_hallway.png = tests/screens/WsHallwayCheckpoint.png): where the hallway leg must
-# END. The bot used to walk past it, and the loose 5-scale match still said "confirmed" (a view a few metres too far
-# scored 0.73 > 0.70). Matched TIGHT here (at the mark 0.96, too far 0.67, hallway start 0.55), and if the leg ends
-# off the mark the bot walks BACK in short steps until it matches (forward instead if it turns out to be short).
+# The older way to end the hallway leg, kept behind HALLWAY_SETTLE: match the hallway mark (icons/walk/ws_hallway.png)
+# TIGHT (at the mark 0.96, a few metres too far 0.67, hallway start 0.55; the loose 5-scale match gave "too far" 0.73)
+# and walk BACK in short steps until it matches, or forward if the leg turns out to be short.
 HALLWAY_SCALES = (0.96, 1.0, 1.04)
 HALLWAY_MATCH = 0.80
 HALLWAY_STEP = 0.3          # seconds per step
 HALLWAY_BACK_STEPS = 14
 HALLWAY_FWD_STEPS = 10
-# OFF: the W leg's time is what places the bot, the hallway view is only LOGGED. The seek used to run on every walk:
-# the leg ended in the right spot, the tight match scored it 0.68-0.78 (under HALLWAY_MATCH = 0.80, because enemies,
-# ghosts and lag move the score by 0.1+ with the bot standing still), so the bot "corrected" itself 1.5 s forward and
-# every later leg started from the wrong place. Turn it on only if a score that separates "on the mark" from "past
-# it" is ever found; the seek itself (settle_on_hallway_mark) and its tests are kept.
+# OFF, and not reached while HALLWAY_SEEK (below) is on, which replaced it. On the right spot the tight match scored
+# 0.68-0.78 (under HALLWAY_MATCH = 0.80: enemies, ghosts and lag move the score by 0.1+ with the bot standing still),
+# so the bot "corrected" itself 1.5 s forward and every later leg started from the wrong place.
 HALLWAY_SETTLE = False
 
 
@@ -100,6 +99,7 @@ class WalkFailed(Exception):
 
 # ---------------------------------------------------------------- screen reading (frames are 800x1280 RGB arrays)
 def frame():
+    """A fresh screenshot of the game window."""
     game.invalidate_frame()
     return sv.to_frame(game.grab_frame())
 
@@ -110,6 +110,7 @@ def bench_prompt(f=None):
 
 
 def unimap_open(f):
+    """True if the UniMap: Quick FT panel is open."""
     t = sv.ocr(f, UNIMAP_TITLE_REGION, psm=7, scale=3)
     return "quick" in t or "unimap" in t or "unmap" in t
 
@@ -151,10 +152,12 @@ def ft_box(f):
     return text, (sv.ocr(f, ob, psm=7, scale=3).split(" | ")[0] if ob else "")
 
 
+# Checkpoint name -> its reference picture in grey.
 _templates = {}
 
 
 def _template(name):
+    """A checkpoint's reference picture (icons/walk/<name>.png) in grey, loaded once."""
     if name not in _templates:
         from PIL import Image
         path = game.resource_path(os.path.join("icons", "walk", f"{name}.png"))
@@ -194,10 +197,11 @@ HALLWAY_SEEK_STEP = 0.4                    # seconds of W per step
 HALLWAY_SEEK_MAX_STEPS = 18                # 7.2 s of extra walking at most (the worst seen: ~3 s short)
 HALLWAY_BLIND_STEPS = 6                    # view never matched: 6 x 0.4 s past the 17 s leg = the human's 19.5 s
 HALLWAY_SEEK_BACK_STEPS = 8               # ended past the spot: look this far back
-HALLWAY_SEEK = True
+HALLWAY_SEEK = True                        # finish the hallway leg with seek_hallway_end
 
 
 def _end_gray(f):
+    """The part of the view the end-of-hallway reference covers, in grey at 1/4 size."""
     x, y, w, h = HALLWAY_END_REGION
     g = cv2.cvtColor(np.ascontiguousarray(np.asarray(f)[y:y + h, x:x + w, :3]), cv2.COLOR_RGB2GRAY)
     return cv2.resize(g, (w // 4, h // 4), interpolation=cv2.INTER_AREA).astype(np.float32)
@@ -278,6 +282,7 @@ def seek_hallway_end(press, score, log=None, step=HALLWAY_SEEK_STEP, max_steps=H
     return best
 
 
+# Texts of the normal game HUD.
 HUD_WORDS = ("stimpak", "treasury", "local:", "xp:", "lvl", "score:", "superstim")
 LOAD_HUD_READS = 3          # HUD text on this many reads in a row (no loading screen, no map) = loaded in
 LOAD_HUD_MIN_SECONDS = 8    # ...and at least this long after the travel was chosen (the old world's HUD before it)
@@ -290,6 +295,7 @@ def hud_in_world(words):
 
 
 def log_checkpoint(name, label):
+    """Log whether the view matches a checkpoint. Returns the verdict; the walk goes on either way."""
     score = checkpoint_score(frame(), name)
     verdict = "confirmed" if score >= CHECKPOINT_MATCH else "NOT confirmed (lag / enemies in view?), carrying on"
     logger.info(f"Walk checkpoint '{label}': {verdict} (match {score:.2f}).")
@@ -338,11 +344,13 @@ def enter(where):
 
 
 def key(name, hold=0.08, wait=0.3):
+    """Tap a key, then give the game `wait` seconds."""
     inputs.press(name, hold)
     time.sleep(wait)
 
 
 def arrow(name, n=1, gap=0.15):
+    """Press an arrow key `n` times."""
     for _ in range(n):
         inputs.arrow(name)
         time.sleep(gap)
@@ -350,12 +358,17 @@ def arrow(name, n=1, gap=0.15):
 
 # ---------------------------------------------------------------- the protocol
 class Walker:
+    """One walk to the Whitespring Mall bench: run() does it all."""
     def __init__(self, run_event, status=None, checkpoint=None):
+        """run_event() runs one event (see scrapbot.run_one_event); status(text) shows progress in the Control Panel;
+        checkpoint(where) may raise to stop the walk.
+        """
         self.run_event = run_event      # callable: run ONE event in the event bot (see scrapbot.run_one_event)
         self.status = status or (lambda msg: None)
         self.checkpoint = checkpoint    # Auto Scrap Bot: fn(where) -> may raise to stop the walk (friend is back)
 
     def friend_checkpoint(self, where):
+        """Run the checkpoint callback, if there is one, and bring the game back to the front after it."""
         if self.checkpoint is not None:
             self.checkpoint(where)
             game.switch_to_application(open_if_not_found=False)
@@ -405,6 +418,7 @@ class Walker:
     def finish_hallway(self):
         """The timed W leg stops short on purpose: step on (or back) until the view is the end of the hallway."""
         def press(k, secs):
+            """Walk, then let the view settle before it is read."""
             inputs.press(k, secs)
             time.sleep(0.3)        # let the view settle before it is read
         return seek_hallway_end(press, hallway_end_score, log=logger.info)
@@ -460,6 +474,7 @@ class Walker:
 
     # -- UniMap
     def open_unimap(self):
+        """Open the map and its Quick FT panel. Runs one event between rounds; WalkFailed after UNIMAP_TRIES of them."""
         for round_ in range(1, UNIMAP_TRIES + 1):
             if not tm.map_visible():
                 if not tm.open_map():
@@ -487,6 +502,7 @@ class Walker:
         raise WalkFailed(f"UniMap's Quick FT panel never opened ({UNIMAP_TRIES} rounds)")
 
     def select_north_entrance(self):
+        """Select The Whitespring North Entrance and correct the row if it is off. False = not confirmed."""
         arrow("down", DOWNS_TO_NORTH_ENTRANCE)
         time.sleep(0.4)
         for _ in range(3):
@@ -506,6 +522,9 @@ class Walker:
 
     # -- the travel point box
     def choose_mall(self):
+        """Enter, then Whitespring Mall in the travel point box. False if it backed out; raises WalkFailed on a caps
+        prompt.
+        """
         enter("on The Whitespring North Entrance")
         box = self.wait_ft_box()
         if box is None and caps_prompt():
@@ -540,6 +559,7 @@ class Walker:
         return True
 
     def wait_ft_box(self):
+        """The travel point box once it shows (see ft_box), or None after FT_BOX_WAIT."""
         end = time.time() + FT_BOX_WAIT
         while time.time() < end:
             time.sleep(0.4)
@@ -550,6 +570,7 @@ class Walker:
 
     # -- the load
     def wait_loaded(self):
+        """Wait until the Whitespring Mall has loaded. Raises WalkFailed after LOAD_TIMEOUT."""
         logger.info("Waiting for the Whitespring Mall to load.")
         started = time.time()
         end = started + LOAD_TIMEOUT
@@ -585,6 +606,7 @@ class Walker:
 
     # -- the walk
     def walk(self):
+        """Walk the legs to the bench. True at a SCRAP ITEMS prompt; else WalkFailed, with a screenshot in debug/."""
         game.switch_to_application(open_if_not_found=False)
         game.stand_up()              # crouched ([ HIDDEN ]) the timed legs fall short and the bench is missed
         for i, (k, secs, ref, label) in enumerate(WALK):

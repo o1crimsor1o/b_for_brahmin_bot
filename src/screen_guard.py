@@ -31,8 +31,8 @@ the screen before it was the game view, and so does a known screen it keeps comi
 It never raises and never hangs: it returns False after `timeout` seconds (a loading screen that is still loading
 extends the time) and the caller carries on / reports it.
 
-The recognising and the pressing live in an `env` object (see TmEnv), so the logic is tested against a simulated
-game (tests/test_screen_guard.py).
+The recognising and the pressing live in an `env` object (see TmEnv), so the logic can run against a simulated
+game.
 """
 import time
 import paths
@@ -52,9 +52,12 @@ WAITS = ("loading", "limbo")
 LADDER = ("esc", "tab", "esc", "tab", "esc", "esc")   # Esc first: Tab in the game view opens the Pip-Boy
 LADDER_ROUNDS = 2              # the ladder is walked this many times before giving up
 UNKNOWN_LOOKS = 3              # unknown this many looks in a row before the first key (fades, tool tips, a slow redraw)
+# Seconds between looks at an unknown screen.
 LOOK_GAP = 1.0
+# Seconds a key gets to change the screen.
 KEY_WAIT = 1.4
 STABLE_LOOKS = 2               # the world must show this many looks in a row
+# Seconds before settle() gives up.
 DEFAULT_TIMEOUT = 20 * 60
 LOAD_EXTEND = 180              # a loading screen on screen = at least this much time left
 MAP_TEST_KEY = "m"             # opens the map from the game view (and only from there)
@@ -78,6 +81,7 @@ def hud_words(words):
     return hits >= 1
 
 
+# Words of the pause menu.
 PAUSE_WORDS = ("settings", "controls", "resume", "photo")
 
 
@@ -91,6 +95,7 @@ class Guard:
     """env: classify() -> name, handle(name) -> None, key(name), sleep(s), now() -> float, log(msg), shot(label)."""
 
     def __init__(self, env):
+        """Keep the env every look and key goes through."""
         self.env = env
 
     def settle(self, purpose, allow=(), timeout=DEFAULT_TIMEOUT):
@@ -185,6 +190,7 @@ class TmEnv:
     """Recognisers + handlers taken from testmain: the same ones the event bot's step() uses."""
 
     def __init__(self, tm, allow=()):
+        """tm = the testmain module; allow = screens settle() may stop on."""
         self.tm = tm
         self.allow = tuple(allow)
         self._words = None
@@ -194,12 +200,15 @@ class TmEnv:
     sleep = staticmethod(time.sleep)
 
     def log(self, msg):
+        """Log a line."""
         game.logger.info(msg)
 
     def key(self, name):
+        """Tap a key."""
         game.inputs.press(name, 0.1)
 
     def shot(self, label):
+        """Save a screenshot in debug/ with a name that says why."""
         tm = self.tm
         try:
             import os
@@ -210,6 +219,9 @@ class TmEnv:
 
     # -- what is on screen? In the order that matters: a Pay Caps prompt before anything that presses Enter
     def classify(self):
+        """Name the screen: WORLD, UNKNOWN, one of WAITS or a name handle() knows. A screen that can't be read is
+        UNKNOWN.
+        """
         tm = self.tm
         try:
             if not game.switch_to_application(open_if_not_found=False):
@@ -266,6 +278,7 @@ class TmEnv:
             return UNKNOWN
 
     def _seasons_open(self):
+        """True if the Seasons screen is up."""
         tm = self.tm
         try:
             return bool(tm.score_boost.seasons_screen(tm.sv.to_frame(game.grab_frame())))
@@ -273,6 +286,7 @@ class TmEnv:
             return False
 
     def _emote_wheel_open(self):
+        """True if the emote wheel is up."""
         tm = self.tm
         try:
             return bool(tm.ew.is_open(tm.sv.to_frame(game.grab_frame())))
@@ -281,6 +295,7 @@ class TmEnv:
 
     # -- one thing for each screen
     def handle(self, name):
+        """Do the one thing this screen needs. Takes as long as that takes."""
         tm = self.tm
         words = self._words
         if name == "caps":

@@ -18,16 +18,19 @@ from event_data import norm_text
 from game import GAME_REGION, find_any, grab_frame, logger
 
 
+# +Homelander's row as shipped pictures: online, online and selected, visiting a private world.
 HOMELANDER_ONLINE = ["icons/homelander_online.png", "icons/homelander_online_selected.png"]
 
 
+# The online row when it is the selected one.
 HOMELANDER_SELECTED = ["icons/homelander_online_selected.png"]
 
 
+# The row of a friend visiting a private world.
 HOMELANDER_VISITING = ["icons/homelander_visiting.png"]
 
 
-# Plain "+Homelander" row (no status text) = he is in OUR server, selected or not.
+# Plain "+Homelander" row (no status text) = they are in OUR server, selected or not.
 HOMELANDER_SAME_SERVER = ["icons/homelander_in_server.png", "icons/homelander_in_server_selected.png"]
 
 
@@ -38,6 +41,7 @@ HIGHLIGHT_LO, HIGHLIGHT_HI = (140, 115, 45), (255, 235, 130)
 HIGHLIGHT_MIN_ROW_PX = 150          # a bar row has at least this many highlight pixels (tab frames / text have fewer)
 
 
+# Height range of the selected row's bar, in pixels.
 HIGHLIGHT_MIN_H, HIGHLIGHT_MAX_H = 14, 45
 
 
@@ -55,6 +59,7 @@ friend_memory = {"joined": [], "seen": []}   # normalised names: friends joined 
 
 
 def is_homelander_name(name):
+    """True for +Homelander, the friend whose pictures ship with the bot."""
     return norm_friend_name(name) == "homelander"
 
 
@@ -125,10 +130,12 @@ def parse_row_status(text):
     return state if state in ("online", "visiting") else None
 
 
+# The rows last read off the Friends list, and when.
 _friend_list_cache = {"t": 0.0, "rows": None}
 
 
 def _parse_ok(text):
+    """True if the text reads as a friend row."""
     return parse_friend_row(text) is not None
 
 
@@ -141,12 +148,14 @@ def same_listed(a, b):
 
 
 def forget_friend_list():
+    """Drop the cached rows: the list is read again next time."""
     _friend_list_cache["rows"] = None
 
 
 _icon_noted = {}                     # normalised friend name -> when their icon was last cut out
 
 
+# Friends whose first row was saved to debug/ this run.
 _icon_debug_done = set()
 
 
@@ -250,6 +259,7 @@ def same_friend(a, b):
 
 
 def friend_in(names, name):
+    """True if `name` is one of `names`, allowing for OCR slips."""
     return any(same_friend(n, name) for n in names)
 
 
@@ -264,6 +274,7 @@ def friend_row_name(pos, half_width):
 
 
 def wipe_friend_memory(reason):
+    """Forget which friends were joined or seen, with the reason for the log."""
     had = bool(friend_memory["joined"] or friend_memory["seen"])
     friend_memory["joined"].clear()
     friend_memory["seen"].clear()
