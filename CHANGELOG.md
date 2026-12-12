@@ -2,9 +2,25 @@
 
 All notable changes to B for Brahmin Bot (formerly John76, Linux fork). Newest first.
 
-## Unreleased
+## 2.7 - 2026-12-12
+
+### Added
+- `make deb`, `make rpm` and `make aur` build Debian, Fedora and Arch packages, and `make install` installs the bot
+  system-wide. The installed `b-for-brahmin-bot` command keeps the bot's Python packages in
+  `~/.local/share/brahmin/runtime`, since the installed files are read-only. The bot is now under the MIT license.
+- Added a short Linux manual and clearer help for getting started or stopping the Bot.
+
+### Changed
+- The app-menu icon uses the shared Brahmin family badge, like the Control Panel window, with a robot in the corner so
+  it stands out from the other Brahmin apps. The README banner matches.
+- UniMap and Custom.ini messages on the Configuration tab use the panel's own message boxes.
+- All code, tests and tools are documented, and the field guide and manual cover what they left out.
 
 ### Fixed
+- Pausing (F7) stops the self-destruct warning: a paused Bot never closes or restarts the game.
+- First-run setup no longer fails on a fresh install (it checked for a package the Bot stopped using).
+- UniMap setup copies only UniMap's own archives, so a repacked download can never replace the game's archives.
+- UniMap setup checks archive files and protects existing game files from links.
 - The mouse wheel scrolls the Control Panel again: the window when it is small, the Friends list and the colour sliders
   ignored it, and so did the earlier sessions when the pointer was on their text.
 - Saving pictures for a friend who wasn't on the Friends list no longer breaks the list.
@@ -17,26 +33,6 @@ All notable changes to B for Brahmin Bot (formerly John76, Linux fork). Newest f
 - The Emotes box says "no emote" where nothing is chosen. It still named the old fixed key presses, which the bot no
   longer uses.
 - Failed saves of the Session Stats and the Event Priority are logged.
-
-### Changed
-- UniMap and Custom.ini messages on the Configuration tab use the panel's own message boxes.
-- All code, tests and tools are documented, and the field guide and manual cover what they left out.
-
-## 2.7
-
-- `make deb`, `make rpm` and `make aur` build Debian, Fedora and Arch packages, and `make install` installs the bot system-wide. The installed `b-for-brahmin-bot` command keeps the bot's Python packages in `~/.local/share/brahmin/runtime`, since the installed files are read-only. The bot is now under the MIT license.
-
-- The app-menu icon uses the shared Brahmin family badge, like the Control Panel window, with a robot in the corner so it stands out from the other Brahmin apps. The README banner matches.
-
-- Pausing (F7) stops the self-destruct warning: a paused Bot never closes or restarts the game.
-
-- First-run setup no longer fails on a fresh install (it checked for a package the Bot stopped using).
-
-- UniMap setup copies only UniMap's own archives, so a repacked download can never replace the game's archives.
-
-- UniMap setup checks archive files and protects existing game files from links.
-
-- Added a short Linux manual and clearer help for getting started or stopping the Bot.
 
 ## 2.6 - 2026-12-01
 
