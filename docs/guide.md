@@ -500,7 +500,7 @@ code and the shipped pictures, so it can be replaced or `git pull`ed freely.
     new state folder).
 
 ```bash
-tools/check.py                  # compile, pyflakes, the family palette and the unit tests (uses runtime/venv)
+tools/check.py                  # compile, pyflakes, documentation, the family palette and the unit tests (uses runtime/venv)
 git config core.hooksPath tools/hooks   # run tools/check.py before every commit
 tools/release.py 2.5            # on development: CHANGELOG "## Unreleased" -> "## 2.5 - <date>", bump, commit
 tools/release.py --tag          # after the PR to main is merged: tag main

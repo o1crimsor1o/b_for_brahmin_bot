@@ -29,7 +29,7 @@ a real run. The Control Panel can be rendered: `tools/panel_preview.py OUT_DIR [
 (throwaway state folder, no autodetect, UniMap install or hotkeys); look at it after any UI change.
 
 ```bash
-tools/check.py                                                           # everything: compile, pyflakes, family palette, tests
+tools/check.py                                                           # everything: compile, pyflakes, documentation, family palette, tests
 tools/family_palette.py                                                  # do the sibling apps still match theme.py's palette?
 runtime/venv/bin/python -m unittest discover -s tests -t .              # all unit tests (stdlib unittest)
 runtime/venv/bin/python -m unittest tests.test_event_data                # one module
@@ -41,7 +41,7 @@ Tests cover the logic that doesn't need the game: paths, migration and the John7
 runtime folder, autodetect, event classification and priority, loading-card learning, the OCR-word classifiers
 (`screen_text`), Current Action summaries, Do Not Scrap matching, game ini edits (`game_ini`), the Scrap Bot status
 file, session stats, friend pictures, damaged-file handling, the key/mouse mapping (against a fake `x11`), the doctor,
-the release tool, `bot_state`, `log_once`, the step failure budget, the Scrap Bot's name matching and the palette's
+the release tool, the documentation check, `bot_state`, `log_once`, the step failure budget, the Scrap Bot's name matching and the palette's
 contrast (`tests/test_theme.py`), and the panel logic that needs no display (`tests/test_panel.py`). Screen reading runs on frames through `tests/replay.py` (`ReplayCase` on `frame_replay.showing`: a
 frame stands in for the game window): synthetic frames built from the icon templates, and real captures listed in
 `tests/frames/expected.json` (see `tests/frames/README.txt`; F8 in the panel plus `tools/add_capture.py` add one
@@ -61,6 +61,8 @@ alone. In the same edit as the code:
 - Every module or class constant, and every starting value on `S`, has a comment beside or above it (one comment may
   cover a group).
 - Inline comments say why, never what. No commented-out code, no history ("used to ..."): that is `CHANGELOG.md`'s job.
+- `tools/doc_coverage.py` (part of `tools/check.py`, so of the pre-commit hook) fails on a missing docstring or
+  constant comment. It can't tell whether the words are right: that is the reviewer's job.
 - A test's docstring states the behaviour or regression it guards. A `_rule_*` docstring also says why the rule sits
   where it does in `STEP_RULES`.
 - A change the player can see also updates `CHANGELOG.md`, the Hints text and `docs/guide.md`; a new option in
