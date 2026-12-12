@@ -19,6 +19,7 @@ import os
 import time
 
 import event_stats
+import paths
 
 # Every operation's key. The saved file and the bot use these.
 OPS = ("events", "rabbit", "teams", "housekeeping", "scrapping")
@@ -93,10 +94,8 @@ def save(order, locks=()):
     if not _valid(list(order)):
         return False
     try:
-        path = _path()
-        with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"order": list(order), "lock_in": sorted(_one_lock(list(order), locks))}, f, indent=2)
-        os.replace(path + ".tmp", path)
+        paths.write_atomic(_path(), json.dumps(
+            {"order": list(order), "lock_in": sorted(_one_lock(list(order), locks))}, indent=2))
         _cache["mtime"] = None                 # re-read next time
         return True
     except OSError:

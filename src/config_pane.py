@@ -8,7 +8,6 @@ import threading
 import tkinter as tk
 import webbrowser
 from dataclasses import dataclass
-from tkinter import messagebox
 
 import custom_ini
 import doctor
@@ -113,7 +112,7 @@ class ConfigurationPane(T.Panel):
         CreateToolTip(label, "Uni Map - Multi Map Extender (Nexus mod 1534): \"Walk to a scrap bench\" in the "
                              "Scrap Bot box uses it to open the in-game fast travel map. Not needed otherwise.")
         self.refresh_unimap()
-        threading.Thread(target=self._auto_unimap, daemon=True).start()
+        threading.Thread(target=self._auto_unimap, args=(self.cfg.game.get(), self.cfg.prefs.get()), daemon=True).start()
 
     def refresh_unimap(self):
         """Show whether UniMap is installed, with the buttons to get it when it isn't. Returns the unimap_install
@@ -129,18 +128,21 @@ class ConfigurationPane(T.Panel):
         return st
 
     def install_unimap(self):
+        """The Install button: install in the background, then say how it went."""
+        exe, prefs = self.cfg.game.get(), self.cfg.prefs.get()      # Tk variables are only read on Tk's thread
+
         def work():
-            ok, text = unimap_install.ensure(self.cfg.game.get(), self.cfg.prefs.get(), log=lambda m: None)
-            self.root.after(0, lambda: (self.refresh_unimap(), messagebox.showinfo("UniMap", text) if ok
-                                        else messagebox.showwarning("UniMap", text)))
+            """Worker thread: the install itself."""
+            ok, text = unimap_install.ensure(exe, prefs, log=lambda m: None)
+            self.root.after(0, lambda: (self.refresh_unimap(), (T.info if ok else T.warn)(self.root, "UniMap", text)))
         threading.Thread(target=work, daemon=True).start()
 
-    def _auto_unimap(self):
-        """Once at startup: an archive already sitting in Downloads or the app's mods folder (an earlier manual
-        download) is installed without asking."""
-        st = unimap_install.status(self.cfg.game.get(), self.cfg.prefs.get())
+    def _auto_unimap(self, exe, prefs):
+        """Once at startup, on a worker thread: an archive already sitting in Downloads or the app's mods folder (an
+        earlier manual download) is installed without asking."""
+        st = unimap_install.status(exe, prefs)
         if not st.ok and unimap_install.find_archive():
-            ok, text = unimap_install.ensure(self.cfg.game.get(), self.cfg.prefs.get(), log=lambda m: None)
+            ok, text = unimap_install.ensure(exe, prefs, log=lambda m: None)
             self.root.after(0, self.refresh_unimap)
             if ok:
                 print("UniMap: " + text)
@@ -206,7 +208,7 @@ class ConfigurationPane(T.Panel):
                 ini, backup, _ = custom_ini.prep(prefs, exe)
                 done = "Prepped" + (f"; yours is kept as {os.path.basename(backup)}." if backup else ".")
         except (custom_ini.Refused, OSError) as e:
-            messagebox.showwarning("Custom.ini", f"Nothing was changed: {e}")
+            T.warn(self.root, "Custom.ini", f"Nothing was changed: {e}")
             self.refresh_custom()
             return
         self.refresh_custom()

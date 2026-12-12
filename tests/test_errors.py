@@ -118,6 +118,36 @@ class LegacyConfig(TempStateCase):
         self.assertFalse(settings.drop_legacy_config())
 
 
+class PanelFiles(TempStateCase):
+    """Files the bot and the panel both write."""
+
+    def kept(self, name):
+        """The set-aside copies of this state file."""
+        return [f for f in os.listdir(self.home) if f.startswith(name + ".corrupt-")]
+
+    def test_damaged_loading_cards_are_kept_aside(self):
+        """What was learned isn't lost to the next save when the file can't be parsed."""
+        import event_context
+        self.write(paths.state(event_context.LEARN_FILE), '{"events": {"Free Range"')
+        with self.assertLogs("Fo76Bot", "WARNING"):
+            self.assertEqual(event_context.LoadingContext().learned, {})
+        self.assertEqual(len(self.kept(event_context.LEARN_FILE)), 1)
+
+    def test_a_damaged_event_priority_is_kept_aside(self):
+        """The default order is used, and the player's file survives the next change."""
+        import event_data
+        self.write(paths.state("event_priority.json"), '{"order": ["nuke"')
+        with self.assertLogs("Fo76Bot", "WARNING"):
+            self.assertEqual(event_data.load_priority(), list(event_data.DEFAULT_ORDER))
+        self.assertEqual(len(self.kept("event_priority.json")), 1)
+
+    def test_saving_the_event_priority_leaves_no_temp_file(self):
+        """The bot may read it at any moment, so it is replaced whole."""
+        import event_data
+        self.assertTrue(event_data.save_priority())
+        self.assertEqual(os.listdir(self.home), ["event_priority.json"])
+
+
 class DoNotScrapList(TempStateCase):
     """The hand-edited Do Not Scrap list."""
     def test_a_typo_in_the_hand_edited_list_is_kept_not_replaced(self):

@@ -16,7 +16,7 @@ import scrap_vision as sv   # scrap / workbench menu reading (shared with the Sc
 import team_vision as tv    # HUD team panel names + "<name> joined the team." notice
 import menu_vision as mv    # main menu (which item is highlighted) + play select screen, without the INFO badge
 from event_data import norm_text
-from game import (GAME_REGION, _menu_frame, _needle, find_any, grab_frame, icon_exists, inputs, invalidate_frame,
+from game import (GAME_REGION, _needle, find_any, grab_frame, icon_exists, inputs, invalidate_frame,
                   logger, menu_frame, resource_path)
 from screen_text import social_tab_from_matches, team_bonus_multiplier
 from friend_rows import FRIEND_NAME_MIN_LEN, norm_friend_name, same_friend
@@ -390,12 +390,12 @@ def walk_team_cards():
     where it is; if a press ever lands on another social menu tab, it goes straight back and stops.
     """
     import numpy as np
-    f = _menu_frame()
+    f = menu_frame()
     sel = tv.selected_team_card(f)
     if sel is None:
         inputs.arrow("down")              # the grid may not have the selection yet
         time.sleep(0.4)
-        f = _menu_frame()
+        f = menu_frame()
         sel = tv.selected_team_card(f)
         if sel is None:
             logger.info("Public Teams: no selected card to start from.")
@@ -411,7 +411,7 @@ def walk_team_cards():
         before = team_grid_signature(f)
         inputs.arrow(key)
         time.sleep(0.4)
-        f = _menu_frame()
+        f = menu_frame()
         new = tv.selected_team_card(f)
         if new is None and tv.social_tab_label(f) not in (None, "public"):
             # Left / Right past the edge of the 2 columns switches the social menu TAB: straight back, and stop
@@ -439,7 +439,7 @@ def join_team_click():
     end = time.time() + FRIEND_TEAM_JOIN_WAIT
     while time.time() < end:
         time.sleep(0.5)
-        f = _menu_frame()
+        f = menu_frame()
         box = sv.popup_box(f)
         if box is None:
             continue
@@ -461,7 +461,7 @@ def join_team_click():
 def select_visible_friend_row(k):
     """Move the Friends selection onto visible row k (Up / Down from the selected row). True once it is there."""
     for _ in range(3):
-        s0 = tv.friend_selected_row(_menu_frame())
+        s0 = tv.friend_selected_row(menu_frame())
         if s0 is None:
             return False
         if s0 == k:
@@ -471,4 +471,4 @@ def select_visible_friend_row(k):
             inputs.arrow(key)
             time.sleep(0.25)
         time.sleep(FRIEND_ROW_STEP_WAIT)
-    return tv.friend_selected_row(_menu_frame()) == k
+    return tv.friend_selected_row(menu_frame()) == k

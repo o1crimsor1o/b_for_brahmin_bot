@@ -35,7 +35,7 @@ import paths
 try:
     from pynput import keyboard as pynput_keyboard
 except Exception as _e:        # missing, or (Linux) no X display / python-xlib for it
-    print(f"Warning: global hotkeys (F4-F7) won't work: pynput couldn't load ({_e}).")
+    print(f"Warning: global hotkeys (F4-F8) won't work: pynput couldn't load ({_e}).")
     pynput_keyboard = None
 
 # --- Import your bot logic ---
@@ -71,7 +71,7 @@ from settings import (DISPLAY_FIELDS, drop_legacy_config, get_cached_data, load_
                       save_config_value, save_scrap_sort, scrap_db_url)
 from panel_widgets import (ActionPane, CommandBar, CreateToolTip, HeaderBand, HintsPanel, StatusLabel, TabPicture,
                            TabStrip, live_state)
-from window_place import (WINDOW_KEY, _parse_geometry, keep_window_fitting, place_window)
+from window_place import (WINDOW_KEY, _parse_geometry, is_maximised, keep_window_fitting, place_window)
 
 
 # --- Global variables ---
@@ -298,7 +298,11 @@ def _toggle_pause_action():
     if not (bot_process and bot_process.is_alive()):
         pause_control.reset()
         msg = "Status: No bot running to pause."
-    elif not pause_control.is_paused() and pause_control.set_paused(True):
+    elif not pause_control.is_paused():
+        if not pause_control.set_paused(True):
+            if status_label_main:
+                status_label_main.config(text="Status: Couldn't pause the bot (see panel.log). F5 stops it.")
+            return
         msg = "Status: Bot PAUSED (settings unlocked). Press F7 or Resume to carry on."
         focus_control_terminal()      # off the game: the next keys go here
         # The bot may have been putting the game in front at that very moment (it only stops at its next step):
@@ -341,7 +345,6 @@ def _toggle_resolution_action():
         except Exception as e:
             box["r"] = (False, f"Couldn't resize the game window: {e}")
 
-    import threading
     threading.Thread(target=work, daemon=True).start()
 
     def finish():
@@ -459,7 +462,7 @@ def start_global_f5_listener():
             keyboard_listener = pynput_keyboard.Listener(on_press=on_press, on_release=on_release)
             keyboard_listener.start()
         except Exception as e:     # Linux without the X RECORD extension, etc.: the buttons still work
-            print(f"Warning: global hotkeys (F4-F7) won't work here: {e}")
+            print(f"Warning: global hotkeys (F4-F8) won't work here: {e}")
             keyboard_listener = None
 
 def stop_global_f5_listener():
@@ -511,13 +514,13 @@ def save_window_place(root=None):
     try:
         if not root or not root.winfo_exists():
             return
-        state = root.state()
-        if state not in ("normal", "zoomed"):
+        if root.state() != "normal":
             return
+        zoomed = is_maximised(root)
         old = load_config().get(WINDOW_KEY)
         place = dict(old) if isinstance(old, dict) else {}
-        place["zoomed"] = state == "zoomed"
-        g = _parse_geometry(root.geometry()) if state == "normal" else None
+        place["zoomed"] = zoomed
+        g = _parse_geometry(root.geometry()) if not zoomed else None       # keep the un-maximised size
         if g:
             place.update(w=g[0], h=g[1], x=g[2], y=g[3])
         if place != old:
@@ -632,6 +635,12 @@ def setup_main_app_window(root_window, start_tab=0):
         initial_res = res_options[-1]
     player_resolution_var = tk.StringVar(value=initial_res)
 
+    def install_in_use():
+        """(game exe, Fallout76Prefs.ini) of the install the bot plays: the second one while it is ticked and shown."""
+        if use_secondary_var.get() and show_secondary_var.get():
+            return filepath1_sec_var.get(), filepath3_sec_var.get()
+        return filepath1_var.get(), filepath3_var.get()
+
     def start_bot_action():
         """Start event bot: check the paths, save the settings, put the game at Bot Resolution and start the process.
 
@@ -651,15 +660,7 @@ def setup_main_app_window(root_window, start_tab=0):
         use_sec = use_secondary_var.get()
         fp3_sec = filepath3_sec_var.get()
 
-        # Determine which game path to use
-        game_path_to_use = fp1
-        if use_sec and show_secondary_var.get(): 
-             game_path_to_use = fp1_sec
-        
-        # Determine which INI path to use
-        ini_path_to_use = fp3
-        if use_sec and show_secondary_var.get():
-            ini_path_to_use = fp3_sec
+        game_path_to_use, ini_path_to_use = install_in_use()
 
         if not game_path_to_use or not fp2 or not ini_path_to_use:
             messagebox.showwarning("Missing Info", "Please provide all required filepaths.")
@@ -790,13 +791,13 @@ def setup_main_app_window(root_window, start_tab=0):
                 "Start it anyway?"):
             if status_label_main: status_label_main.config(text=f"Status: {msg}")
             return
-        prepare_custom_ini(filepath3_var.get(), filepath1_var.get())   # the start is going ahead now
+        exe, prefs = install_in_use()
+        prepare_custom_ini(prefs, exe)                                 # the start is going ahead now
         # "Walk to a scrap bench" needs UniMap. Not at a bench and not installed yet? One last silent try (it may
         # already be sitting in Downloads) while the bot starts; it doesn't hold up Start, and walk_to_bench falls
         # back to the event bot by itself if UniMap still isn't there.
-        if not unimap_install.status(filepath1_var.get(), filepath3_var.get()).ok:
-            threading.Thread(target=lambda: unimap_install.ensure(filepath1_var.get(), filepath3_var.get(),
-                             log=print), daemon=True).start()
+        if not unimap_install.status(exe, prefs).ok:
+            threading.Thread(target=lambda: unimap_install.ensure(exe, prefs, log=print), daemon=True).start()
         db_url = scrap_db_url()
         try:
             os.remove(paths.state("scrap_status.json"))   # no stale result from a past run
@@ -831,8 +832,7 @@ def setup_main_app_window(root_window, start_tab=0):
             return "Scan emote wheel is off while the bot is paused: Resume first."
         if bot_process and bot_process.is_alive():
             try:
-                with open(paths.state("emote_scan_request.json"), "w") as fh:
-                    json.dump({"asked": time.time()}, fh)
+                paths.write_atomic(paths.state("emote_scan_request.json"), json.dumps({"asked": time.time()}))
             except OSError as e:
                 return f"Couldn't ask the bot: {e}"
             return "Asked the bot: it learns the wheel at its next quiet moment (watch the log)."

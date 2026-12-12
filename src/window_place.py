@@ -84,15 +84,20 @@ def place_window(root, need_w, need_h, roomy_h):
     root.geometry(f"{w}x{h}+{sx}+{sy}")
     if saved.get("zoomed"):
         try:
-            root.state("zoomed")
+            root.attributes("-zoomed", True)
         except tk.TclError:
             pass
+
+
+def is_maximised(root):
+    """True while the window is maximised. On X11 that is an attribute; root.state() says "normal" either way."""
+    return root.getboolean(root.attributes("-zoomed"))
 
 
 def keep_window_fitting(root, need_w, need_h):
     """After a section opens (or the window is rebuilt): grow the window if what it shows no longer fits."""
     try:
-        if root.state() != "normal":
+        if root.state() != "normal" or is_maximised(root):
             return
         root.update_idletasks()
         g = _parse_geometry(root.geometry())

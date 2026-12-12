@@ -2,6 +2,26 @@
 
 All notable changes to B for Brahmin Bot (formerly John76, Linux fork). Newest first.
 
+## Unreleased
+
+### Fixed
+- The mouse wheel scrolls the Control Panel again: the window when it is small, the Friends list and the colour sliders
+  ignored it, and so did the earlier sessions when the pointer was on their text.
+- Saving pictures for a friend who wasn't on the Friends list no longer breaks the list.
+- A maximised Control Panel opens maximised next time.
+- Start Scrap Bot sets the Custom.ini and UniMap of the second game install when that one is in use. It always used the
+  first install's.
+- If the bot can't be paused, the Control Panel says so. It used to say the bot had resumed.
+- A damaged Event Priority or learned loading cards file is kept as `<name>.corrupt-<time>` instead of being saved over,
+  and the Event Priority is saved in one piece.
+- The Emotes box says "no emote" where nothing is chosen. It still named the old fixed key presses, which the bot no
+  longer uses.
+- Failed saves of the Session Stats and the Event Priority are logged.
+
+### Changed
+- UniMap and Custom.ini messages on the Configuration tab use the panel's own message boxes.
+- All code, tests and tools are documented, and the field guide and manual cover what they left out.
+
 ## 2.7
 
 - `make deb`, `make rpm` and `make aur` build Debian, Fedora and Arch packages, and `make install` installs the bot system-wide. The installed `b-for-brahmin-bot` command keeps the bot's Python packages in `~/.local/share/brahmin/runtime`, since the installed files are read-only. The bot is now under the MIT license.

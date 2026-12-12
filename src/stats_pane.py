@@ -159,10 +159,8 @@ class StatsPane(T.Panel):
                 row[col].grid(row=i, column=c, sticky="e", padx=(10, 0))
             self.hist_rows.append(row)
         self.hist_inner = inner
-        for w in (self.hist_canvas, inner):
-            w.bind("<MouseWheel>", self._hist_wheel)
-            w.bind("<Button-4>", self._hist_wheel)
-            w.bind("<Button-5>", self._hist_wheel)
+        for w in (self.hist_canvas, inner, *inner.winfo_children()):     # the labels cover the canvas: they need it too
+            T.bind_wheel(w, self._hist_wheel)
         self.hist_note = tk.Label(self.body, text="", font=T.FONT["small"], anchor="w", bg=bg, fg=SUB)
         self.hist_note.pack(fill="x")
 
@@ -296,7 +294,6 @@ class StatsPane(T.Panel):
             first, last = self.hist_canvas.yview()
             if first <= 0.0 and last >= 1.0:
                 return
-            step = -1 if getattr(e, "delta", 0) > 0 or getattr(e, "num", 0) == 4 else 1
-            self.hist_canvas.yview_scroll(step, "units")
+            self.hist_canvas.yview_scroll(T.wheel_step(e), "units")
         except tk.TclError:
             pass

@@ -70,7 +70,7 @@ def xtest():
     return (OK, "available") if x11.xtest_ok() else (FAIL, "the X server has no XTest extension (install libXtst)")
 
 
-@check("Global hotkeys (F4-F7)")
+@check("Global hotkeys (F4-F8)")
 def hotkeys():
     """pynput can listen for the global hotkeys."""
     try:

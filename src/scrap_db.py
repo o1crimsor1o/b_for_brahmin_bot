@@ -21,13 +21,16 @@ Legendary stars on their own never protect an item (by request): only names on t
 """
 import json
 import logging
-import paths
-
-log = logging.getLogger("Fo76Bot")
 import re
 import time
 from difflib import SequenceMatcher
 
+import paths
+
+# Used by both the Control Panel and the Scrap Bot.
+log = logging.getLogger("Fo76Bot")
+
+# The player's own edits, and the last download. Both in the state folder.
 USER_FILE = "do_not_scrap.json"
 CACHE_FILE = "do_not_scrap_cache.json"
 CACHE_MAX_AGE = 24 * 3600          # seconds between online refreshes

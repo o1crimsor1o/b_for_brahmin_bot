@@ -37,7 +37,7 @@ import random
 # two events are compared (better(), best_kind()).
 from event_data import (classify_event_kind as classify_event, classify_row_kind as classify_row, norm_text,
                         seasonal_names, KIND_LABELS as PRIORITY_LABELS)
-from game import (GAME_REGION, _menu_frame, close_exe, find_any, find_icon_positions, game_unreachable, grab_frame,
+from game import (GAME_REGION, menu_frame, close_exe, find_any, find_icon_positions, game_unreachable, grab_frame,
                   icon_exists, inputs, invalidate_frame, logger, press_chord, screen_is_dark, setup_logger,
                   stop_bot, switch_to_application)
 from screen_text import (SEASONAL_REJOIN_BLOCK, _clean, best_kind, better, camp_slots_text, challenges_screen_text,
@@ -2090,7 +2090,7 @@ def scan_friend_list(force=False):
     window_top = 0
     ended = False
     for page in range(FRIEND_PAGE_MAX):
-        f = _menu_frame()
+        f = menu_frame()
         visible = tv.read_friend_page(f, accept=_parse_ok)
         new = 0
         for k, text in visible:
@@ -2121,7 +2121,7 @@ def scan_friend_list(force=False):
         for _ in range(tv.FRIEND_ROWS):           # one page more, a row at a time
             inputs.arrow("down")
             time.sleep(FRIEND_PAGE_KEY_WAIT)
-            now_sel = tv.friend_selected_row(_menu_frame())
+            now_sel = tv.friend_selected_row(menu_frame())
             if now_sel == bottom:
                 scrolled += 1                     # a new friend scrolled in at the bottom
                 continue
@@ -3361,13 +3361,13 @@ def friend_invite_step(words=None):
         return True
     inputs.press("enter", 0.1)           # their menu: "Accept team invite" is the top choice
     time.sleep(1.0)
-    bar = tv.menu_bar_text(_menu_frame())
+    bar = tv.menu_bar_text(menu_frame())
     for _ in range(FRIEND_MENU_UP_PRESSES):
         if tv.is_accept_invite(bar):
             break
         inputs.arrow("up")
         time.sleep(0.3)
-        bar = tv.menu_bar_text(_menu_frame())
+        bar = tv.menu_bar_text(menu_frame())
     if not tv.is_accept_invite(bar):
         logger.info(f"No 'Accept team invite' in {inv['name']}'s menu (the invite ran out?), highlighted: {bar!r}.")
         inputs.press("esc", 0.1)
@@ -3377,7 +3377,7 @@ def friend_invite_step(words=None):
     logger.info(f"{inv['name']}'s menu: '{bar.strip()}' highlighted. Enter.")
     inputs.press("enter", 0.1)
     time.sleep(1.5)
-    if sv.popup_box(_menu_frame()) is not None:
+    if sv.popup_box(menu_frame()) is not None:
         dialog_step()                    # "Leave your current team?" -> Yes
     close_friends_menu()
     confirm_friend_team([inv["key"]], names, "accepted their team invite")
@@ -3392,13 +3392,13 @@ def accept_from_row_menu(name):
     'friend' (a friend request), 'skipped' (a team invite while friends are on our team) or None (no accept)."""
     inputs.press("enter", 0.1)
     time.sleep(1.0)
-    bar = tv.menu_bar_text(_menu_frame())
+    bar = tv.menu_bar_text(menu_frame())
     for _ in range(FRIEND_MENU_UP_PRESSES):
         if "accept" in bar:
             break
         inputs.arrow("up")
         time.sleep(0.3)
-        bar = tv.menu_bar_text(_menu_frame())
+        bar = tv.menu_bar_text(menu_frame())
     if "accept" not in bar:
         logger.info(f"Dot by {name}, but nothing to accept in their menu (highlighted: {bar!r}).")
         inputs.press("esc", 0.1)
@@ -3417,7 +3417,7 @@ def accept_from_row_menu(name):
     logger.info(f"{name}: '{bar.strip()}'. Enter.")
     inputs.press("enter", 0.1)
     time.sleep(1.5)
-    if sv.popup_box(_menu_frame()) is not None:
+    if sv.popup_box(menu_frame()) is not None:
         dialog_step()                    # "Leave your current team?" -> Yes
     return kind
 
@@ -3428,7 +3428,7 @@ def friends_dot_pass():
     accepted from the row's menu; a team invite only while no hearted / starred friend is on our team. One row per
     pass (accepting moves the list about); True if it acted (the caller resets the selection).
     """
-    f = _menu_frame()
+    f = menu_frame()
     for k, y, x, _ in tv.friend_row_dots(f):
         name = tv.friend_row_name(f, y, x) or f"row {k + 1}"
         nk = norm_friend_name(name) or f"row{k}"

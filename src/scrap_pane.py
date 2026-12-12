@@ -14,11 +14,11 @@ a button to open do_not_scrap.json (your own add / remove names), and the live p
 while the Scrap Bot runs.
 """
 import json
-import os
-import paths
+import subprocess
 import time
 import tkinter as tk
 
+import paths
 import theme as T
 
 # The live palette. set_palette updates it in place, so this stays current.
@@ -319,11 +319,7 @@ class ScrapPane(T.Panel):
         try:
             import scrap_db
             path = scrap_db.user_file_path()
-            if hasattr(os, "startfile"):
-                os.startfile(path)   # opens in the default editor for .json
-            else:                    # Linux: the desktop's default app for it
-                import subprocess
-                subprocess.Popen(["xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen(["xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception as e:
             self.show(f"Could not open the list: {e}")
 

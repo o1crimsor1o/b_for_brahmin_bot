@@ -15,9 +15,14 @@ This is the DEFAULT order. The user can reorder the six kinds in the UI's Event 
 saved to event_priority.json and classify_event / classify_row return the user's rank (lower still wins).
 """
 import json
-import paths
+import logging
 import re
 from difflib import SequenceMatcher
+
+import paths
+
+# The bot's log.
+log = logging.getLogger("Fo76Bot")
 
 # ---------------------------------------------------------------- priority 0
 # Purely seasonal public events. Matching keys are short on purpose so OCR slips and
@@ -186,11 +191,12 @@ def save_priority(order=None, path=None):
     if not _valid_order(order):
         raise ValueError(f"Invalid priority order: {order}")
     try:
-        with open(_priority_path(path), "w", encoding="utf-8") as f:
-            json.dump({"order": [KIND_KEYS[int(k)] for k in order],
-                       "ignore": [KIND_KEYS[k] for k in sorted(_ignored)]}, f, indent=2)
+        paths.write_atomic(_priority_path(path), json.dumps(
+            {"order": [KIND_KEYS[int(k)] for k in order],
+             "ignore": [KIND_KEYS[k] for k in sorted(_ignored)]}, indent=2))
         return True
-    except OSError:
+    except OSError as e:
+        log.warning(f"Couldn't save the Event Priority: {e}")
         return False
 
 
@@ -220,7 +226,12 @@ def load_priority(path=None):
             candidate.append(KIND_INFESTATION)
         if _valid_order(candidate):
             order = candidate
-    except (OSError, ValueError, KeyError, AttributeError, TypeError):
+    except FileNotFoundError:
+        pass                                           # never changed from the default
+    except ValueError as e:
+        paths.quarantine(_priority_path(path), log, e)       # the next change would save over it
+    except (OSError, KeyError, AttributeError, TypeError) as e:
+        log.warning(f"Couldn't use the saved Event Priority: {e!r}. Using the default order.")
         ignore = set()
     _ignored.clear()
     _ignored.update(ignore)

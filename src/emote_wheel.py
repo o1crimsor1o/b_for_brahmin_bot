@@ -35,6 +35,8 @@ import time
 
 import numpy as np
 
+import paths
+
 try:
     import cv2
 except ImportError:      # the vision needs OpenCV; the planner / map don't
@@ -322,10 +324,7 @@ class WheelMap:
         """Write emote_wheel.json atomically. Raises OSError when it can't. The pictures are saved by Driver.scan."""
         d = {"scanned": self.scanned, "stale": self.stale, "down": self.down, "emotes": self.emotes,
              "cycle": self.cycle, "subs": self.subs}
-        tmp = self.path(MAP_FILE + ".tmp")
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(d, fh, indent=2)
-        os.replace(tmp, self.path(MAP_FILE))
+        paths.write_atomic(self.path(MAP_FILE), json.dumps(d, indent=2))
 
     def mark_stale(self):
         """Ask for a new scan. Saved if possible; it holds for this run either way."""

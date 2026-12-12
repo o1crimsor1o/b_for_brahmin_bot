@@ -149,33 +149,7 @@ TEAM_CARD_ROWS = [(190, 315), (320, 446), (450, 576)]  # frame y range of each v
 TEAM_CARD_FRAME_MIN = 0.6                              # fraction of a card's top + bottom edges that must be yellow
 TEAM_PANEL_X = (712, 957)                              # the members panel, left of the cards
 TEAM_PANEL_H = 290
-TEAM_NOT_NAMES = {"base", "bonus", "bond", "bonds", "bonds", "your", "teammates"}
-
-# The menu cursor (yellow arrow, tip top-left), as a mask: found on screen to steer the mouse onto a card.
-_CURSOR_ROWS = [
-    "#....................",
-    "###..................",
-    ".####................",
-    "..#####..............",
-    "..##...#.............",
-    "...#.....#...........",
-    "...##.....##.........",
-    "....#.......##.......",
-    ".....#........##.....",
-    ".....#........###....",
-    "......#.......#####..",
-    "......##.....########",
-    ".......#....#########",
-    "........#.#########..",
-    "........########.....",
-    ".........######......",
-    "..........#####......",
-    "..........####.......",
-    "...........###.......",
-    "...........##........",
-    "............#........",
-]
-
+TEAM_NOT_NAMES = {"base", "bonus", "bond", "bonds", "your", "teammates"}
 
 def yellow_mask(frame):
     """The menu yellow (selection frames, the cursor)."""

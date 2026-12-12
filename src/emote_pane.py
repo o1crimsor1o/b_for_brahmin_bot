@@ -245,9 +245,9 @@ class EmotesSection(T.Panel):
         if self._scan_blocked:
             self.scan_btn.config(state="disabled")
 
-        self._row("Event completed", "completed", m, "the old salute (scroll down 1)")
-        self._row("Your Party Favor", "party_favor", m, "the old heart (scroll up 1)")
-        self._row("Friend joins (default)", "greet", m, "heart, then robot (old keys)", ordered=True)
+        self._row("Event completed", "completed", m, "no emote")
+        self._row("Your Party Favor", "party_favor", m, "no emote")
+        self._row("Friend joins (default)", "greet", m, "no emote", ordered=True)
         T.label(self.body_rows, "Special events (the event's name contains):", role="small",
                 fg=P["text_dim"], anchor="w").pack(fill="x", pady=(8, 2))
         for i, rule in enumerate(self.s["rules"]):

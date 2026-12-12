@@ -865,6 +865,22 @@ def watch_resize(root, quiet_ms=200):
     on_root_configure(root, on)
 
 
+# X11 (Tk 8.6) reports wheel notches as clicks of buttons 4 (up) and 5 (down); <MouseWheel> only comes from other
+# windowing systems and Tk 8.7+.
+WHEEL_EVENTS = ("<MouseWheel>", "<Button-4>", "<Button-5>")
+
+
+def bind_wheel(widget, func):
+    """Call func(event) for every mouse wheel notch over `widget`."""
+    for ev in WHEEL_EVENTS:
+        widget.bind(ev, func)
+
+
+def wheel_step(e):
+    """Which way a wheel event went: -1 up, 1 down."""
+    return -1 if getattr(e, "num", None) == 4 or getattr(e, "delta", 0) > 0 else 1
+
+
 class ScrollFrame(tk.Frame):
     """
     A frame whose contents (`self.inner`) scroll when the window is smaller than they are, so nothing is out of
@@ -896,8 +912,9 @@ class ScrollFrame(tk.Frame):
         self.bind("<Configure>", lambda e: self.sync(), add="+")
         if not ScrollFrame._wheel_bound:      # once per program: the newest scroll area (the window is rebuilt now
             ScrollFrame._wheel_bound = True   # and then, e.g. for a new display colour) gets the wheel
-            self.bind_all("<MouseWheel>", lambda e: ScrollFrame._to_current(e, False), add="+")
-            self.bind_all("<Shift-MouseWheel>", lambda e: ScrollFrame._to_current(e, True), add="+")
+            for ev in WHEEL_EVENTS:
+                self.bind_all(ev, lambda e: ScrollFrame._to_current(e, False), add="+")
+                self.bind_all(f"<Shift-{ev[1:]}", lambda e: ScrollFrame._to_current(e, True), add="+")
         ScrollFrame._current = self
         self.after(self.POLL_MS, self._poll)
 
@@ -1010,7 +1027,7 @@ class ScrollFrame(tk.Frame):
             w = self.winfo_containing(e.x_root, e.y_root)
             if w is None or not str(w).startswith(str(self)) or self._owns_wheel(w):
                 return
-            steps = -1 if e.delta > 0 else 1
+            steps = wheel_step(e)
             if horizontal and self._shown[1]:
                 self.canvas.xview_scroll(steps * 3, "units")
             elif self._shown[0]:
@@ -1548,7 +1565,7 @@ class Slider(tk.Canvas):
         self.value, self._cmd, self.colour, self.length = int(value), command, colour or P["accent"], length
         for ev in ("<Button-1>", "<B1-Motion>"):
             self.bind(ev, lambda e: self.set(round((e.x - 6) / (self.length - 12) * 255)))
-        self.bind("<MouseWheel>", lambda e: self.set(self.value + (4 if e.delta > 0 else -4)))
+        bind_wheel(self, lambda e: self.set(self.value - 4 * wheel_step(e)))
         self.bind("<Left>", lambda e: self.set(self.value - 1))
         self.bind("<Right>", lambda e: self.set(self.value + 1))
         self.bind("<FocusIn>", lambda e: self._draw())

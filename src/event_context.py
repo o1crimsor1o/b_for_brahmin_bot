@@ -29,6 +29,10 @@ from difflib import SequenceMatcher
 from event_data import (SEASONAL_EVENTS, HEAD_HUNT, NUKE_EVENTS, OTHER_PUBLIC_EVENTS, AREA_TRIGGERED_EVENTS,
                         UNVERIFIED_EVENTS, classify_event_kind, KIND_MUTATED, KIND_LABELS, norm_text)
 
+# The bot's log.
+log = logging.getLogger("Fo76Bot")
+
+# In the state folder.
 LEARN_FILE = "event_loading_cards.json"
 INTENT_MAX_AGE = 150          # a join intent older than this is not what a loading screen belongs to
 NO_CARD_KNOWN_AFTER = 3       # loaded this many times without a card (and never with one): has no card
@@ -143,16 +147,23 @@ class LoadingContext:
         try:
             with open(self.path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            return data.get("events", {}) if isinstance(data, dict) else {}
-        except Exception:
-            return {}
+            if isinstance(data, dict) and isinstance(data.get("events", {}), dict):
+                return data.get("events", {})
+            paths.quarantine(self.path, log, "not a list of learned cards")
+        except FileNotFoundError:
+            pass                                       # nothing learned yet
+        except ValueError as e:
+            paths.quarantine(self.path, log, e)        # never let the next _save() write over it
+        except OSError as e:
+            log.warning(f"Couldn't read the learned loading cards: {e}")
+        return {}
 
     def _save(self):
         """Write what was learned. A failure is logged."""
         try:
             paths.write_atomic(self.path, json.dumps({"events": self.learned}, indent=1))
         except OSError as e:
-            logging.getLogger("Fo76Bot").warning(f"Couldn't save the learned loading cards: {e}")
+            log.warning(f"Couldn't save the learned loading cards: {e}")
 
     def has_no_card(self, name):
         """True if this event has loaded NO_CARD_KNOWN_AFTER times or more and never showed a card."""

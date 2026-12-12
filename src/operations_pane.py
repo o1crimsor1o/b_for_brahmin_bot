@@ -93,9 +93,6 @@ class OperationsPane(EventPriorityPane):
         if self.on_change:
             self.on_change(list(self.order))
 
-    def _commit(self, order):
-        super()._commit(order)
-
     def reset(self):
         """Go back to the default order with nothing locked in."""
         if not self._enabled:

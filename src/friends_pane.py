@@ -77,6 +77,7 @@ class FriendsPane(T.Panel):
         self.on_change = on_change
         self._enabled = True
         self._watch_fn = None
+        self._watch_ms = 300
         src = DEFAULT_FRIENDS if friends is None else friends
         self.friends = [dict(name=str(f.get("name", "")), star=bool(f.get("star")), heart=bool(f.get("heart")),
                              private=f.get("private", True) is not False,
@@ -119,7 +120,7 @@ class FriendsPane(T.Panel):
         self._drawn_w = None
         self._toggles = []
         self.canvas.bind("<Configure>", self._on_canvas_resize)
-        self.canvas.bind("<MouseWheel>", self._wheel)
+        T.bind_wheel(self.canvas, self._wheel)
         self._drag, self._rebuild_later, self._row_tops, self._row_h = None, False, [], 0
         self.canvas.bind("<ButtonPress-1>", self._drag_press, add="+")      # drag a row to reorder, like Event Priority
         self.canvas.bind("<B1-Motion>", self._drag_motion, add="+")
@@ -185,6 +186,7 @@ class FriendsPane(T.Panel):
     def watch(self, is_running, interval_ms=300):
         """Lock the pane while is_running() returns True, looking every `interval_ms`."""
         self._watch_fn = is_running
+        self._watch_ms = interval_ms
         self._poll()
 
     def add(self):
@@ -220,7 +222,7 @@ class FriendsPane(T.Panel):
     def _pictures_saved(self, name):
         """The pictures window saved: add the friend, hearted, if they weren't on the list, and redraw."""
         if not any(_norm(f["name"]) == _norm(name) for f in self.friends):
-            self.friends.append({"name": name, "star": False, "heart": True})
+            self.friends.append({"name": name, "star": False, "heart": True, "private": True, "emotes": []})
             if self.on_change:
                 self.on_change(self.get_friends())
             self.name_var.set("")
@@ -519,7 +521,8 @@ class FriendsPane(T.Panel):
             self.on_change(self.get_friends())
 
     def _wheel(self, event):
-        self.canvas.yview_scroll(int(-event.delta / 120), "units")
+        """Scroll the list with the mouse wheel."""
+        self.canvas.yview_scroll(T.wheel_step(event), "units")
 
     def _poll(self):
         """Follow the function given to watch(). One that fails counts as "not running"."""
@@ -530,7 +533,7 @@ class FriendsPane(T.Panel):
         except Exception:
             running = False
         self.set_enabled(not running)
-        self.after(300, self._poll)
+        self.after(self._watch_ms, self._poll)
 
 
 class PipToggle(tk.Canvas):

@@ -53,18 +53,13 @@ def load():
 
 
 def _write(data):
-    """Atomic write (temp file + replace). Retries briefly in case the Control Panel is reading it right now."""
-    path = stats_path()
-    tmp = path + ".tmp"
-    for _ in range(5):
-        try:
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=1)
-            os.replace(tmp, path)
-            return True
-        except OSError:
-            time.sleep(0.05)
-    return False
+    """Write event_stats.json atomically: the Control Panel reads it while the bot runs. False (logged) on failure."""
+    try:
+        paths.write_atomic(stats_path(), json.dumps(data, indent=1))
+        return True
+    except OSError as e:
+        log.warning(f"Session Stats: couldn't write {stats_path()}: {e}")
+        return False
 
 
 def _had_activity(data):
@@ -251,11 +246,7 @@ def archive(sessions, imported=None):
                                                               if isinstance(s, dict)])[:ARCHIVE_MAX]
         if imported:
             data["imported"].update(imported)
-        path = _archive_path()
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=1)
-        os.replace(tmp, path)
+        paths.write_atomic(_archive_path(), json.dumps(data, indent=1))
         return True
     except Exception as e:
         log.warning(f"Session Stats: couldn't save the sessions archive: {e}", exc_info=True)

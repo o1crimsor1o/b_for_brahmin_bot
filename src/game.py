@@ -461,11 +461,6 @@ def stop_bot(message):
     sys.exit(0)
 
 
-def _menu_frame():
-    invalidate_frame()
-    return sv.to_frame(grab_frame())
-
-
 def icons_in_frame(frame, icons):
     """True if any of the icons is in an already captured frame (no new screenshot: safe in a background thread)."""
     for icon in icons:

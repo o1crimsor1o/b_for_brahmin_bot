@@ -42,7 +42,7 @@ runtime folder, autodetect, event classification and priority, loading-card lear
 (`screen_text`), Current Action summaries, Do Not Scrap matching, game ini edits (`game_ini`), the Scrap Bot status
 file, session stats, friend pictures, damaged-file handling, the key/mouse mapping (against a fake `x11`), the doctor,
 the release tool, `bot_state`, `log_once`, the step failure budget, the Scrap Bot's name matching and the palette's
-contrast (`tests/test_theme.py`). Screen reading runs on frames through `tests/replay.py` (`ReplayCase` on `frame_replay.showing`: a
+contrast (`tests/test_theme.py`), and the panel logic that needs no display (`tests/test_panel.py`). Screen reading runs on frames through `tests/replay.py` (`ReplayCase` on `frame_replay.showing`: a
 frame stands in for the game window): synthetic frames built from the icon templates, and real captures listed in
 `tests/frames/expected.json` (see `tests/frames/README.txt`; F8 in the panel plus `tools/add_capture.py` add one
 whenever the bot misreads a screen).
@@ -91,7 +91,7 @@ The pre-commit hook runs `tools/check.py`; install it once per clone with `git c
   one function whose closures share state; the stateless parts are in `settings.py` (config.json), `panel_widgets.py`
   (header, `CommandBar`, `TabPicture`, hints, ...) and `window_place.py`, the boxes in
   `*_pane.py` (the Configuration tab is `config_pane.ConfigurationPane`, fed its Tk variables as `ConfigVars`), the
-  look in `theme.py`. Palette keys are roles, not colours (`accent`, `text`, `text_dim`, `score`, `band`, ...): use
+  look in `theme.py` (bind the mouse wheel with `T.bind_wheel`: X11 sends buttons 4 / 5, not `<MouseWheel>`). Palette keys are roles, not colours (`accent`, `text`, `text_dim`, `score`, `band`, ...): use
   `T.P[...]` (or `T.ALARM` for the self-destruct warning), never a hex literal in a pane.
 - **Bot core**: `src/testmain.py` (~4.8k lines) is a loop-driven state machine: each `step()` asks the rules in
   `STEP_RULES`, in order, whether they know the screen (map open, loading, in event, workbench, dialogs, caps prompt,
