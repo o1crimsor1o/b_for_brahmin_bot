@@ -19,6 +19,7 @@ import time
 
 import theme as T
 
+# The warning's texts: heading, main lines, small print.
 TITLE = "THE BRAHMIN IS SELF DESTRUCTING"
 LINES = ("PRESS NOOOO! TO STOP AND CLICK THE GAME WINDOW.",
          "IF YOU DON'T, THE BRAHMIN WILL REBIRTH THE 76 UNIVERSE!!!!")
@@ -30,8 +31,11 @@ RED, RED_HI, RED_DIM, RED_TEXT = (T.ALARM[k] for k in ("red", "red_hi", "red_dim
 
 
 def countdown(seconds=30, focused=None, poll=0.25, paused=None):
-    """Show the warning for `seconds`. focused() -> True when the game window is in front, paused() -> True while the
-    bot is paused (both checked every `poll` s)."""
+    """Show the warning for `seconds` and return how it ended (see the module docstring for the four results).
+
+    focused() returns True when the game window is in front, paused() while the bot is paused; both are checked every
+    `poll` seconds. Blocks until it is over. Without a display it waits silently.
+    """
     focused = focused or (lambda: False)
     paused = paused or (lambda: False)
     if _safe(paused):
@@ -50,6 +54,7 @@ def countdown(seconds=30, focused=None, poll=0.25, paused=None):
 
 
 def _safe(fn):
+    """fn() as a bool; one that raises counts as False, so a broken check can't end the countdown."""
     try:
         return bool(fn())
     except Exception:
@@ -57,6 +62,7 @@ def _safe(fn):
 
 
 def _font(root, families, size, weight="bold"):
+    """The first installed font of `families`, or Tk's default one, at `size`."""
     from tkinter import font as tkfont
     have = {f.lower(): f for f in tkfont.families(root)}
     for fam in families:
@@ -66,6 +72,7 @@ def _font(root, families, size, weight="bold"):
 
 
 def _window(seconds, focused, poll, paused):
+    """Show the Tk window and run it to the end. Returns countdown()'s result; raises TclError without a display."""
     import tkinter as tk
     root = tk.Tk()
     root.title("B FOR BRAHMIN BOT")
@@ -95,6 +102,7 @@ def _window(seconds, focused, poll, paused):
     tk.Label(frame, text=SMALL, font=small, bg=PANEL, fg=TEXT_DIM).pack(pady=(4, 0))
 
     def stop(_e=None):
+        """The player wants the game left alone."""
         result["value"] = "stopped"
         root.destroy()
 
@@ -113,6 +121,7 @@ def _window(seconds, focused, poll, paused):
     tick = {"n": 0}
 
     def update():
+        """One tick: look for a reason to stop, else redraw the seconds and come back in `poll` seconds."""
         if not root.winfo_exists():
             return
         if _safe(paused):

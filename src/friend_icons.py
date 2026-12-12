@@ -30,6 +30,7 @@ import re
 
 import log_once
 
+# Sub folder of the state folder.
 ICON_DIR = "friend_icons"
 
 # ---- where the icon sits in a row (tune here if the game's list looks different) ----
@@ -38,6 +39,7 @@ MIN_SIDE_ROWS = 0.45        # an icon is at least this fraction of the row heigh
 MAX_SIDE_ROWS = 1.15        # ... and at most this (the row height is the icon's upper bound)
 FALLBACK_SIDE_ROWS = 0.85   # nothing detected: a square this fraction of the row height, flush right
 FALLBACK_INSET = 3          # px kept free at the right edge in that case
+# Smallest side of an icon, in pixels.
 MIN_ICON_PX = 10
 MIN_ASPECT = 0.6            # width / height of a picture-like block must be within 0.6 .. 1/0.6 to be an icon
 REL_DETAIL = 0.1            # a column / row is 'picture' when its detail is this fraction of the strongest one
@@ -50,14 +52,17 @@ SMALL_FILE_PX = 64          # stored icons are kept at their cut-out size, shrun
 
 
 def norm(name):
+    """A friend's name as a file name: lower case letters and digits only."""
     return re.sub(r"[^a-z0-9]", "", str(name).lower())
 
 
 def base_dir():
+    """The state folder."""
     return paths.state_dir()
 
 
 def icon_dir():
+    """Where the icons are saved."""
     return os.path.join(base_dir(), ICON_DIR)
 
 
@@ -81,6 +86,7 @@ def signature(names):
 
 # ---------------------------------------------------------------------------------------------- cutting out
 def _luma(img):
+    """Brightness of every pixel, 0-255."""
     import numpy as np
     return np.asarray(img.convert("L"), dtype=np.float32)
 
@@ -104,6 +110,7 @@ def _runs(active, max_gap):
 
 
 def _fallback_box(w, h):
+    """Where the icon should be when nothing could be detected."""
     side = max(MIN_ICON_PX, min(h, int(round(h * FALLBACK_SIDE_ROWS))))
     right = w - FALLBACK_INSET
     top = max(0, (h - side) // 2)
@@ -200,6 +207,7 @@ def extract_icon(row_image, use_learned=True):
 
 # ---------------------------------------------------------------------------------------------- comparing
 def _features(img):
+    """(brightness, edge strength) of a picture at COMPARE_SIZE."""
     import numpy as np
     from PIL import Image
     small = img.convert("L").resize((COMPARE_SIZE, COMPARE_SIZE), Image.BILINEAR)
@@ -210,6 +218,7 @@ def _features(img):
 
 
 def _corr(a, b):
+    """Correlation of two pictures, -1 to 1. Two flat ones count as equal."""
     import numpy as np
     a, b = a.ravel() - a.mean(), b.ravel() - b.mean()
     da, db = np.linalg.norm(a), np.linalg.norm(b)
@@ -230,6 +239,7 @@ def similarity(a, b):
 
 
 def significantly_different(old, new):
+    """True if `new` is another picture than `old`."""
     # compared without the edge: a SELECTED row draws a yellow frame round its icon, an unselected one does not, and
     # that frame alone must not make the same picture look "changed"
     return similarity(_core(old), _core(new)) < SAME_ABOVE
@@ -237,6 +247,7 @@ def significantly_different(old, new):
 
 # ---------------------------------------------------------------------------------------------- saving
 def _stored(icon):
+    """The icon as it is saved: RGB, at most SMALL_FILE_PX wide."""
     from PIL import Image
     icon = icon.convert("RGB")
     if max(icon.size) > SMALL_FILE_PX:
@@ -357,6 +368,7 @@ CORE_MARGIN = 0.12          # fraction of the side ignored on every edge when id
 
 
 def _core(img):
+    """The picture without its edge (CORE_MARGIN), or whole when it is too small for that."""
     w, h = img.size
     m = int(round(min(w, h) * CORE_MARGIN))
     return img.crop((m, m, w - m, h - m)) if m and w - 2 * m >= 8 and h - 2 * m >= 8 else img

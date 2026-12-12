@@ -14,20 +14,26 @@ import re
 import subprocess
 import sys
 
+# The repository and the files that carry the version.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION_FILE = os.path.join(ROOT, "src", "version.py")
 START_HERE = os.path.join(ROOT, "START HERE.txt")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
+# The version line of src/version.py.
 VERSION_RX = re.compile(r'^VERSION = "([^"]+)"$', re.M)
+# The CHANGELOG heading that collects changes until a release.
 UNRELEASED = "## Unreleased"
+# How START HERE.txt's title line starts.
 TITLE_NAME = "B FOR BRAHMIN BOT"
 
 
 class ReleaseError(Exception):
+    """A release step can't go ahead; the message says why."""
     pass
 
 
 def git(*args, capture=True):
+    """Run git in the repository and return its output. Raises ReleaseError when it fails."""
     r = subprocess.run(["git", *args], cwd=ROOT, capture_output=capture, text=True)
     if r.returncode != 0:
         raise ReleaseError(f"git {' '.join(args)} failed: {(r.stderr or '').strip()}")
@@ -35,16 +41,19 @@ def git(*args, capture=True):
 
 
 def read(path):
+    """A file's text."""
     with open(path, encoding="utf-8") as f:
         return f.read()
 
 
 def write(path, text):
+    """Replace a file's text."""
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
 
 
 def current_version(text=None):
+    """The version in src/version.py, or in `text` (another commit's copy of it)."""
     m = VERSION_RX.search(read(VERSION_FILE) if text is None else text)
     if not m:
         raise ReleaseError(f"no VERSION = \"...\" line in {VERSION_FILE}")
@@ -52,10 +61,12 @@ def current_version(text=None):
 
 
 def version_key(v):
+    """A version as a tuple of numbers, so 2.10 sorts after 2.9."""
     return tuple(int(x) for x in v.split("."))
 
 
 def bump_version_text(text, new):
+    """src/version.py's text with the new version."""
     out, n = VERSION_RX.subn(f'VERSION = "{new}"', text)
     if n != 1:
         raise ReleaseError("src/version.py must have exactly one VERSION line")
@@ -63,6 +74,7 @@ def bump_version_text(text, new):
 
 
 def bump_start_here(text, old, new):
+    """START HERE.txt's text with the new version in its title, and the underline as long as the title."""
     title = f"{TITLE_NAME} v{old} - LINUX - START HERE"
     if title not in text:
         raise ReleaseError(f"START HERE.txt doesn't start with {title!r}")
@@ -85,6 +97,7 @@ def close_unreleased(text, new, date):
 
 
 def cut(new):
+    """Make the release commit on development. Nothing is written unless every check passes; raises ReleaseError."""
     if not re.fullmatch(r"\d+(\.\d+)+", new):
         raise ReleaseError(f"{new!r} isn't a version like 2.4 or 2.4.1")
     if git("rev-parse", "--abbrev-ref", "HEAD") != "development":
@@ -109,6 +122,7 @@ def cut(new):
 
 
 def tag():
+    """Tag origin/main with the version it has and push the tag. Raises ReleaseError if that tag exists."""
     git("fetch", "-q", "origin", "--tags")
     version = current_version(git("show", "origin/main:src/version.py"))
     name = f"v{version}"
@@ -120,6 +134,7 @@ def tag():
 
 
 def main(argv):
+    """Run the command in argv and return the exit code."""
     try:
         if argv == ["--tag"]:
             tag()

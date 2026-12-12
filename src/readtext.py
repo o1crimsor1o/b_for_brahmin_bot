@@ -1,3 +1,9 @@
+"""OCR on the game window: a small region, the whole screen's yellow text, a block, the World Activity panel and the lines
+of the event list. Also where the tesseract path is set, once per process (tesseract_path_init).
+
+Regions are in game-window pixels at 1280x800. Text comes back in lower case; a failed OCR is printed to the console and
+reads as no text.
+"""
 import pytesseract
 import paths
 import desktop
@@ -7,6 +13,7 @@ import game_io
 import numpy as np
 import cv2 # Import OpenCV
 
+# Kept for modules that send keys through readtext.
 inputs = InputSimulator()
 
 def tesseract_path_init(input_path):
@@ -16,6 +23,7 @@ def tesseract_path_init(input_path):
         pytesseract.pytesseract.tesseract_cmd = input_path
 
 def switch_to_application(window_title):
+    """Ask for the window with this title to be in front. False if there is none."""
     try:
         hwnd = desktop.find_window([window_title])
         if hwnd == 0:
@@ -28,6 +36,7 @@ def switch_to_application(window_title):
         return False
 
 def screenshot():
+    """The game window as an image, or None when there is no game window. Asks for it to be in front first."""
     # Take a screenshot of the window
     if switch_to_application("Fallout76"):
         return game_io.screenshot(region=(0, 0, 1280, 800))

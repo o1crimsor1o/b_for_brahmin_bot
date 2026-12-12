@@ -4,6 +4,7 @@ import time
 import desktop
 import game_io
 
+# Key name -> PC set-1 scan code. "ARROWD" is numpad 2, which only acts as Down with NumLock off; prefer arrow().
 SCAN_CODES = {"ESC": 0x01, "1": 0x02, "2": 0x03, "3": 0x04, "4": 0x05, "5": 0x06, "6": 0x07, "7": 0x08, "8": 0x09,
               "9": 0x0A, "0": 0x0B, "MINUS": 0x0C, "EQUAL": 0x0D, "BACKSPACE": 0x0E, "TAB": 0x0F, "Q": 0x10,
               "W": 0x11, "E": 0x12, "R": 0x13, "T": 0x14, "Y": 0x15, "U": 0x16, "I": 0x17, "O": 0x18, "P": 0x19,
@@ -22,27 +23,38 @@ ARROWS = {"up": 0x48, "down": 0x50, "left": 0x4B, "right": 0x4D}
 
 
 class InputSimulator:
+    """Presses keys and moves the mouse through game_io, so everything here waits while the bot is paused.
+
+    Holds no state: every instance behaves the same.
+    """
+
+    # SCAN_CODES, reachable from an instance for callers that press by raw scan code.
     scan_codes = SCAN_CODES
 
     def press_key(self, scan, extended=False):
+        """Hold a key down by scan code. Pair it with release_key, or the game keeps seeing it held."""
         game_io.key(scan, True, extended)
 
     def release_key(self, scan, extended=False):
+        """Let go of a key held with press_key (same `extended` value)."""
         game_io.key(scan, False, extended)
 
     def press(self, key, hold):
+        """Tap a key by name ("W", "enter"), held for `hold` seconds. Raises KeyError for a name not in SCAN_CODES."""
         code = SCAN_CODES[key.upper()]
         self.press_key(code)
         time.sleep(hold)
         self.release_key(code)
 
     def arrow(self, key, hold=0.05):
+        """Tap a dedicated arrow key: "up", "down", "left" or "right", held for `hold` seconds."""
         code = ARROWS[key.lower()]
         self.press_key(code, extended=True)
         time.sleep(hold)
         self.release_key(code, extended=True)
 
     def move_mouse(self, dx, dy):
+        """Move the cursor (or the camera, in the world) by (dx, dy) pixels."""
         game_io.move(dx, dy)
 
     def scroll(self, clicks=-1):
@@ -50,6 +62,7 @@ class InputSimulator:
         game_io.wheel(clicks)
 
     def left_click(self, hold=0.06):
+        """Click the left button where the cursor is, held for `hold` seconds."""
         game_io.button(desktop.LEFT, True)
         time.sleep(hold)
         game_io.button(desktop.LEFT, False)

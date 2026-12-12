@@ -19,15 +19,22 @@ import ctypes.util
 import os
 import threading
 
+# Serialises every Xlib call: the panel and the bot's threads share one connection. Re-entrant, since these functions
+# call each other.
 _lock = threading.RLock()
+# The process's X connection and libraries. "tried" = loading was attempted, "error" = the last X error code (cleared
+# before each call that checks it), "err_cb" = the ctypes callbacks, "pid" = the process that opened it.
 _x = {"lib": None, "tst": None, "dpy": None, "tried": False, "error": 0, "err_cb": None}
 
 # ---------------------------------------------------------------- types
+# Xlib's XIDs and atoms are unsigned longs.
 Window = ctypes.c_ulong
 Atom = ctypes.c_ulong
 
 
 class XWindowAttributes(ctypes.Structure):
+    """Xlib's XWindowAttributes. Field order and types must match Xlib.h exactly."""
+    # In Xlib's order: the layout has to match Xlib.h exactly.
     _fields_ = [("x", ctypes.c_int), ("y", ctypes.c_int), ("width", ctypes.c_int), ("height", ctypes.c_int),
                 ("border_width", ctypes.c_int), ("depth", ctypes.c_int), ("visual", ctypes.c_void_p),
                 ("root", Window), ("class_", ctypes.c_int), ("bit_gravity", ctypes.c_int),
@@ -39,6 +46,10 @@ class XWindowAttributes(ctypes.Structure):
 
 
 class XImage(ctypes.Structure):
+    """The public fields of Xlib's XImage. The real struct goes on after blue_mask, so only use it through the pointer that
+    XGetImage returns.
+    """
+    # In Xlib's order: the layout has to match Xlib.h exactly.
     _fields_ = [("width", ctypes.c_int), ("height", ctypes.c_int), ("xoffset", ctypes.c_int),
                 ("format", ctypes.c_int), ("data", ctypes.POINTER(ctypes.c_ubyte)), ("byte_order", ctypes.c_int),
                 ("bitmap_unit", ctypes.c_int), ("bitmap_bit_order", ctypes.c_int), ("bitmap_pad", ctypes.c_int),
@@ -47,24 +58,32 @@ class XImage(ctypes.Structure):
 
 
 class XClientMessageEvent(ctypes.Structure):
+    """Xlib's XClientMessageEvent, with its data union as five longs (`l`), the form EWMH messages use."""
+    # In Xlib's order: the layout has to match Xlib.h exactly.
     _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int),
                 ("display", ctypes.c_void_p), ("window", Window), ("message_type", Atom), ("format", ctypes.c_int),
                 ("l", ctypes.c_long * 5)]
 
 
 class XEvent(ctypes.Union):
+    """Xlib's XEvent union, padded to its full 24 longs because XSendEvent copies all of it."""
+    # `pad` gives the union its full size: Xlib writes whole events into it.
     _fields_ = [("type", ctypes.c_int), ("xclient", XClientMessageEvent), ("pad", ctypes.c_long * 24)]
 
 
 class XErrorEvent(ctypes.Structure):
+    """Xlib's XErrorEvent, as handed to an error handler."""
+    # In Xlib's order: the layout has to match Xlib.h exactly.
     _fields_ = [("type", ctypes.c_int), ("display", ctypes.c_void_p), ("resourceid", ctypes.c_ulong),
                 ("serial", ctypes.c_ulong), ("error_code", ctypes.c_ubyte), ("request_code", ctypes.c_ubyte),
                 ("minor_code", ctypes.c_ubyte)]
 
 
+# C callback types for XSetErrorHandler and XSetIOErrorHandler.
 ERROR_HANDLER = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(XErrorEvent))
 IO_ERROR_HANDLER = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p)
 
+# Constants from X.h / Xatom.h, under their C names.
 ZPixmap = 2
 AllPlanes = ctypes.c_ulong(0xFFFFFFFFFFFFFFFF)
 IsViewable = 2
@@ -78,6 +97,10 @@ XA_CARDINAL, XA_WINDOW, XA_ATOM, XA_STRING = 6, 33, 4, 31
 
 # ---------------------------------------------------------------- loading
 def _load():
+    """Open the X connection the first time it is needed. True if there is one.
+
+    A failure (no DISPLAY, no library, no server) is remembered and not retried in this process. Call with _lock held.
+    """
     if _x.get("pid") not in (None, os.getpid()):     # a forked child: never share the parent's X connection
         _x.update(tried=False, dpy=None)
     if _x["tried"]:
@@ -135,6 +158,9 @@ def _load():
         f.argtypes, f.restype = args, res
 
     def on_error(_d, ev):
+        """Note the X error instead of letting Xlib end the program. Exceptions can't cross back into C, so none may
+        escape.
+        """
         try:
             _x["error"] = int(ev.contents.error_code) or 1
         except Exception:
@@ -142,7 +168,8 @@ def _load():
         return 0
 
     def on_io_error(_d):
-        _x["dpy"] = None              # the X server went away: everything after this does nothing
+        """Mark the connection as gone when the X server goes away. Xlib still ends the process once this returns."""
+        _x["dpy"] = None
         return 0
 
     _x["err_cb"] = (ERROR_HANDLER(on_error), IO_ERROR_HANDLER(on_io_error))   # kept alive
@@ -153,15 +180,20 @@ def _load():
 
 
 def _atom(name):
+    """The X atom for `name`, created if the server doesn't know it yet."""
     return _x["lib"].XInternAtom(_x["dpy"], name.encode(), 0)
 
 
 def _root():
+    """The default root window: the whole screen."""
     return _x["lib"].XDefaultRootWindow(_x["dpy"])
 
 
 def _prop(win, name, req_type=0, max_len=4096):
-    """(type, format, [items] or bytes) of a window property, or None."""
+    """(type, format, [items] or bytes) of a window property, or None if it is missing or the window is gone.
+
+    `req_type` 0 accepts any type; `max_len` counts 32-bit units. Format 32 gives a list of ints, format 8 gives bytes.
+    """
     lib, dpy = _x["lib"], _x["dpy"]
     at, fmt = ctypes.c_ulong(), ctypes.c_int()
     n, after = ctypes.c_ulong(), ctypes.c_ulong()
@@ -186,6 +218,7 @@ def _prop(win, name, req_type=0, max_len=4096):
 
 # ---------------------------------------------------------------- screen
 def screen_size():
+    """(width, height) of the X screen in pixels, across all monitors. 1920x1080 without a display."""
     with _lock:
         if not _load():
             return 1920, 1080
@@ -208,12 +241,14 @@ def work_area():
 
 # ---------------------------------------------------------------- windows
 def _client_list():
+    """Ids of the desktop's application windows, or every window two levels deep when no window manager lists them."""
     p = _prop(_root(), "_NET_CLIENT_LIST", XA_WINDOW)
     if p and p[2]:
         return [int(w) for w in p[2]]
     out = []                          # no EWMH window manager: the root's children and theirs
 
     def children(w):
+        """Ids of the direct children of window `w`, bottom-most first."""
         r, parent = ctypes.c_ulong(), ctypes.c_ulong()
         kids, n = ctypes.POINTER(ctypes.c_ulong)(), ctypes.c_uint()
         if not _x["lib"].XQueryTree(_x["dpy"], w, ctypes.byref(r), ctypes.byref(parent), ctypes.byref(kids),
@@ -231,6 +266,7 @@ def _client_list():
 
 
 def title(win):
+    """A window's title (_NET_WM_NAME, else WM_NAME), or "" when it has none or is gone."""
     with _lock:
         if not _load() or not win:
             return ""
@@ -246,6 +282,7 @@ def title(win):
 
 
 def pid(win):
+    """The process id a window says it belongs to (_NET_WM_PID), or None. Under Proton this can be Wine's own id."""
     with _lock:
         if not _load() or not win:
             return None
@@ -262,7 +299,10 @@ def windows():
 
 
 def find(titles, exact=True):
-    """The first top-level window whose title is one of `titles` (case-insensitive), or 0."""
+    """The first top-level window whose title is one of `titles` (case-insensitive), or 0.
+
+    With exact=False a title only has to contain one of them.
+    """
     want = [t.lower() for t in titles if t]
     for w, t in windows():
         tl = (t or "").lower()
@@ -272,6 +312,7 @@ def find(titles, exact=True):
 
 
 def _attrs(win):
+    """The window's XWindowAttributes, or None if it is gone. Call with _lock held and the connection open."""
     a = XWindowAttributes()
     _x["error"] = 0
     if not _x["lib"].XGetWindowAttributes(_x["dpy"], win, ctypes.byref(a)) or _x["error"]:
@@ -294,11 +335,13 @@ def geometry(win):
 
 
 def exists(win):
+    """True while the window is still there."""
     with _lock:
         return bool(_load() and win and _attrs(win) is not None)
 
 
 def is_minimized(win):
+    """True if the window is hidden or unmapped. False when there is no such window."""
     with _lock:
         if not _load() or not win:
             return False
@@ -310,6 +353,7 @@ def is_minimized(win):
 
 
 def is_maximized(win):
+    """True if the window is maximised in at least one direction."""
     with _lock:
         if not _load() or not win:
             return False
@@ -333,6 +377,7 @@ def active():
 
 
 def _client_message(win, name, data):
+    """Send an EWMH request about `win` to the window manager, with up to five longs of `data`."""
     lib, dpy = _x["lib"], _x["dpy"]
     ev = XEvent()
     ev.xclient.type = ClientMessage
@@ -360,6 +405,10 @@ def activate(win):
 
 
 def move_resize(win, x=None, y=None, w=None, h=None):
+    """Move and / or resize a window's inside, in screen pixels; None keeps that value. True if the request was sent.
+
+    The window manager has the last word, so read geometry() back to see what it did.
+    """
     with _lock:
         if not _load() or not win:
             return False
@@ -389,6 +438,7 @@ def set_decorated(win, on):
 
 
 def is_decorated(win):
+    """True if the window has borders, which is also the answer when it doesn't say."""
     with _lock:
         if not _load() or not win:
             return True
@@ -400,6 +450,7 @@ def is_decorated(win):
 
 # ---------------------------------------------------------------- seeing
 def _image_to_array(img):
+    """An XImage's pixels as an RGB array of their own, or None if it isn't 32 bits per pixel."""
     import numpy as np
     xi = img.contents
     w, h, bpl, bpp = xi.width, xi.height, xi.bytes_per_line, xi.bits_per_pixel
@@ -459,6 +510,7 @@ def xtest_ok():
 
 
 def key(keycode, down):
+    """Press or release a key by X key code (evdev + 8) through XTest. Goes to whichever window has the focus."""
     with _lock:
         if _load() and keycode:
             _x["tst"].XTestFakeKeyEvent(_x["dpy"], int(keycode), 1 if down else 0, CurrentTime)
@@ -466,6 +518,7 @@ def key(keycode, down):
 
 
 def button(n, down):
+    """Press or release mouse button `n`: 1-3 are left / middle / right, 4 and 5 the wheel up / down."""
     with _lock:
         if _load():
             _x["tst"].XTestFakeButtonEvent(_x["dpy"], int(n), 1 if down else 0, CurrentTime)
@@ -473,6 +526,7 @@ def button(n, down):
 
 
 def move_rel(dx, dy):
+    """Move the pointer by (dx, dy) pixels."""
     with _lock:
         if _load():
             _x["tst"].XTestFakeRelativeMotionEvent(_x["dpy"], int(dx), int(dy), CurrentTime)
@@ -480,6 +534,7 @@ def move_rel(dx, dy):
 
 
 def sync():
+    """Wait until the X server has handled everything sent so far."""
     with _lock:
         if _load():
             _x["lib"].XSync(_x["dpy"], 0)

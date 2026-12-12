@@ -1,5 +1,4 @@
-"""
-Emotes on the Friends tab: which emote the bot says when, picked from the emotes it learned off YOUR wheel.
+"""Emotes on the Friends tab: which emote the bot says when, picked from the emotes it learned off YOUR wheel.
 
     sec = EmotesSection(parent, settings=load_config().get("emotes"), on_change=save_fn, on_scan=scan_fn)
     sec.watch(lambda: bot_is_running())     # choices lock while the bot runs (it reads them when it starts)
@@ -7,8 +6,8 @@ Emotes on the Friends tab: which emote the bot says when, picked from the emotes
 
     pick_emotes(parent, chosen, title, on_done)   # the thumbnail picker (also used per friend in friends_pane.py)
 
-The learned wheel is emote_wheel.json + emote_wheel/<id>.png, written by the bot next to fo76bot.log (this
-program's working folder). Until it exists the section says so and offers Scan.
+The learned wheel is emote_wheel.json + emote_wheel/<id>.png, written by the bot in the state folder. Until it exists
+the section says so and offers Scan.
 """
 import os
 import paths
@@ -19,23 +18,29 @@ import emote_wheel as ew
 import log_once
 import theme as T
 
+# The live palette. set_palette updates it in place, so this stays current.
 P = T.P
 THUMB = 34          # px in the rows
 PICK = 56           # px in the picker
+# The settings on a first run. Each value is a list of emote ids; "rules" pairs them with part of an event's name.
 DEFAULTS = {"completed": [], "rules": [{"when": "mischief night", "emotes": ["werewolf"]}],
             "party_favor": ["love"], "greet": ["love", "robot"]}
+# (path, modified time, size) -> PhotoImage. Kept so Tk doesn't drop pictures still on screen.
 _photos = {}
 
 
 def wheel_base():
+    """The folder the learned wheel is in."""
     return paths.state_dir()
 
 
 def load_map():
+    """The wheel as last learned (empty when it hasn't been)."""
     return ew.WheelMap.load(wheel_base())
 
 
 def _thumb_path(m, eid):
+    """An emote's learned picture, else the shipped one of that name, else None."""
     p = m.thumb(eid)
     if os.path.isfile(p):
         return p
@@ -48,6 +53,7 @@ def _thumb_path(m, eid):
 
 
 def photo(master, m, eid, size):
+    """An emote's picture as a size x size PhotoImage, or None."""
     path = _thumb_path(m, eid)
     if not path:
         return None
@@ -106,12 +112,14 @@ def pick_emotes(parent, chosen, title, on_done, single=False):
     cells = {}
 
     def paint():
+        """Outline the picked emotes and number them in order."""
         for eid, (cell, num) in cells.items():
             on = eid in sel
             cell.config(highlightbackground=P["accent"] if on else P["box"], highlightthickness=3 if on else 1)
             num.config(text=str(sel.index(eid) + 1) if on and not single else "")
 
     def toggle(eid):
+        """Pick an emote or drop it; with single=True picking replaces the last one."""
         if single:
             sel[:] = [eid]
         elif eid in sel:
@@ -151,6 +159,7 @@ def pick_emotes(parent, chosen, title, on_done, single=False):
     btns.pack(fill="x", padx=12, pady=10)
 
     def ok():
+        """Close and hand over the picks."""
         top.destroy()
         on_done(list(sel))
     T.Button(btns, "OK", command=ok, kind="primary", small=True, height=26, bg=P["bg"]).pack(side="right")
@@ -161,7 +170,11 @@ def pick_emotes(parent, chosen, title, on_done, single=False):
 
 
 class EmotesSection(T.Panel):
+    """The Emotes box. Its settings (`self.s`) have the shape of DEFAULTS."""
     def __init__(self, master, settings=None, on_change=None, on_scan=None):
+        """Missing or damaged `settings` keys use DEFAULTS. on_change(settings) runs after every change; on_scan() starts a scan and
+        returns a line to show.
+        """
         super().__init__(master, text="Emotes", padx=10, pady=8)
         self.on_change, self.on_scan = on_change, on_scan
         s = {k: (list(v) if k != "rules" else [dict(x) for x in v]) for k, v in DEFAULTS.items()}
@@ -180,12 +193,14 @@ class EmotesSection(T.Panel):
 
     # -------------------------------------------------------------- public
     def get_settings(self):
+        """A copy of the settings, safe to hand to another process."""
         return {k: (list(v) if k != "rules" else [dict(x) for x in v]) for k, v in self.s.items()}
 
     def watch(self, is_running, interval_ms=400, scan_blocked=None):
         """is_running: settings locked. scan_blocked: Scan emote wheel greyed out (the bot is paused: a scan sends
         keys, and nothing is sent while paused)."""
         def tick():
+            """Redraw when either lock changed, then look again."""
             if not self.winfo_exists():
                 return
             locked = bool(is_running())
@@ -199,6 +214,7 @@ class EmotesSection(T.Panel):
         tick()
 
     def say(self, text):
+        """Show a line under the rows."""
         try:
             self.status.config(text=text)
         except tk.TclError:
@@ -206,6 +222,7 @@ class EmotesSection(T.Panel):
 
     # -------------------------------------------------------------- drawing
     def _build(self):
+        """Redraw everything for the settings, the learned wheel and the locks."""
         for w in self.body_rows.winfo_children():
             w.destroy()
         m = load_map()
@@ -252,6 +269,7 @@ class EmotesSection(T.Panel):
         self.status.pack(fill="x", pady=(6, 0))
 
     def _row(self, label, key, m, empty, ordered=False):
+        """One setting's row: its name, the emotes picked (or the `empty` text) and Choose."""
         r = tk.Frame(self.body_rows, bg=P["panel"])
         r.pack(fill="x", pady=2)
         T.label(r, label, fg=P["text_dim"], width=20, anchor="w").pack(side="left")
@@ -264,6 +282,7 @@ class EmotesSection(T.Panel):
             b.config(state="disabled")
 
     def _rule_row(self, i, rule, m):
+        """The row of special event number `i`."""
         r = tk.Frame(self.body_rows, bg=P["panel"])
         r.pack(fill="x", pady=1)
         T.label(r, f"“{rule['when']}”", width=20, anchor="w").pack(side="left")
@@ -280,24 +299,29 @@ class EmotesSection(T.Panel):
 
     # -------------------------------------------------------------- changes
     def _changed(self, msg):
+        """Redraw, show `msg` and save."""
         self._build()
         self.say(msg)
         if self.on_change:
             self.on_change(self.get_settings())
 
     def _set(self, key, ids):
+        """Emotes were picked for a setting."""
         self.s[key] = ids
         self._changed("Saved. Used from the next Start.")
 
     def _set_rule(self, i, ids):
+        """Emotes were picked for special event `i`."""
         self.s["rules"][i]["emotes"] = ids
         self._changed("Saved. Used from the next Start.")
 
     def _drop_rule(self, i):
+        """Remove special event `i`."""
         gone = self.s["rules"].pop(i)
         self._changed(f"Removed “{gone['when']}”.")
 
     def _add_rule(self):
+        """Add the event name typed, without emotes yet."""
         text = " ".join(self.new_rule.get().split()).lower()
         if len(text) < 3:
             self.say("Type part of the event's name first (e.g. mischief night).")
@@ -306,6 +330,7 @@ class EmotesSection(T.Panel):
         self._changed(f"Added “{text}”: press Choose on its row to pick its emote.")
 
     def _scan(self):
+        """The Scan button: start a scan and show what on_scan says."""
         if self._scan_blocked:
             self.say("Scan emote wheel is off while the bot is paused: Resume first.")
             return

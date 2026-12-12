@@ -9,7 +9,7 @@ walking the list), friend icons, and the HUD team panel. Every time it reads a f
 
 and the Control Panel gets {normalised name: {"name", "state", "team", "seen"}} whenever something changed. It only
 ever shows what the bot really saw, with how long ago: nothing is guessed for a friend it hasn't looked at.
-Pure Python (no game, no Tk): tests/test_friend_status.py.
+Pure Python (no game, no Tk).
 """
 import logging
 import re
@@ -17,16 +17,19 @@ import time
 
 import log_once
 
+# The bot's log.
 log = logging.getLogger("Fo76Bot")
 
 # what each state is called on the Friends tab, and how it ranks (for colours)
 LABELS = {"same_server": "In Server", "online": "Online", "visiting": "Visiting Private", "offline": "Offline",
           "team": "On Team"}
+# Every state note() takes.
 STATES = ("same_server", "online", "visiting", "offline")
 REFRESH_SECONDS = 30       # a re-read with no change still updates the panel's "how long ago" this often
 
 
 def norm(name):
+    """The name's key: lower case letters and digits only."""
     return re.sub(r"[^a-z0-9]", "", str(name or "").lower())
 
 
@@ -54,7 +57,9 @@ def age_text(seen, now=None):
 
 
 class Board:
+    """The friends' last seen states. on_change(snapshot) runs after every change."""
     def __init__(self, on_change=None, clock=time.time):
+        """`clock` is for tests."""
         self.entries = {}          # normalised name -> {"name", "state", "team", "seen"}
         self.on_change = on_change
         self.clock = clock
@@ -71,6 +76,7 @@ class Board:
             self._changed()
 
     def _key(self, name):
+        """The friend's key, or None when they aren't tracked."""
         k = norm(name)
         if not k or (self.tracked is not None and k not in self.tracked):
             return None
@@ -121,9 +127,11 @@ class Board:
         return changed
 
     def snapshot(self):
+        """A copy of every entry, safe to send to another process."""
         return {k: dict(v) for k, v in self.entries.items()}
 
     def _changed(self):
+        """Hand a snapshot to on_change. A callback that fails is logged, never raised."""
         self._last_post = self.clock()
         if self.on_change:
             try:

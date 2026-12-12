@@ -66,10 +66,13 @@ from scrap_menu import (POLL, cancel_popup, confirm_popup, display_name, find_se
 import game
 import bot_state
 
+# The bot's own log and input sender.
 logger = game.logger
 inputs = game.inputs
 
+# What the Scrap Bot is doing, for the Control Panel. In the state folder.
 STATUS_FILE = "scrap_status.json"
+# Tabs scrapped, in order, when the panel gave none.
 TAB_ORDER_DEFAULT = ["armor", "weapons"]
 # Sort preference (Control Panel > Scrap Bot). "auto" picks WT when the character is heavy, else LOCK.
 SORT_PREFS = ("auto", "lock", "wt", "stack wt", "val", "default")
@@ -116,6 +119,7 @@ class FriendBack(Exception):
     """Auto Scrap Bot: the starred friend is online / in our server. Stop scrapping and go back to events."""
 
     def __init__(self, state, where):
+        """state = "online" / "same_server" (what auto_run returns), where = what the bot was doing."""
         super().__init__(f"starred friend is {state} ({where})")
         self.state = state
 
@@ -124,10 +128,12 @@ class EventUp(Exception):
     """Auto Scrap Bot: an event is running. Stop scrapping and let the event bot join it."""
 
     def __init__(self, where):
+        """where = what the bot was doing."""
         super().__init__(f"an event is running ({where})")
         self.state = "event"
 
 
+# Seconds between the event bot's steps while run_one_event runs it.
 EVENT_POLL_GAP = 0.25
 LOCK_IN_RETRY_WAIT = 20      # Lock In: UniMap wouldn't open -> wait this long and try again (no event in between)
 
@@ -163,6 +169,7 @@ def apply_live_settings(scrap):
 
 
 def _scrap_resume_hook(st):
+    """pause_control's resume callback: hand the "scrap" part of the resume settings to the running ScrapBot."""
     apply_live_settings(st.get("scrap"))
 
 
@@ -197,11 +204,14 @@ def run_one_event(timeout=walk_to_bench.EVENT_TIMEOUT):
 
 # ---------------------------------------------------------------- status file for the Control Panel
 class Status:
+    """The status the Control Panel shows, written to STATUS_FILE on every change."""
     def __init__(self):
+        """Starts with nothing scrapped; the file is first written by set()."""
         self.data = {"state": "starting", "tab": "", "scrapped": 0, "skipped": 0, "reopens": 0,
                      "message": "", "started": time.time(), "updated": time.time(), "scrapped_names": []}
 
     def set(self, **kw):
+        """Change some fields and write the file. A failed write is logged; the run goes on."""
         self.data.update(kw)
         self.data["updated"] = time.time()
         try:
@@ -224,6 +234,7 @@ def read_status():
 
 # ---------------------------------------------------------------- screen helpers
 def focus():
+    """Bring the game to the front. Raises StopScrap if it can't be."""
     if not game.switch_to_application(open_if_not_found=False):
         raise StopScrap("The Fallout 76 window was not found / could not be focused.")
 
@@ -233,8 +244,15 @@ NEXT, DONE = "next", "done"      # what one step of scrap_tab says: look again /
 
 
 class ScrapBot:
+    """One scrap run: what it remembers and the loop. run() does everything; the scrap menu itself is driven by scrap_menu.
+
+    Raises StopScrap (the player has to look), FriendBack or EventUp (Auto Scrap Bot), or walk_to_bench.WalkFailed.
+    """
     def __init__(self, tabs, matcher, status, mods=None, friend_check=None, sort=DEFAULT_SORT,
                  weight_limit=DEFAULT_WEIGHT_LIMIT, event_check=None, lock_in=False):
+        """tabs: names from SCRAPPABLE_TABS, in order. matcher / mods: scrap_db's Do Not Scrap list and "Mods to skip".
+        lock_in drops the friend and event checks, whatever was passed for them.
+        """
         self.tabs = [t for t in tabs if t in SCRAPPABLE_TABS] or list(TAB_ORDER_DEFAULT)
         self.sort_pref = clean_sort(sort)
         self.weight_limit = clean_weight_limit(weight_limit)
@@ -285,6 +303,7 @@ class ScrapBot:
 
     # ------------------------------------------------ Auto Scrap Bot: is an event running?
     def event_check_due(self):
+        """True when it is time to look for a running event again."""
         return self.event_check is not None and time.time() - self.last_event_check >= EVENT_CHECK_SECONDS
 
     def check_event(self, where):
@@ -319,10 +338,12 @@ class ScrapBot:
         return self.reopen(tab, "the scrap menu would not open after the event check")
 
     def friend_check_due(self):
+        """True when it is time to look for the starred friend again."""
         return self.friend_check is not None and time.time() - self.last_friend_check >= FRIEND_CHECK_SECONDS
 
     # ------------------------------------------------ menu open / close
     def ensure_menu_open(self):
+        """Get the scrap menu open: walk to a bench if there is none here, then R. StopScrap if R opens nothing."""
         f = frame()
         if menu_open(f):
             logger.info("Scrap menu is open.")
@@ -341,6 +362,7 @@ class ScrapBot:
         raise StopScrap("Pressed R at the bench but the scrap menu did not open.")
 
     def close_menu(self):
+        """Leave the scrap menu, cancelling any box first. True if it is gone."""
         self.clear_popup(allow_scrap=False, why="leaving the scrap menu")
         for name in ("ESC", "ESC", "TAB"):
             if not menu_open():
@@ -505,6 +527,7 @@ class ScrapBot:
         return True
 
     def prepare_tab(self, tab):
+        """Select `tab`, sorted, with the selection on the top row. False if that tab isn't in the menu."""
         if not self.go_to_tab(tab):
             return False
         target = self.tab_sort.get(tab)
@@ -687,6 +710,7 @@ class ScrapBot:
             pass
 
     def skip(self, name, why):
+        """Count a skipped item. Each name and reason is logged once per run."""
         sig = (name, why)
         if sig not in self._logged_skips:
             logger.info(f"Skipping '{name}': {why}.")
@@ -820,6 +844,7 @@ class ScrapBot:
 
     # ------------------------------------------------ one tab
     def scrap_tab(self, tab):
+        """Scrap everything unprotected on one tab, at most MAX_ACTIONS_PER_TAB steps."""
         self.status.set(state="running", tab=tab, message=f"Scrapping {tab.upper()}.")
         self.past_locked = False
         if not self.prepare_tab(tab):
@@ -861,10 +886,12 @@ class ScrapBot:
         return self._scrap_row(tab, name, reading, f, row)
 
     def _end_of_list(self, tab):
+        """Log that the tab is finished. Returns DONE."""
         logger.info(f"{tab.upper()}: end of the list, only locked / protected items remain.")
         return DONE
 
     def _reopen(self, tab, why):
+        """reopen() as a step result: NEXT, or DONE when the tab is gone afterwards."""
         return NEXT if self.reopen(tab, why) else DONE
 
     def _leftover_box(self, tab):
@@ -957,6 +984,7 @@ class ScrapBot:
         return name, why, reading
 
     def _skip_row(self, tab, name, why, f, row):
+        """Move past the selected row, with every protected or locked row right below it. NEXT or DONE."""
         self.skip(name, why)
         if why == "locked" and self.tab_sorted_by_lock and not self.past_locked:
             next_unlocked = row is not None and row < sv.LIST_ROWS - 2 and not sv.row_locked(f, row + 1)
@@ -970,6 +998,7 @@ class ScrapBot:
         return NEXT if self.skip_ahead(f, row, tab) else self._end_of_list(tab)
 
     def _scrap_row(self, tab, name, reading, f, row):
+        """Scrap the selected row and deal with what the table did. NEXT or DONE."""
         stars = sv.reading_has_stars(reading) if reading is not None else None
         if self.needs_reset(stars):
             self.reset_selection(stars)
@@ -1019,6 +1048,7 @@ class ScrapBot:
         return NEXT
 
     def run(self):
+        """The whole run: get to the open scrap menu, scrap every tab, close the menu."""
         focus()
         # started on a loading screen, the title screen, a menu, a prompt ...? Walk out of it first (the scrap
         # menu already being open is fine: that's where this is going)
@@ -1101,6 +1131,10 @@ def _leave_menus(bot):
 
 def scrap_main(tesseract_path, tabs=None, db_url=None, skip_mods=None, friends=None, live=None,
                sort=DEFAULT_SORT, weight_limit=DEFAULT_WEIGHT_LIMIT, lock_in=False):
+    """The Scrap Bot's process (multiprocessing target). Never returns: it exits with one of the module's exit codes.
+
+    friends = the Friends tab's list, used if the walk has to run an event. live = the Control Panel's live queue.
+    """
     game.setup_logger()
     live_status.attach(live, logger)
     readtext.tesseract_path_init(tesseract_path)

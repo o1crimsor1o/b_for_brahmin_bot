@@ -23,7 +23,8 @@ The first run checks for Python 3 with Tk, Tesseract and the X11 test library (i
 would run for apt / dnf / pacman / zypper and asks first; no, or SteamOS / an immutable distro, = a private copy from
 conda-forge inside `runtime/`), installs `requirements-linux.txt` into `runtime/`, and adds a **B for Brahmin Bot**
 app-menu entry. Later runs go straight to the Control Panel. Other options: `--setup` (redo the setup),
-`--steam-options` (set / check the game's Steam launch option, see Wayland below), `--help`.
+`--steam-options` (set / check the game's Steam launch option, see Wayland below), `--doctor` (check everything the
+bot needs), `--help`.
 
 **Wayland:** the bot drives the game through X11, so Fallout 76 must run as an X11 / XWayland window. Newer Proton can
 give it a native Wayland window, which the bot can't see; the fix is the Steam launch option
@@ -49,7 +50,7 @@ gone it opens centred on the main one.
 **Branding:** everything in `src/brand/` is original art. `tools/brahmin_art.py` draws the emblem (header,
 two-headed badge) and the logo (maker's mark, side view) and the four tab pictures under Session Stats (a brahmin
 under an event flag, two brahmin face to face, a pack brahmin with a bag of scrap, the badge in a gear). The
-full-colour badge, the app icon and `docs/banner.png` at the top of this page come from the B for Brahmin branding
+full-colour badge, the app icon and the README's banner (`docs/banner.png`) come from the B for Brahmin branding
 repository. To use your own, put pictures in `src/brand/`
 with the same names (`emblem.*`, `logo.*`, `icon.*`, `tab_events.*`, `tab_friends.*`, `tab_scrap.*`,
 `tab_configuration.*`; an animated GIF plays). Transparent, white, black or checkerboard backgrounds, frame lines and
@@ -78,8 +79,6 @@ choice is saved in config.json (`display_color`) and the panel redraws straight 
   the drag stops, buttons redraw only when their size changed, and the F6 / Resolution switch runs on its own
   thread (the game is asked to resize without waiting for it, then looked at for up to 3 s), so the panel never
   freezes while a busy game resizes.
-- **Rabbit picture:** light grey fur is held down to the display colour's tone instead of washing out to white
-  (real whites like teeth and shine stay pale).
 - **Friends / Configuration tabs:** the tab pictures are cut out once and kept in `picture_cache/`; the picture of the
   tab you open jumps the queue; the Friends list asks "does this friend have pictures?" from ONE folder listing instead of one
   per friend and picture slot; the window is measured once at start instead of twice.
@@ -264,7 +263,7 @@ Which emote when (Friends tab > Emotes, picked from pictures of your own emotes)
 Love, Robot and Werewolf are recognised by name from `src/icons/emotes/`. Every emote is said through the learned
 wheel: the bot reads where the wheel is, goes the short way to the emote and checks the centre icon IS that emote
 before it clicks. The wheel not learned yet (or changed since): it is learned first, right then. An emote that isn't
-on your wheel is simply not said. The old blind "G, scroll N, click" keys are gone.
+on your wheel is simply not said.
 
 ## Staying safe and unstuck
 
@@ -405,7 +404,7 @@ seasonal event to finish first, and doesn't do a friend world hop while the scra
 event is listed, the bot joins it first and the scrap run stays pending until the list is empty. While scrapping it
 also looks at the event list every 60 s (`SCRAP_EVENT_CHECK_SECONDS`): the scrap menu is closed, the map opened, and
 a running event ends the scrap run with the map left open for the event bot to join; no event = back to the bench
-and on with scrapping. (It used to scrap whenever the starred friend was away, whatever was running.)
+and on with scrapping.
 
 -   It looks for him on the Friends list once the Whitespring Mall has loaded, at every walk checkpoint (hallway,
     workroom, chemistry station, power armor station), and every 7 s while scrapping (Ctrl+Tab opens and closes
@@ -461,7 +460,7 @@ Under the Hints button: **[Score Boost Active] (12h left)** (teal) or **[Need Mo
 
 Everything the bot writes lives in `~/.local/share/brahmin/` (`$XDG_DATA_HOME/brahmin`; set `BRAHMIN_HOME` to use
 another folder): `config.json`, `fo76bot.log`, `panel.log`, session stats, the learned loading cards and emote wheel,
-the Do Not Scrap lists, friend pictures and icons, `picture_cache/` and `debug/`. The app folder itself only holds
+the Do Not Scrap lists, friend pictures and icons, `picture_cache/`, `captures/` (screens saved with F8) and `debug/`. The app folder itself only holds
 code and the shipped pictures, so it can be replaced or `git pull`ed freely.
 
 -   **Upgrading from John76:** the old `~/.local/share/John76/` folder is renamed on the first start; settings that
@@ -475,28 +474,35 @@ code and the shipped pictures, so it can be replaced or `git pull`ed freely.
 -   `brahmin.sh`: first-run setup and launcher; `launcher/linux_steam_options.py`: the Proton Wayland launch option.
 -   `src/ui.py`: the Control Panel (entry point), with `src/settings.py` (config.json), `src/panel_widgets.py`
     (header, hints, Current Action, fields, tabs), `src/window_place.py`, `src/theme.py` (the look) and the `*_pane.py`
-    boxes (Events priority, Operations, Friends, Emotes, Scrap Bot, Session Stats, Rabbit Status).
+    boxes (Events priority, Operations, Friends, Emotes, Scrap Bot, Session Stats, Rabbit Status, Configuration).
 -   `src/testmain.py`: the event bot's state machine (`main()`, `step()`). What it remembers between steps lives on
     `src/bot_state.py`'s `S`. Beside it, without state of their own: `src/game.py` (game process / window, shared
     screenshot, icon search, `inputs`), `src/screen_text.py` (what the OCR words say), `src/map_screen.py`,
     `src/social_menu.py`, `src/friend_rows.py`, `src/emotes.py`.
--   `src/scrapbot.py`, `src/scrap_vision.py`, `src/scrap_db.py`, `src/walk_to_bench.py`: the Scrap Bot (loop, reading
-    the scrap menu, the Do Not Scrap list, the walk to the Whitespring Mall bench); `src/unimap_install.py` installs
+    `src/operations.py` decides which job runs first, and `src/self_destruct.py` is the warning before a restart.
+-   `src/scrapbot.py`, `src/scrap_menu.py`, `src/scrap_vision.py`, `src/scrap_db.py`, `src/walk_to_bench.py`: the Scrap
+    Bot (loop, driving the scrap menu, reading it, the Do Not Scrap list, the walk to the Whitespring Mall bench); `src/unimap_install.py` installs
     the UniMap mod the walk needs.
 -   Reading the screen: `src/readtext.py` (OCR), `src/team_vision.py`, `src/menu_vision.py`, `src/caps_vision.py`,
     `src/emote_wheel.py`, `src/event_data.py` / `src/event_context.py` (which event is which / loading),
     `src/screen_guard.py` (walk out of any screen), `src/score_boost.py`.
 -   Driving the desktop: `src/x11.py` (libX11 / libXtst via ctypes), `src/desktop.py`, `src/game_io.py` (the one
     pause-aware way to press or look), `src/press.py` (keys by name), `src/pause_control.py` (F7).
+-   Friends: `src/friend_status.py` (what was last seen of each), `src/friend_icons.py` (their in-game icons),
+    `src/friend_images.py` (name pictures you add).
+-   The game's settings: `src/resolution.py` (window size), `src/game_ini.py` (the one writer of the game's inis),
+    `src/custom_ini.py` (Prep / Restore).
 -   `src/paths.py` (where files live), `src/autodetect.py` (finds the game, prefs and Tesseract), `src/doctor.py`
-    (`--doctor`), `src/live_status.py` (Current Action), `src/console_art.py` (terminal banner).
+    (`--doctor`), `src/live_status.py` (Current Action), `src/event_stats.py` (Session Stats), `src/log_once.py` (repeated
+    failures), `src/capture.py` and `src/frame_replay.py` (F8, and running the detectors on a saved screen),
+    `src/console_art.py` and `src/todd.py` (terminal banner and quotes).
 -   `src/icons/` (templates the bot looks for), `src/brand/` (emblem, logo, tab pictures), `src/data/` (seeds for a
     new state folder).
 
 ```bash
-tools/check.py                  # compile, pyflakes and the unit tests (uses runtime/venv)
+tools/check.py                  # compile, pyflakes, the family palette and the unit tests (uses runtime/venv)
 git config core.hooksPath tools/hooks   # run tools/check.py before every commit
-tools/release.py 2.5            # on development: CHANGELOG "## Unreleased" -> "## 2.5", bump, commit
+tools/release.py 2.5            # on development: CHANGELOG "## Unreleased" -> "## 2.5 - <date>", bump, commit
 tools/release.py --tag          # after the PR to main is merged: tag main
 ```
 

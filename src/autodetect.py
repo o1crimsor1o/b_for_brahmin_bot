@@ -13,12 +13,15 @@ import re
 import shutil
 
 STEAM_APP_ID = "1151340"     # Fallout 76 on Steam (Linux: run through Proton, its files in compatdata/1151340)
+# Steam's name first, then the Microsoft Store / Game Pass one.
 PREFS_NAMES = ("Fallout76Prefs.ini", "Project76Prefs.ini")
+# src/ and the folder it is in.
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
 
 
 def _exists(p):
+    """True if `p` is an existing file."""
     try:
         return bool(p) and os.path.isfile(p)
     except Exception:
@@ -26,6 +29,7 @@ def _exists(p):
 
 
 def steam_roots():
+    """The Steam folders that exist on this PC."""
     out = []
     for r in linux_steam_roots():
         if os.path.isdir(r) and r not in out:
@@ -53,6 +57,7 @@ def proton_documents(libraries):
 
 
 def all_steam_libraries():
+    """Every Steam library of every Steam install, each once."""
     libs = []
     for root in steam_roots():
         for lib in steam_library_paths(root):
@@ -84,10 +89,12 @@ def steam_library_paths(steam_root, vdf_text=None):
 
 
 def exe_candidates(libraries=()):
+    """Where Fallout76.exe would be in each library."""
     return [os.path.join(lib, "steamapps", "common", "Fallout76", "Fallout76.exe") for lib in libraries]
 
 
 def fallout_exe():
+    """The first Fallout76.exe found in a Steam library, or None."""
     libs = []
     for root in steam_roots():
         libs += steam_library_paths(root)
@@ -108,6 +115,7 @@ def documents_dirs():
 
 
 def ini_candidates(docs, exe=None):
+    """Where the prefs file would be under each Documents folder. The Game Pass name comes first for a Game Pass exe."""
     names = PREFS_NAMES
     if exe and "gamepass" in os.path.basename(exe).lower():
         names = tuple(reversed(PREFS_NAMES))
@@ -115,6 +123,7 @@ def ini_candidates(docs, exe=None):
 
 
 def prefs_ini(exe=None):
+    """The first prefs file found, or None."""
     for p in ini_candidates(documents_dirs(), exe):
         if _exists(p):
             return p
@@ -136,6 +145,7 @@ def tesseract_candidates(env=None):
 
 
 def tesseract():
+    """The first tesseract program found, or None."""
     for p in tesseract_candidates():
         if _exists(p):
             return p

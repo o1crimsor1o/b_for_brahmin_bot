@@ -1,7 +1,7 @@
 """
 The emote wheel (G): read it, learn which emotes the player owns, and pick one with the mouse wheel.
 
-What the bot knows about the wheel (measured on 1280x800 screenshots, tests/screens/EmoteWheel*.png):
+What the bot knows about the wheel (measured on 1280x800 screenshots):
 
   - 12 slots round the wheel, every 30 degrees, slot 0 at the top, centre (640, 397). The highlighted slot has a
     gold / cream outline: it is found by the outline pixels lying on that slot's two edges (slot angle +-15 deg),
@@ -27,7 +27,7 @@ target, scroll, CHECK the centre icon is the target, click. Wrong emote / wheel 
 said, the wheel is closed and the map is marked for a rescan.
 
 Everything that touches the game goes through an `io` object (key, scroll, click, park, frame, sleep, log), so the
-logic is tested against a simulated wheel (tests/test_emote_wheel.py).
+logic can run against a simulated wheel.
 """
 import json
 import os
@@ -40,9 +40,12 @@ try:
 except ImportError:      # the vision needs OpenCV; the planner / map don't
     cv2 = None
 
+# Positions and sizes below are pixels in a 1280x800 frame; R_CENTRE and the *_R pairs are distances from this centre.
 CX, CY = 640, 397            # wheel centre (1280x800)
 R_CENTRE = 88                # radius of the big centre icon crop
+# (inner, outer) radius of the ring the 12 slots sit on.
 INNER_R = (105, 168)         # the 12 slots
+# (inner, outer) radius of a category's fan.
 OUTER_R = (172, 282)         # category fans
 SLOTS = 12
 SLOT_DEG = 360 // SLOTS
@@ -51,31 +54,46 @@ SLOT_MIN_SCORE = 120         # outline pixels on the highlighted slot's edges (m
 OUTER_MIN = 60               # outline pixels of a fan highlight within 15 degrees
 LABEL_TOP = 585              # the slot name under the wheel: not part of the fan
 BADGE_END = (92, 112)        # the "EMOTES" tab bottom-left ends at x=102 (FAVORITES: 122)
+# Where the slot's name is read: (left, top, width, height).
 LABEL_REGION = (500, 592, 280, 40)
 HINT_REGION = (400, 713, 520, 34)   # "Mousewheel) SCROLL  Space) SELECT  Space) SAY  Q) EXPAND / COLLAPSE"
+# White pixels that make the hint bar count as there.
 HINT_MIN_PIXELS = 150
 SAMPLES = 3                  # looks per position: emotes animate when selected, one frame can differ from the next
+# Seconds between those looks.
 SAMPLE_GAP = 0.1
 SURE = 0.85                  # a match below this is 'probably the same': the next lap double-checks it
 SAME = 0.78                  # signature match: same emote >= 0.85 measured, different <= 0.68
 
+# The learned wheel, in the state folder.
 MAP_FILE = "emote_wheel.json"
+# Folder with one picture per learned emote, in the state folder.
 THUMB_DIR = "emote_wheel"
 KNOWN_DIR = os.path.join("icons", "emotes")      # named reference pictures shipped with the bot
+# Names shown for the shipped reference pictures.
 KNOWN_NAMES = {"love": "Love (heart)", "robot": "Robot", "werewolf": "Werewolf"}
 
 STEP_GAP = 0.12              # seconds between scroll clicks
 SETTLE = 0.3                 # after a burst of scrolls, before reading
+# Seconds to wait for the wheel to show after G.
 OPEN_WAIT = 2.0
 MAX_MAIN_STEPS = 90          # a full turn of the wheel (with categories scrolled through) is far less
+# The same limit inside one category.
 MAX_SUB_STEPS = 40
+# Seconds an emote is given to play before the bot goes on.
 EMOTE_WAIT = 2.0
 
 
+# _grid()'s cache: the same for every frame.
 _geo = {}
 
 
 def _grid():
+    """Precomputed masks and per-pixel polar coordinates of a 1280x800 frame.
+
+    "R" / "A" are each pixel's distance from the wheel's centre and its angle clockwise from the top, "edges" one mask per
+    slot covering its two sides, "outer" the fan's ring, "disc" the round centre icon.
+    """
     if not _geo:
         yy, xx = np.mgrid[0:800, 0:1280]
         dx, dy = xx - CX, yy - CY
@@ -99,6 +117,7 @@ def _grid():
 
 # ---------------------------------------------------------------- reading one frame (RGB uint8, 800x1280)
 def outline_mask(f):
+    """The gold / cream pixels a highlighted slot is outlined with."""
     r, g, b = (f[..., i].astype(np.int16) for i in range(3))
     return (r >= 225) & (g >= 185) & (b >= 80) & (r - b >= 45)
 
@@ -116,6 +135,7 @@ def badge_visible(f):
 
 
 def slot_scores(f, mask=None):
+    """Outline pixels on each slot's edges, slot 0 first. `mask` is outline_mask(f), if already worked out."""
     m = outline_mask(f) if mask is None else mask
     return [int((m & e).sum()) for e in _grid()["edges"]]
 
@@ -154,6 +174,7 @@ def is_open(f):
 
 
 def centre_crop(f):
+    """The big icon in the middle: what is selected."""
     return np.ascontiguousarray(f[CY - R_CENTRE:CY + R_CENTRE, CX - R_CENTRE:CX + R_CENTRE])
 
 
@@ -174,12 +195,14 @@ def signature(crop):
 
 
 def similarity(a, b):
+    """How alike two signatures are, up to 1 for the same picture. 0 when either is missing."""
     if a is None or b is None:
         return 0.0
     return float(np.dot(a, b))
 
 
 def sigs_of(st):
+    """Every signature kept for a State: several after look(), else its one."""
     return getattr(st, "sigs", None) or [st.sig]
 
 
@@ -190,10 +213,12 @@ def sim(a, b):
 
 
 def sim_to(st, sig):
+    """How alike a State is to one signature: the best of its frames."""
     return max(similarity(x, sig) for x in sigs_of(st))
 
 
 def _ocr(img, psm=7):
+    """Tesseract's reading of a picture, "" if it can't run. psm 7 = one line of text."""
     try:
         import pytesseract
         return str(pytesseract.image_to_string(img, config=f"--psm {psm}")).strip()
@@ -221,6 +246,7 @@ class State:
     """What the wheel shows right now."""
 
     def __init__(self, f):
+        """Reads the slot, fan and centre icon from frame `f`; the label is only read when asked for (OCR is slow)."""
         m = outline_mask(f)
         self.slot = inner_slot(f, m)
         self.fan = outer_highlight(f, m)
@@ -231,24 +257,30 @@ class State:
 
     @property
     def label(self):
+        """The slot's name under the wheel, read once. "" when it can't be read."""
         if self._label is None:
             self._label = label_text(self._f)
         return self._label
 
     def __repr__(self):
+        """Short form for logs."""
         return f"<slot {self.slot}{' fan' if self.fan is not None else ''}>"
 
 
 # ---------------------------------------------------------------- what the player owns (emote_wheel.json)
 class WheelMap:
-    """
-    emotes: id -> {"label", "slot", "sub" (index in its category, None = straight on the ring)}
-    cycle:  the states one full turn of scrolling DOWN goes through: [{"slot", "id"}]
-    subs:   category slot (str) -> [ids] in scroll-down order inside its submenu (Q opens it, Q closes it)
-    down:   +1 if a scroll DOWN moves the selection clockwise (slot + 1), -1 if the other way
+    """The learned wheel.
+
+        emotes: id -> {"label", "slot", "sub" (index in its category, None = straight on the ring)}
+        cycle:  the states one full turn of scrolling DOWN goes through: [{"slot", "id"}]
+        subs:   category slot (str) -> [ids] in scroll-down order inside its submenu (Q opens it, Q closes it)
+        down:   +1 if a scroll DOWN moves the selection clockwise (slot + 1), -1 if the other way
+        scanned: time.time() of the scan, 0 if there hasn't been one
+        stale:  the wheel on screen didn't match any more: scan it again
     """
 
     def __init__(self, base="."):
+        """An empty map. `base` is the folder its files live in."""
         self.base = base
         self.emotes, self.cycle, self.subs = {}, [], {}
         self.down = 1
@@ -258,16 +290,20 @@ class WheelMap:
 
     # -- files
     def path(self, *parts):
+        """A path inside the map's folder."""
         return os.path.join(self.base, *parts)
 
     def thumb(self, eid):
+        """Path of an emote's picture; the file may not be there."""
         return self.path(THUMB_DIR, f"{eid}.png")
 
     def known(self):
+        """True once a wheel has been learned."""
         return bool(self.emotes)
 
     @classmethod
     def load(cls, base="."):
+        """The map saved in `base`, or an empty one when the file is missing or damaged."""
         m = cls(base)
         try:
             with open(m.path(MAP_FILE), encoding="utf-8") as fh:
@@ -283,6 +319,7 @@ class WheelMap:
         return m
 
     def save(self):
+        """Write emote_wheel.json atomically. Raises OSError when it can't. The pictures are saved by Driver.scan."""
         d = {"scanned": self.scanned, "stale": self.stale, "down": self.down, "emotes": self.emotes,
              "cycle": self.cycle, "subs": self.subs}
         tmp = self.path(MAP_FILE + ".tmp")
@@ -291,6 +328,7 @@ class WheelMap:
         os.replace(tmp, self.path(MAP_FILE))
 
     def mark_stale(self):
+        """Ask for a new scan. Saved if possible; it holds for this run either way."""
         self.stale = True
         try:
             self.save()
@@ -298,6 +336,7 @@ class WheelMap:
             pass
 
     def sig(self, eid):
+        """An emote's signature, read from its picture once. None when the picture is missing."""
         if eid not in self._sigs:
             self._sigs[eid] = _sig_of_file(self.thumb(eid))
         return self._sigs[eid]
@@ -312,15 +351,18 @@ class WheelMap:
         return best_id, best
 
     def name(self, eid):
+        """What to call an emote: its shipped name, else its slot's label, else its id."""
         e = self.emotes.get(eid) or {}
         return KNOWN_NAMES.get(eid) or e.get("label") or eid
 
     def summary(self):
+        """"14 emotes (3 categories)"."""
         cats = len(self.subs)
         return f"{len(self.emotes)} emotes ({cats} categor{'y' if cats == 1 else 'ies'})"
 
 
 def _sig_of_file(path):
+    """Signature of a picture file, or None when it can't be read."""
     try:
         from PIL import Image
         with Image.open(path) as im:
@@ -356,27 +398,34 @@ def ring_distance(frm, to, n=SLOTS):
 
 # ---------------------------------------------------------------- the driver
 class WheelError(Exception):
+    """The wheel couldn't be opened or scanned. The message says where it went wrong."""
     pass
 
 
 class Driver:
-    """
+    """Works the wheel on screen: opening, scrolling, learning (scan) and saying an emote (play).
+
     io: key(name, hold=0.08), scroll(clicks: + up / - down), click(), park(), frame() -> RGB array, sleep(s), log(msg)
+
+    Methods that look at the screen return a State, or None when the wheel isn't up.
     """
 
     def __init__(self, io, wmap=None, known=None):
+        """`wmap` is the WheelMap learned so far, `known` the shipped signatures by name (known_signatures)."""
         self.io = io
         self.map = wmap if wmap is not None else WheelMap()
         self.known = known or {}
 
     # -- small steps
     def log(self, msg):
+        """Log through io. A broken logger never stops the wheel."""
         try:
             self.io.log(msg)
         except Exception:
             pass
 
     def read(self):
+        """One look at the screen: a State, or None if the wheel isn't up."""
         f = self.io.frame()
         if f is None or not is_open(f):
             return None
@@ -401,6 +450,10 @@ class Driver:
     open_failed = False          # the last open() never saw the wheel (something else is on screen?)
 
     def open(self):
+        """Open the wheel (G) unless it is up, park the mouse and make sure a slot is selected.
+
+        Returns the State, or None. `open_failed` tells a wheel that never showed from one that closed again.
+        """
         self.open_failed = False
         st = self.read()
         if st is None:
@@ -431,6 +484,7 @@ class Driver:
         return st
 
     def close(self):
+        """Close the wheel and any submenu. True if it is gone."""
         st = self.read()
         if st is not None and st.fan is not None:
             st = self.leave_submenu(st)
@@ -530,6 +584,7 @@ class Driver:
 
     # -- learning
     def _identify(self, st, among=None):
+        """(id, score) of the learned emote most like any of the State's frames."""
         best, best_id = 0.0, None
         for sg in sigs_of(st):
             eid, v = self.map.identify(sg, among=among)
@@ -677,6 +732,7 @@ class Driver:
 
     # -- playing
     def _where(self, eid):
+        """(slot, index in its category or None) of a learned emote, or None if it isn't on the wheel."""
         e = self.map.emotes.get(eid)
         if e is None:
             return None

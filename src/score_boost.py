@@ -3,7 +3,7 @@ S.C.O.R.E. booster: keep the Boost running by using a S.C.O.R.E. Booster when th
 
 Where the timer is read (1280x800 game window):
   - the map's CHALLENGES panel, top right: "BOOST: 50%  [1st][lightning]  (4h)". The lightning icon is blue/yellow
-    while a booster runs and grey when none does, and then the "(4h)" box is gone (tests/screens/MapNoBoost.png).
+    while a booster runs and grey when none does, and then the "(4h)" box is gone.
   - the Seasons screen (V on the map): "M) REFRESH (42m)" while one runs, "M) USE (4)" when none does.
 
 The bot notes the timer whenever it has the map open and a read is due (BoostTracker.should_read): straight away
@@ -42,6 +42,7 @@ SEASONS_PROMPT = (1048, 56, 135, 26)      # "M) REFRESH (42m)" / "M) USE (4)"
 SEASONS_TITLE = (430, 88, 420, 46)        # "AVAILABLE SEASONS"
 ICON_BLUE_MIN = 0.06                      # share of strongly blue pixels in the icon: active ~0.15, grey 0.0
 
+# Seconds in each unit the game shows, and a time like "(4h)" in OCR text.
 UNIT_SECONDS = {"d": 86400, "h": 3600, "m": 60, "s": 1}
 TIMER_RE = re.compile(r"\(?\s*(\d{1,2})\s*([dhms])\s*\)?")
 
@@ -55,6 +56,7 @@ SCREEN_WAIT = 5.0        # seconds to wait for the Seasons screen / the booster 
 
 
 # ---------------------------------------------------------------- the "Use boosters" tickbox
+# The Control Panel's settings file.
 CONFIG_PATH = settings.CACHE_FILE
 CONFIG_KEY = "use_boosters"        # config.json: true / false (missing = true). The Control Panel's header tickbox.
 _enabled_cache = {"read": 0.0, "mtime": None, "value": True, "announced": None}
@@ -116,6 +118,7 @@ def parse_prompt(text):
 
 
 def icon_active(f, region=MAP_ICON):
+    """True if the lightning icon is lit (blue): a booster is running."""
     x, y, w, h = region
     a = f[y:y + h, x:x + w].astype(np.int16)
     if a.size == 0:
@@ -208,6 +211,9 @@ class BoostTracker:
     """
 
     def __init__(self, on_change=None, clock=time.time, on_timer=None):
+        """on_change(state) runs when the state changes; on_timer(seconds, read_at) on every timer read. `clock` is for
+        tests.
+        """
         self.state = "unknown"
         self.shown = None          # last displayed time left, in seconds (value * unit), None if not read
         self.unit = None
@@ -232,6 +238,7 @@ class BoostTracker:
                           exc_info=True)
 
     def _set(self, state):
+        """Change the state and tell on_change."""
         if state != self.state:
             self.state = state
             self.on_change(state)
@@ -277,6 +284,7 @@ class BoostTracker:
         return False
 
     def _gap(self):
+        """Seconds between reads near the end: closer together the less time is left."""
         if self.shown is not None and self.shown <= 5 * 60:
             return 20
         return 60 if self.unit == 60 else 300
@@ -305,9 +313,13 @@ class BoostTracker:
 
     # -- the sequence's outcome
     def attempted(self, now=None):
+        """Note that the sequence was started: due() then waits FAIL_RETRY."""
         self.last_attempt = self.clock() if now is None else now
 
     def used(self, remaining=None, now=None):
+        """A booster was used: active for about 24 h, until the timer is read again. `remaining` = boosters left, if
+        known.
+        """
         now = self.clock() if now is None else now
         self.remaining = remaining
         self.shown, self.unit = 24 * 3600, 3600
@@ -317,6 +329,7 @@ class BoostTracker:
         self._post_timer(now)
 
     def ran_out(self, now=None):
+        """No boosters left: don't try again for OUT_RETRY."""
         self.last_attempt = self.clock() if now is None else now
         self.remaining = 0
         self.shown = self.unit = self.expires_lo = None
@@ -325,6 +338,7 @@ class BoostTracker:
 
 
 def _unit_name(unit):
+    """The letter the game shows for a unit given in seconds."""
     return {86400: "d", 3600: "h", 60: "m", 1: "s"}.get(unit, "?")
 
 

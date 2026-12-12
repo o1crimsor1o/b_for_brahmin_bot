@@ -1,5 +1,4 @@
-"""
-Scrap Bot box in the Control Panel.
+"""Scrap Bot box in the Control Panel.
 
     pane = ScrapPane(parent, tabs=saved, on_change=save_fn, mods=saved_mods, on_mods_change=save_mods_fn)
     pane.watch(lambda: scrap_bot_is_running(), lambda: any_bot_is_running())
@@ -7,11 +6,12 @@ Scrap Bot box in the Control Panel.
     pane.get_sort()        # "auto" | "lock" | "wt" | "stack wt" | "val" | "default": Q) SORT the Scrap Bot wants
     pane.get_weight_limit()  # 1799: Auto sorts by weight when the character carries MORE than this
     pane.get_mods()        # ["Adrenal", "Hunter's"]: items whose name STARTS with one of these are skipped
+    pane.get_lock_in()     # True: only scrap, no event or friend checks in between
 
-Shows which tabs get scrapped, in the order you set with the Up / Down buttons (default Armor -> Weapons -> Apparel), the sort order (Auto = weight
-first when the character is heavy), how big the Do Not Scrap list
-is, a button to open do_not_scrap.json (your own add / remove names), and the live progress read from
-scrap_status.json while the Scrap Bot runs.
+Shows which tabs get scrapped, in the order you set with the Up / Down buttons (default Armor -> Weapons, with
+Apparel unticked), the sort order (Auto = weight first when the character is heavy), how big the Do Not Scrap list is,
+a button to open do_not_scrap.json (your own add / remove names), and the live progress read from scrap_status.json
+while the Scrap Bot runs.
 """
 import json
 import os
@@ -21,18 +21,24 @@ import tkinter as tk
 
 import theme as T
 
+# The live palette. set_palette updates it in place, so this stays current.
 P = T.P
+# The secondary text colour, kept current by _colors.
 SUB = None
 
 
 def _colors():
+    """Refresh SUB. Runs again whenever the display colour changes."""
     global SUB
     SUB = P["text_dim"]
 
 
 T.on_palette(_colors)
+# (key the Scrap Bot uses, label) of each tab that can be scrapped, in the default order.
 TAB_CHOICES = [("armor", "Armor"), ("weapons", "Weapons"), ("apparel", "Apparel")]
+# Tabs ticked on a first run.
 DEFAULT_TABS = ["armor", "weapons"]
+# Milliseconds between looks at the locks and the progress file.
 REFRESH_MS = 1000
 # Sort order the Scrap Bot puts the list in (the game's Q) SORT cycle). Auto: weight when heavy, else lock.
 SORT_CHOICES = [("auto", "Auto: Weight when heavy, else Lock"),
@@ -41,11 +47,14 @@ SORT_CHOICES = [("auto", "Auto: Weight when heavy, else Lock"),
                 ("stack wt", "Stack weight"),
                 ("val", "Value"),
                 ("default", "Plain SORT (game default)")]
+# Used for a sort order that isn't in SORT_CHOICES.
 DEFAULT_SORT = "auto"
+# Carry weight above which Auto sorts by weight.
 DEFAULT_WEIGHT_LIMIT = 1799
 
 
 def clean_sort(value):
+    """A saved sort order as one of SORT_CHOICES' keys ("Stack_Wt" -> "stack wt"), or the default."""
     v = " ".join(str(value or "").lower().replace("_", " ").split())
     return v if v in dict(SORT_CHOICES) else DEFAULT_SORT
 
@@ -60,6 +69,7 @@ def clean_weight_limit(value):
 
 
 def _read(name):
+    """A JSON file from the state folder, or {} when it is missing or unreadable (the bot may be writing it)."""
     try:
         with open(paths.state(name), "r", encoding="utf-8") as f:
             return json.load(f)
@@ -68,8 +78,13 @@ def _read(name):
 
 
 class ScrapPane(T.Panel):
+    """The Scrap Bot box. Each setting is saved through its own on_* callback the moment it changes."""
     def __init__(self, master, tabs=None, on_change=None, mods=None, on_mods_change=None, text="Scrap Bot",
                  sort=None, weight_limit=None, on_sort_change=None, lock_in=False, on_lock_change=None, **kw):
+        """`tabs`, `mods`, `sort`, `weight_limit` and `lock_in` are the saved values; None or nonsense falls back to the default.
+
+        Callbacks: on_change(tabs), on_mods_change(mods), on_sort_change(sort, limit), on_lock_change(on).
+        """
         super().__init__(master, text=text, padx=10, pady=8)
         self.on_change = on_change
         self.on_mods_change = on_mods_change
@@ -194,24 +209,30 @@ class ScrapPane(T.Panel):
         return [k for k in self.order if self.vars[k].get()]
 
     def get_mods(self):
+        """The Mods to skip, in the order they were added."""
         return list(self.mod_list.get(0, "end"))
 
     def get_sort(self):
+        """The sort order's key from SORT_CHOICES."""
         label = self.sort_var.get()
         return next((k for k, lbl in SORT_CHOICES if lbl == label), DEFAULT_SORT)
 
     def get_lock_in(self):
+        """True when the Scrap Bot should do nothing but scrap."""
         return bool(self.lock_var.get())
 
     def get_weight_limit(self):
+        """The carry weight Auto switches to Weight above. Never negative."""
         return clean_weight_limit(self.limit_var.get())
 
     def watch(self, scrap_running, any_running):
+        """Start following the bot: progress shows while scrap_running(), settings lock while any_running()."""
         self._scrap_running = scrap_running
         self._locked = any_running
         self._tick()
 
     def show(self, text):
+        """Show a line in the progress area."""
         self.status_label.config(text=text)
 
     # ---------------------------------------------------------------- internals
@@ -230,6 +251,7 @@ class ScrapPane(T.Panel):
                 num.config(text="")
 
     def _move(self, key, delta):
+        """Move a tab up (-1) or down (1) in the scrap order."""
         if self._locked():
             return
         i = self.order.index(key)
@@ -240,15 +262,18 @@ class ScrapPane(T.Panel):
             self._changed()
 
     def _changed(self):
+        """A tab was ticked or moved: renumber and save."""
         self._layout_tabs()
         if self.on_change:
             self.on_change(self.get_tabs())
 
     def _lock_changed(self):
+        """Lock In was clicked: save it."""
         if self.on_lock_change:
             self.on_lock_change(self.get_lock_in())
 
     def _sort_changed(self):
+        """The sort order or limit changed: tidy the limit field and save both."""
         limit = self.get_weight_limit()
         if self.limit_var.get().strip() != str(limit):
             self.limit_var.set(str(limit))      # "1,799" / empty / text: shown the way it will be used
@@ -257,6 +282,7 @@ class ScrapPane(T.Panel):
 
     @staticmethod
     def _clean_mods(items):
+        """Names split at commas, with spaces tidied and repeats (ignoring case) dropped."""
         out, seen = [], set()
         for raw in items:
             for part in str(raw).split(","):
@@ -267,6 +293,7 @@ class ScrapPane(T.Panel):
         return out
 
     def _add_mods(self):
+        """Add the names typed in the entry, skipping ones already listed."""
         if self._locked():
             return
         existing = {m.lower() for m in self.get_mods()}
@@ -278,6 +305,7 @@ class ScrapPane(T.Panel):
             self.on_mods_change(self.get_mods())
 
     def _remove_mods(self):
+        """Remove the selected names."""
         if self._locked():
             return
         sel = list(self.mod_list.curselection())
@@ -287,6 +315,7 @@ class ScrapPane(T.Panel):
             self.on_mods_change(self.get_mods())
 
     def _edit_list(self):
+        """Open do_not_scrap.json in the desktop's editor for it."""
         try:
             import scrap_db
             path = scrap_db.user_file_path()
@@ -299,6 +328,7 @@ class ScrapPane(T.Panel):
             self.show(f"Could not open the list: {e}")
 
     def _scrap_anyway(self):
+        """Open the Scrap anyway window, or bring it to the front."""
         if self._locked():
             return
         if self._anyway_dialog is not None and self._anyway_dialog.winfo_exists():
@@ -307,6 +337,7 @@ class ScrapPane(T.Panel):
         self._anyway_dialog = ScrapAnywayDialog(self, on_change=self._refresh_db_label)
 
     def _refresh_db_label(self):
+        """Recount the Do Not Scrap list from its files."""
         cache = _read("do_not_scrap_cache.json")
         user = _read("do_not_scrap.json")
         n_online = len(cache.get("names", [])) if isinstance(cache, dict) else 0
@@ -319,6 +350,7 @@ class ScrapPane(T.Panel):
                                   + (f" {anyway} ticked to scrap anyway." if anyway else ""))
 
     def _tick(self):
+        """Once a second: lock or unlock the controls, and show the running Scrap Bot's progress."""
         if not self.winfo_exists():
             return
         locked = self._locked()
@@ -344,9 +376,11 @@ class ScrapAnywayDialog(tk.Toplevel):
     list protects it (saved at once as do_not_scrap.json "remove"; a paused bot picks it up on Resume, a new run
     straight away). Search narrows the list; "Ticked only" shows just the ticked ones.
     """
+    # The ticked and empty box in front of a name.
     ON, OFF = "\u2611", "\u2610"
 
     def __init__(self, pane, on_change=None):
+        """on_change() runs after every save. The names are read once, when the window opens."""
         super().__init__(pane, bg=P["bg"])
         import scrap_db
         self.db = scrap_db
@@ -406,6 +440,7 @@ class ScrapAnywayDialog(tk.Toplevel):
         e.focus_set()
 
     def _fill(self):
+        """Rebuild the list for the search text and "Ticked only", staying at the same scroll position."""
         q = self.db.norm(self.search.get())
         only = self.only_var.get()
         self.shown = [n for n in sorted(self.names, key=self.db.norm)
@@ -419,6 +454,7 @@ class ScrapAnywayDialog(tk.Toplevel):
         self.count.config(text=f"{t} ticked to scrap anyway \u2022 {len(self.shown)} of {len(self.names)} shown")
 
     def _toggle(self, i):
+        """Tick or untick the name on row `i`, and save."""
         if not 0 <= i < len(self.shown):
             return
         n = self.shown[i]
@@ -439,17 +475,20 @@ class ScrapAnywayDialog(tk.Toplevel):
                                    f"{len(self.names)} shown")
 
     def _click(self, ev):
+        """Toggle the row under the pointer; a click below the last row does nothing."""
         i = self.lb.nearest(ev.y)
         bbox = self.lb.bbox(i)
         if bbox and bbox[1] <= ev.y <= bbox[1] + bbox[3]:
             self._toggle(i)
 
     def _toggle_selected(self):
+        """Toggle the selected row (Space / Enter)."""
         sel = self.lb.curselection()
         if sel:
             self._toggle(sel[0])
 
     def _untick_all(self):
+        """Protect everything on the list again."""
         if not self.ticked:
             return
         self.ticked.clear()
@@ -457,6 +496,7 @@ class ScrapAnywayDialog(tk.Toplevel):
         self._fill()
 
     def _save(self):
+        """Write the ticks to do_not_scrap.json and tell on_change."""
         self.db.set_scrap_anyway(list(self.ticked.values()))
         if self.on_change:
             try:

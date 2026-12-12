@@ -1,3 +1,20 @@
+"""The Control Panel: the program the player starts. It owns the window, the settings, the hotkeys and the bot process.
+
+START runs a bot in a process of its own (multiprocessing, "spawn"): testmain.main (event bot), scrapbot.scrap_main
+(Scrap Bot) or testmain.emote_scan_main (learn the emote wheel). Only one runs at a time, and stopping it is a kill, so
+the bot never has to cooperate. The two sides talk through:
+
+    live_queue               bot -> panel: current action, boost, friends ... (live_status.py lists the messages)
+    pause_control            panel -> bot: the pause flag, and changed settings on Resume
+    state-folder files       scrap_status.json (bot -> panel), emote_scan_request.json (panel -> bot)
+    the process exit code    how a Scrap Bot or an emote scan ended
+
+Threads: everything here runs on Tk's thread. The hotkey listener and worker threads hand their work over with
+root.after / after_idle.
+
+setup_main_app_window builds the whole window, and builds it again when the display colour changes. Each build gets a
+number (_ui_gen); repeating jobs started by an older build see that they're outdated and stop.
+"""
 import tkinter as tk
 from tkinter import filedialog
 
@@ -24,6 +41,7 @@ except Exception as _e:        # missing, or (Linux) no X display / python-xlib 
 # --- Import your bot logic ---
 # If the bot can't be loaded, keep the error and show it when Start Bot is pressed (it used to be swallowed and a
 # do-nothing "mock bot" ran instead).
+# Traceback of a failed bot import, or None.
 BOT_IMPORT_ERROR = None
 try:
     from testmain import main, emote_scan_main
@@ -57,15 +75,21 @@ from window_place import (WINDOW_KEY, _parse_geometry, keep_window_fitting, plac
 
 
 # --- Global variables ---
+# The running bot's multiprocessing.Process. It stays set after a Scrap Bot or emote scan ends by itself, until
+# check_bot_status has dealt with the result.
 bot_process = None
+# The footer's status line. Replaced at every rebuild of the window.
 status_label_main = None 
+# The Tk root window.
 root_tk_instance = None 
+# pynput's hotkey thread, or None.
 keyboard_listener = None 
 player_resolution_var = None   # dropdown value, read by the F6 hotkey
 bot_mode = None                # "event" or "scrap": what bot_process is running
 start_event_bot_cb = None      # Start Bot's action, so a finished Scrap Bot can start the event bot
 start_scrap_bot_cb = None      # Start Scrap Bot's action (F4 switches between the two)
 live_settings_cb = None        # () -> the Control Panel's settings now: handed to the bot on Resume
+# The Scrap Bot box, for showing results from outside setup_main_app_window.
 scrap_pane_ref = None
 live_queue = None              # multiprocessing.Queue of the running bot: current action + boost state (new per run)
 _ui_gen = 0                    # bumped on every (re)build of the window: loops of an older build stop
@@ -118,11 +142,13 @@ def cleanup():
     terminate_bot_process()
     stop_global_f5_listener()
 
-# --- ToolTip Class ---
-
 # --- App Lifecycle ---
 
 def terminate_bot_process():
+    """Kill the running bot, if any, and clear the pause. True if one was running.
+
+    Safe at any moment: the bot keeps nothing that a kill can damage (its files are written atomically).
+    """
     global bot_process, bot_mode
     bot_mode = None   # a stopped Scrap Bot (F5 / Exit / Start Bot) must never start the event bot
     pause_control.reset()
@@ -137,6 +163,7 @@ def terminate_bot_process():
 
 
 def on_app_closing():
+    """Exit button or window close: remember the window's place, stop everything, end the program."""
     print("Closing app...")
     save_window_place(root_tk_instance)
     stop_global_f5_listener()
@@ -145,6 +172,10 @@ def on_app_closing():
         root_tk_instance.destroy()
 
 def check_bot_status(gen=None):
+    """Every 2 s: keep the footer's "is running" line right, and deal with a bot that ended by itself.
+
+    `gen` is the window build that started the loop; the loop stops when a newer one exists.
+    """
     global bot_mode
     if gen is not None and gen != _ui_gen: return   # an older build of the window
     if not root_tk_instance or not root_tk_instance.winfo_exists(): return
@@ -175,7 +206,11 @@ def check_bot_status(gen=None):
     root_tk_instance.after(2000, lambda: check_bot_status(gen))
 
 def _scrap_bot_finished():
-    """The Scrap Bot process ended on its own. Exit code 0 = nothing left to scrap -> start the event bot."""
+    """The Scrap Bot process ended on its own.
+
+    Exit code 0 = nothing left to scrap, 3 = no bench could be reached: the event bot starts. Anything else is shown to
+    the player and nothing starts.
+    """
     global bot_mode, bot_process
     code = bot_process.exitcode
     st = read_scrap_status() or {}
@@ -246,6 +281,7 @@ def _switch_bot_action():
 
 
 def _kill_bot_on_f5_action():
+    """F5 / Stop: end the bot and bring this window to the front."""
     msg = ""
     if bot_process and bot_process.is_alive():
         terminate_bot_process()
@@ -282,6 +318,7 @@ def _toggle_pause_action():
         status_label_main.config(text=msg)
 
 
+# "busy" while a resize runs, so a second F6 can't start another.
 _res_job = {"busy": False}
 
 
@@ -298,6 +335,7 @@ def _toggle_resolution_action():
         status_label_main.config(text="Status: Switching the game window ...")
 
     def work():
+        """Worker thread: resize, and leave the (ok, message) in `box`."""
         try:
             box["r"] = res_mod.toggle(res)
         except Exception as e:
@@ -307,6 +345,7 @@ def _toggle_resolution_action():
     threading.Thread(target=work, daemon=True).start()
 
     def finish():
+        """Tk thread: wait for the worker, then show what it said."""
         if "r" not in box:
             root_tk_instance.after(60, finish)
             return
@@ -319,14 +358,17 @@ def _toggle_resolution_action():
     root_tk_instance.after(60, finish)
 
 def on_global_f6_press():
+    """Hotkey thread: switch the resolution on Tk's thread."""
     if root_tk_instance:
         root_tk_instance.after_idle(_toggle_resolution_action)
 
 def on_global_f4_press():
+    """Hotkey thread: switch bots on Tk's thread."""
     if root_tk_instance:
         root_tk_instance.after_idle(_switch_bot_action)
 
 def on_global_f7_press():
+    """Hotkey thread: pause or resume on Tk's thread."""
     if root_tk_instance:
         root_tk_instance.after_idle(_toggle_pause_action)
 
@@ -346,10 +388,12 @@ def _save_screen_action():
     import capture
 
     def show(text):
+        """Put a line in the footer."""
         if status_label_main and status_label_main.winfo_exists():
             status_label_main.config(text=text)
 
     def work():
+        """Worker thread: save the screen (the readings take seconds) and report."""
         try:
             png, readings, problem = capture.save()
         except Exception as e:
@@ -369,14 +413,17 @@ def _save_screen_action():
 
 
 def on_global_f8_press():
+    """Hotkey thread: save the screen on Tk's thread."""
     if root_tk_instance:
         root_tk_instance.after_idle(_save_screen_action)
 
 def on_global_f5_press():
+    """Hotkey thread: stop the bot on Tk's thread."""
     if root_tk_instance:
         root_tk_instance.after_idle(_kill_bot_on_f5_action)
 
 def start_global_f5_listener():
+    """Start listening for every hotkey (F4-F8), not just F5. Does nothing when pynput is missing or it is already on."""
     global keyboard_listener
     if not pynput_keyboard: return
 
@@ -385,9 +432,11 @@ def start_global_f5_listener():
     held = set()
 
     def on_release(key):
+        """Forget an Alt key that was let go."""
         held.discard(key)
 
     def on_press(key):
+        """Run the key's action. Must not raise: that would end pynput's thread and every hotkey with it."""
         try:
             if key in alts:
                 held.add(key)
@@ -414,13 +463,12 @@ def start_global_f5_listener():
             keyboard_listener = None
 
 def stop_global_f5_listener():
+    """Stop listening for the hotkeys."""
     global keyboard_listener
     if keyboard_listener:
         keyboard_listener.stop()
         keyboard_listener = None
 
-
-# --- Hints side panel ---
 
 
 # --- Current Action box ---
@@ -431,21 +479,26 @@ class _ThemedMessages:
 
     @staticmethod
     def showerror(title, message, **kw):
+        """An error box with OK."""
         T.error(root_tk_instance, title, message)
 
     @staticmethod
     def showwarning(title, message, **kw):
+        """A warning box with OK."""
         T.warn(root_tk_instance, title, message)
 
     @staticmethod
     def showinfo(title, message, **kw):
+        """An information box with OK."""
         T.info(root_tk_instance, title, message)
 
     @staticmethod
     def askyesno(title, message, **kw):
+        """A Yes / No question; True for Yes."""
         return T.yesno(root_tk_instance, title, message)
 
 
+# Named after tkinter's module, so the calls read the same.
 messagebox = _ThemedMessages()
 
 
@@ -482,10 +535,12 @@ def _watch_window_moves(root):
     pending = {"id": None}
 
     def later():
+        """The window has been still for a moment: save its place."""
         pending["id"] = None
         save_window_place(root)
 
     def moved(e):
+        """The window moved or changed size: start the wait again."""
         if e.widget is not root:
             return
         if pending["id"]:
@@ -509,12 +564,19 @@ def event_stats_import():
 # --- UI Setup ---
 
 def clear_window():
+    """Destroy everything in the window, ready for a rebuild."""
     if root_tk_instance:
         for widget in root_tk_instance.winfo_children():
             widget.destroy()
 
 
 def setup_main_app_window(root_window, start_tab=0):
+    """Build the whole Control Panel in `root_window` and start its repeating jobs.
+
+    Called once at start, and again (after clear_window) when the display colour changes; `start_tab` is the tab to open.
+    The nested functions share the widgets and Tk variables as closures. The few the rest of the module needs
+    (start_event_bot_cb, start_scrap_bot_cb, live_settings_cb, status_label_main ...) are published as globals.
+    """
     global status_label_main, root_tk_instance, player_resolution_var, start_event_bot_cb, \
         start_scrap_bot_cb, live_settings_cb
     global scrap_pane_ref
@@ -571,6 +633,10 @@ def setup_main_app_window(root_window, start_tab=0):
     player_resolution_var = tk.StringVar(value=initial_res)
 
     def start_bot_action():
+        """Start event bot: check the paths, save the settings, put the game at Bot Resolution and start the process.
+
+        A bot that is running is stopped first. Anything missing is shown to the player and nothing starts.
+        """
         global bot_process, bot_mode
         if main is None:
             last = BOT_IMPORT_ERROR.strip().splitlines()[-1] if BOT_IMPORT_ERROR else "unknown error"
@@ -786,14 +852,17 @@ def setup_main_app_window(root_window, start_tab=0):
         return "Learning your emote wheel: hands off the game for half a minute or so."
 
     def browse(var, filetypes=(("Exe", "*.exe"),("All", "*.*"))):
+        """Ask for a file and put its path in `var`; cancelling leaves it."""
         f = filedialog.askopenfilename(filetypes=filetypes)
         if f: var.set(f)
 
     def apply_display_colour(preset, accent=None):
+        """Save a display colour and rebuild the window in it, back on the Configuration tab."""
         save_config_value("display_color", {"preset": preset, "accent": accent})
         T.set_palette(preset, accent)
 
         def rebuild():
+            """Rebuild once the click that asked for it is over: the rebuild destroys the widget that was clicked."""
             old = getattr(root_window, "_brahmin_scroller", None)
             where = old.scroll_state() if old is not None else None   # a new colour must not throw the view to the top
             clear_window()
@@ -850,6 +919,7 @@ def setup_main_app_window(root_window, start_tab=0):
     page_widgets = []
 
     def pack_page(i):
+        """Show page `i` and hide the others."""
         for j, w in enumerate(page_widgets):
             if j == i:
                 w.pack(fill=tk.BOTH, expand=True) if w is friends_page else w.pack(fill=tk.X, anchor="n")
@@ -859,6 +929,7 @@ def setup_main_app_window(root_window, start_tab=0):
     tab_pic = None           # the open tab's picture, made below, under the page
 
     def show_page(i):
+        """A tab was opened: show its page and its picture."""
         if tab_pic is not None:
             tab_pic.show(i)
         pack_page(i)
@@ -868,6 +939,7 @@ def setup_main_app_window(root_window, start_tab=0):
     pages.pack(fill=tk.BOTH, expand=True)
 
     def shortcut(e, action):
+        """Run a single-key shortcut, unless the player is typing or the key went to another window."""
         if T.typing_in(e.widget) or e.widget.winfo_toplevel() is not root_window:
             return
         action()
@@ -968,6 +1040,7 @@ def setup_main_app_window(root_window, start_tab=0):
     lock_state = {}
 
     def collect_live_settings():
+        """The settings a running bot can take over on Resume, in the form its start gets them."""
         return {"friends": friends_pane.get_friends(),
                 "scrap": {"tabs": scrap_pane.get_tabs(), "db_url": scrap_db_url(), "skip_mods": scrap_pane.get_mods(),
                           "sort": scrap_pane.get_sort(), "weight_limit": scrap_pane.get_weight_limit(),
@@ -976,6 +1049,7 @@ def setup_main_app_window(root_window, start_tab=0):
     live_settings_cb = collect_live_settings
 
     def refresh_locks():
+        """Every 300 ms: lock or unlock the settings and buttons, and show the bot's state in the header."""
         if gen != _ui_gen or not root_window.winfo_exists():
             return
         running = running_now()
@@ -1002,6 +1076,7 @@ def setup_main_app_window(root_window, start_tab=0):
     refresh_locks()
 
     def top_star_name():
+        """Name of the top starred friend, or None."""
         try:
             i = friends_pane.top_star()
             return friends_pane.friends[i]["name"] if i is not None else None

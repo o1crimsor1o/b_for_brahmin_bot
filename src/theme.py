@@ -26,6 +26,7 @@ from tkinter import font as tkfont, ttk
 
 import log_once
 
+# The Control Panel's log.
 log = logging.getLogger("Brahmin.panel")
 
 # ---------------------------------------------------------------- palette
@@ -53,7 +54,7 @@ BRAHMIN = {
     "off":        "#725B66",   # locked / disabled text
     "off_panel":  "#1D1519",
 }
-# The self-destruct warning's alarm red: the same in every display colour, it is an alarm.
+# The self-destruct warning's alarm red. Not part of P: an alarm looks the same in every display colour.
 ALARM = {
     "red":      "#FF3B2E",   # the band, the countdown, the NOOOO! button
     "red_hi":   "#FF6A5E",   # the button under the mouse
@@ -65,14 +66,19 @@ P = dict(BRAHMIN)            # the live palette: every widget reads it when it i
 # Display colours, like the Pip-Boy's: Brahmin is the full pink-on-berry look; every other one turns the whole
 # panel (pictures included) into one colour, the way the Pip-Boy screen does. Every text colour above meets WCAG
 # contrast on the surface it is used on (body text 7:1, secondary 4.5:1); tests/test_theme.py holds it to that.
+# (name, accent) of each display colour. None = the full Brahmin palette.
 PRESETS = [("Brahmin", None), ("Pip-Boy Green", "#1AFF80"), ("Amber", "#FFB642"), ("Blue", "#2ECFFF"),
            ("White", "#E8F4FF"), ("Red", "#FF4A3D")]
+# Used on a first run and for a saved preset that no longer exists.
 DEFAULT_PRESET = "Brahmin"
+# The display colour in use: its preset name, and its accent (None = the full Brahmin palette).
 current = {"preset": DEFAULT_PRESET, "accent": None}
+# Functions registered with on_palette.
 _listeners = []
 
 
 def _rgb(h):
+    """'#rrggbb' as an (r, g, b) tuple of 0-255 ints."""
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
 
@@ -85,6 +91,7 @@ def mix(a, b, t):
 def luminance(c):
     """WCAG relative luminance of '#rrggbb' (0 black .. 1 white)."""
     def ch(v):
+        """One 0-255 channel, linearised as WCAG defines it."""
         v /= 255
         return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
     r, g, b = _rgb(c)
@@ -92,6 +99,7 @@ def luminance(c):
 
 
 def contrast(a, b):
+    """WCAG contrast ratio of two colours, 1 (the same) to 21 (black on white), in either order."""
     la, lb = sorted((luminance(a), luminance(b)), reverse=True)
     return (la + 0.05) / (lb + 0.05)
 
@@ -138,6 +146,7 @@ def monochrome(accent):
 
 
 def is_monochrome():
+    """True in a one-colour display, False in the full Brahmin palette."""
     return current["accent"] is not None
 
 
@@ -171,6 +180,7 @@ def on_palette(fn):
 
 
 # ---------------------------------------------------------------- type
+# Font families to try for each kind of text, best first. The first one installed is used.
 _FAMILIES = {
     "display": ["Bahnschrift SemiBold SemiConden", "Bahnschrift SemiBold Condensed", "Bahnschrift SemiCondensed",
                 "Bahnschrift", "Roboto Condensed", "Arial Narrow", "DejaVu Sans Condensed", "Segoe UI"],
@@ -179,6 +189,7 @@ _FAMILIES = {
     "mono":    ["Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Courier New"],
 }
 FONT = {}          # role -> tkfont.Font, filled by init()
+# The type scale: every text role the panel uses.
 _SCALE = [         # role, family, size, weight
     ("brand", "display", 22, "bold"), ("brand_sub", "text", 10, "normal"),
     ("h", "display", 11, "bold"), ("button", "display", 10, "bold"), ("button_s", "display", 9, "bold"),
@@ -189,6 +200,7 @@ _SCALE = [         # role, family, size, weight
 
 
 def _pick(root, role):
+    """The first installed family for a kind of text ("display", "text", "mono"), or Tk's default font."""
     have = {f.lower(): f for f in tkfont.families(root)}
     for name in _FAMILIES[role]:
         if name.lower() in have:
@@ -226,7 +238,7 @@ def init(root):
         fams = {role: _pick(root, role) for role in _FAMILIES}
         for role, fam, size, weight in _SCALE:
             family = fams[fam]
-            if "bold" in family.lower():   # a named SemiBold / Bold face: asking Windows for bold again smears it
+            if "bold" in family.lower():   # a named SemiBold / Bold face: asking for bold again smears it
                 weight = "normal"
             FONT[role] = tkfont.Font(root=root, family=family, size=size, weight=weight)
     root.configure(bg=P["bg"])
@@ -251,6 +263,7 @@ def restyle(root):
 
 
 def _ttk_styles(root):
+    """Colour the few ttk widgets the panel uses (scrollbars, the friend combobox) from P."""
     s = ttk.Style(root)
     try:
         s.theme_use("clam")
@@ -277,6 +290,7 @@ def stand_in_shapes(cx, cy, r):
     """The emblem drawn when src/brand/ has none: a brahmin head (horns, face, muzzle) in a ring, as
     (kind, points, palette role) with kind "oval" (a box) or "poly"; draw them in order."""
     def pts(*xy):
+        """Unit coordinates (x, y, x, y ...) scaled to radius r around the centre."""
         return [v for x, y in zip(xy[0::2], xy[1::2]) for v in (cx + x * r, cy + y * r)]
     return [
         ("oval", pts(-1, -1, 1, 1), "accent"),
@@ -291,6 +305,7 @@ def stand_in_shapes(cx, cy, r):
 
 
 def draw_emblem(canvas, cx, cy, r, tag="emblem"):
+    """Draw the stand-in emblem on a canvas, centred on (cx, cy) with radius r."""
     for kind, xy, role in stand_in_shapes(cx, cy, r):
         make = canvas.create_oval if kind == "oval" else canvas.create_polygon
         make(*xy, fill=P[role], outline="", tags=tag)
@@ -334,8 +349,13 @@ def set_icon(win):
 
 
 # ---------------------------------------------------------------- your own brand pictures (src/brand/)
+# Folder in src/ that holds the pictures.
 BRAND_DIR = "brand"
+# Picture types looked for, in this order.
 BRAND_EXTS = (".png", ".webp", ".jpg", ".jpeg", ".gif", ".bmp")
+# (name, height, width, palette key) -> what is shown: a PhotoImage, a tab_picture() result, or None. Window thread
+# only;
+# emptied by set_palette.
 _brand_cache = {}
 
 
@@ -382,6 +402,7 @@ def _chan_max(rgba):
 
 
 def _chan_min(rgba):
+    """Darkest of R, G, B per pixel, done the fast way like _chan_max."""
     import numpy as np
     return np.minimum(np.minimum(rgba[..., 0], rgba[..., 1]), rgba[..., 2])
 
@@ -594,6 +615,7 @@ _mask_cache = {}         # (file, modified) -> the mark's alpha mask: one cut pe
 
 
 def _file_stamp(path):
+    """(path, modified time, size) of a file: changes when the file does. Zeros when it can't be read."""
     import os
     try:
         st = os.stat(path)
@@ -651,6 +673,7 @@ def _cache_path(name, height, width, path):
 
 
 def _load_base(file):
+    """A picture saved by _save_base, or None when it is missing or damaged."""
     import numpy as np
     try:
         with np.load(file, allow_pickle=False) as z:
@@ -661,6 +684,7 @@ def _load_base(file):
 
 
 def _save_base(file, base):
+    """Keep a cut-out picture in picture_cache/ and delete the copies of it cut for another file or size."""
     import os
     import numpy as np
     try:
@@ -738,9 +762,11 @@ def _picture_base(name, height, width):
 
 
 def _colour_base(base, pal, matte=None):
-    """A base in the display colour: ("anim", [(PIL, ms)]) or ("still", PIL). matte='#rrggbb' lays it on that
-    background colour (an opaque picture: much cheaper for Windows to draw 33 times a second than a see-through
-    one, and it looks the same on that background)."""
+    """A base in the display colour: ("anim", [(PIL, ms)]) or ("still", PIL).
+
+    matte='#rrggbb' lays it on that background colour: an opaque picture is much cheaper to draw 33 times a second than a
+    see-through one, and it looks the same on that background.
+    """
     import numpy as np
     from PIL import Image
     kind, arr, ms, rng = base
@@ -748,6 +774,7 @@ def _colour_base(base, pal, matte=None):
     bg = np.array(_rgb(matte), np.uint16) if matte else None
 
     def one(a):
+        """One RGBA frame in the display colour, on the matte when there is one."""
         a = _recolour_array(a, rng, lut) if lut is not None else a
         if bg is None:
             return Image.fromarray(a, "RGBA")
@@ -763,9 +790,11 @@ class _LazyPhoto:
     __slots__ = ("pil", "photo")
 
     def __init__(self, pil):
+        """`pil` is the finished frame; it is dropped once the PhotoImage exists."""
         self.pil, self.photo = pil, None
 
     def __call__(self):
+        """The frame's PhotoImage, made on the first call."""
         if self.photo is None:
             from PIL import ImageTk
             self.photo = ImageTk.PhotoImage(self.pil)
@@ -796,6 +825,7 @@ def brand_image(name, height=None, width=None):
 resizing = [False]       # True while the window is being dragged / resized (and 0.2 s after): animations pause
 
 
+# Binding tag put on the window alone; see on_root_configure.
 ROOT_TAG = "BrahminRoot"
 
 
@@ -819,10 +849,12 @@ def watch_resize(root, quiet_ms=200):
     st = {"size": None, "id": None}
 
     def done():
+        """The window has been still for quiet_ms."""
         st["id"] = None
         resizing[0] = False
 
     def on(e):
+        """The window changed size (moves and child widgets are ignored): (re)start the quiet timer."""
         if e.widget is not root or (e.width, e.height) == st["size"]:
             return
         st["size"] = (e.width, e.height)
@@ -843,9 +875,11 @@ class ScrollFrame(tk.Frame):
     The mouse wheel scrolls it too, unless the pointer is over something that scrolls by itself (a list, a text box,
     a slider, a drop-down), which keeps its own wheel.
     """
+    # Milliseconds between looks at the content's size: Tk sends no event when only its requested size changes.
     POLL_MS = 250
 
     def __init__(self, master, bg=None, **kw):
+        """Takes the mouse wheel over from any earlier ScrollFrame: the newest one is the one on screen."""
         super().__init__(master, bg=bg or P["bg"], **kw)
         self._bg = bg or P["bg"]
         self.canvas = tk.Canvas(self, bg=self._bg, highlightthickness=0, bd=0)
@@ -867,11 +901,14 @@ class ScrollFrame(tk.Frame):
         ScrollFrame._current = self
         self.after(self.POLL_MS, self._poll)
 
+    # True once the program-wide wheel bindings exist.
     _wheel_bound = False
+    # The ScrollFrame that gets the wheel.
     _current = None
 
     @staticmethod
     def _to_current(e, horizontal):
+        """Pass a wheel event to the newest ScrollFrame, if it still exists."""
         cur = ScrollFrame._current
         try:
             if cur is not None and cur.winfo_exists():
@@ -880,6 +917,7 @@ class ScrollFrame(tk.Frame):
             pass
 
     def _poll(self):
+        """sync() every POLL_MS until the frame is destroyed."""
         try:
             if not self.winfo_exists():
                 return
@@ -939,6 +977,7 @@ class ScrollFrame(tk.Frame):
         x, y = state
 
         def put():
+            """Re-measure, then move the view; a position of 0 is already where a new view starts."""
             try:
                 self.sync()
                 self.update_idletasks()
@@ -966,6 +1005,7 @@ class ScrollFrame(tk.Frame):
         return False
 
     def _wheel(self, e, horizontal=False):
+        """Scroll three lines per notch, if the pointer is over this frame and nothing under it has a wheel of its own."""
         try:
             w = self.winfo_containing(e.x_root, e.y_root)
             if w is None or not str(w).startswith(str(self)) or self._owns_wheel(w):
@@ -984,10 +1024,14 @@ class ScrollFrame(tk.Frame):
 
 # ---------------------------------------------------------------- tab pictures, prepared off the UI thread
 _pil_cache = {}          # (name, h, w, palette key) -> ("anim", [(PIL, ms)]) | ("still", PIL) | None
+# Guards _pil_cache, _queued, _urgent_keys, _latest and the worker's start.
 _pil_lock = __import__("threading").Lock()
 _jobs = None             # priority queue of (priority, n, (name, h, w, palette snapshot)) for the one picture worker
+# Keys in _jobs or being worked on.
 _queued = set()
+# The picture worker's thread, started on first use.
 _worker = None
+# Jobs queued so far, in a list so it can be changed in place. Keeps jobs of one priority in order.
 _job_n = [0]
 _urgent_keys = set()      # pictures already moved to the front (the tab polls while it waits: ask once)
 
@@ -1014,6 +1058,7 @@ _latest = {"key": None}  # the display colour pictures were last asked for: jobs
 
 
 def _work():
+    """The picture worker: prepares queued pictures for ever, skipping ones for a display colour no longer in use."""
     while True:
         _, _, (name, height, width, pal) = _jobs.get()
         try:
@@ -1092,6 +1137,7 @@ class Panel(tk.Frame):
     """A titled panel: a dark title strip with an accent edge, then the body (put children in .body)."""
 
     def __init__(self, master, text="", padx=10, pady=8, **kw):
+        """`text` is shown in upper case; padx / pady pad the body. Other keywords are accepted and ignored."""
         super().__init__(master, bg=P["panel"], highlightthickness=1, highlightbackground=P["box"], bd=0)
         self.head = tk.Frame(self, bg=P["header"])
         self.head.pack(fill="x")
@@ -1112,6 +1158,7 @@ class Panel(tk.Frame):
 
 
 def label(master, text="", role="body", fg=None, **kw):
+    """A tk.Label in one of the FONT roles, on its parent's background unless bg= says otherwise."""
     bg = kw.pop("bg", None) or _bg(master)
     return tk.Label(master, text=text, font=FONT[role], fg=fg or P["text"], bg=bg, **kw)
 
@@ -1124,6 +1171,7 @@ def note(master, text="", **kw):
 
 
 def rule(master, color=None, pady=6):
+    """A thin horizontal line, packed at once across the parent."""
     f = tk.Frame(master, bg=color or P["line"], height=1)
     f.pack(fill="x", pady=pady)
     return f
@@ -1138,6 +1186,7 @@ def typing_in(widget):
 
 
 def _bg(w):
+    """A widget's background colour, or the panel colour for one that has none."""
     try:
         return w.cget("bg")
     except Exception:
@@ -1146,15 +1195,19 @@ def _bg(w):
 
 # ---------------------------------------------------------------- Button
 class Button(tk.Canvas):
-    """
-    Flat, drawn button in the game's hint-bar language: 'KEY) LABEL'. Hover / focus fills it with the yellow
-    selection bar, like a selected menu row.
-      kind: primary (yellow, the one main action) | default | ghost (text only) | danger
+    """Flat, drawn button in the game's hint-bar language: 'KEY) LABEL'. Hover / focus fills it with the accent colour,
+    like a selected menu row.
+
+      kind: primary (filled, the one main action) | default | ghost (text only) | danger
+
     Accepts config(text=, state=, command=) like a tk.Button.
     """
 
     @staticmethod
     def styles():   # rest fill, rest outline, rest text, hover fill, hover text (read each draw: palette can change)
+        """kind -> (rest fill, rest outline, rest text, hover fill, hover text). Read at each draw: the palette can
+        change.
+        """
         return {
             "primary": (P["accent"], P["accent"], P["ink"], P["accent_hi"], P["ink"]),
             "default": (P["panel_hi"], P["accent_dim"], P["text"], P["accent"], P["ink"]),
@@ -1164,6 +1217,7 @@ class Button(tk.Canvas):
 
     def __init__(self, master, text="", command=None, kind="default", key=None, width=None, height=30,
                  small=False, bg=None):
+        """`key` is shown before the label and not bound to anything. `width` is in pixels; None fits the text."""
         self._bgc = bg or _bg(master)
         super().__init__(master, height=height, bg=self._bgc, highlightthickness=0, bd=0, cursor="hand2",
                          takefocus=1)
@@ -1185,14 +1239,16 @@ class Button(tk.Canvas):
         self.bind("<Configure>", self._on_configure)
 
     def _on_configure(self, e):
-        """Redraw only when the size really changed: Windows sends one for every pixel of a window drag."""
+        """Redraw only when the size really changed: a window drag sends one of these for every pixel."""
         if (e.width, e.height) != self._drawn_size:
             self._draw()
 
     def _label(self):
+        """The caption as drawn, in upper case."""
         return str(self._text).upper()
 
     def _size(self):
+        """Fit the width to the text (unless it is fixed) and redraw."""
         w = self._font.measure(self._label()) + 28
         if self._key:
             w += self._keyfont.measure(f"{self._key})") + 6
@@ -1200,21 +1256,25 @@ class Button(tk.Canvas):
         self._draw()
 
     def _set(self, **kw):
+        """Set the hover / down / focus flags given and redraw."""
         for k, v in kw.items():
             setattr(self, "_" + k, v)
         self._draw()
 
     def _release(self, e):
+        """Run the command if the mouse was let go over the button, so dragging off it cancels the click."""
         inside = 0 <= e.x <= self.winfo_width() and 0 <= e.y <= self.winfo_height()
         self._set(down=False)
         if inside:
             self.invoke()
 
     def invoke(self):
+        """Run the command, unless the button is disabled."""
         if self._state != "disabled" and self._cmd:
             self._cmd()
 
     def _draw(self):
+        """Redraw the button for its state, kind and size."""
         self.delete("all")
         w = int(self.cget("width")) if not self.winfo_ismapped() else max(self.winfo_width(), 1)
         h = int(self.cget("height")) if not self.winfo_ismapped() else max(self.winfo_height(), 1)
@@ -1248,6 +1308,7 @@ class Button(tk.Canvas):
             self.create_text(x, h / 2, text=label, font=self._font, fill=fg)
 
     def configure(self, cnf=None, **kw):
+        """Like tk.Button's: text, command and state are handled here, relief is ignored, the rest goes to the canvas."""
         kw = dict(cnf or {}, **kw)
         changed = False
         if "text" in kw:
@@ -1267,9 +1328,11 @@ class Button(tk.Canvas):
         if changed:
             self._size()
 
+    # Tk's other name for it.
     config = configure
 
     def cget(self, key):
+        """text and state as a tk.Button gives them; anything else from the canvas."""
         if key == "text":
             return self._text
         if key == "state":
@@ -1279,9 +1342,12 @@ class Button(tk.Canvas):
 
 # ---------------------------------------------------------------- Check
 class Check(tk.Frame):
-    """A square check box (filled yellow when on) with its label. Same variable / command / state API as tk."""
+    """A square check box (filled in the accent colour when on) with its label. Same variable / command / state API as
+    tk.
+    """
 
     def __init__(self, master, text="", variable=None, command=None, bg=None):
+        """Without a `variable` it keeps its own. command() runs on clicks only, not when the variable is set in code."""
         self._bgc = bg or _bg(master)
         super().__init__(master, bg=self._bgc, cursor="hand2")
         self.var = variable if variable is not None else tk.BooleanVar(value=False)
@@ -1298,10 +1364,12 @@ class Check(tk.Frame):
         self._draw()
 
     def _set_hover(self, h):
+        """Light the box's edge while the pointer is over it."""
         self._hover = h
         self._draw()
 
     def _toggle(self, _e=None):
+        """A click: flip the variable, then run the command."""
         if self._state == "disabled":
             return
         self.var.set(not self.var.get())
@@ -1309,6 +1377,7 @@ class Check(tk.Frame):
             self._cmd()
 
     def _draw(self):
+        """Redraw the box and label for the variable and state."""
         c = self.box
         c.delete("all")
         on = bool(self.var.get())
@@ -1320,6 +1389,7 @@ class Check(tk.Frame):
         self.text.config(fg=P["off"] if off else P["text"])
 
     def configure(self, cnf=None, **kw):
+        """Handles state itself; everything else goes to the frame."""
         kw = dict(cnf or {}, **kw)
         if "state" in kw:
             self._state = "disabled" if str(kw.pop("state")) == "disabled" else "normal"
@@ -1329,14 +1399,17 @@ class Check(tk.Frame):
         if kw:
             tk.Frame.configure(self, **kw)
 
+    # Tk's other name for it.
     config = configure
 
     def cget(self, key):
+        """"state" as tk gives it; anything else from the frame."""
         return self._state if key == "state" else tk.Frame.cget(self, key)
 
 
 # ---------------------------------------------------------------- Entry / Listbox / Text
 def Entry(master, **kw):
+    """A tk.Entry in the panel's colours. Keywords override them."""
     opts = dict(bg=P["field"], fg=P["text"], insertbackground=P["accent"], relief="flat", bd=0,
                 highlightthickness=1, highlightbackground=P["box"], highlightcolor=P["accent"],
                 disabledbackground=P["panel"], disabledforeground=P["off"], selectbackground=P["accent"],
@@ -1347,6 +1420,7 @@ def Entry(master, **kw):
 
 
 def style_listbox(lb):
+    """Put a tk.Listbox in the panel's colours, and return it."""
     lb.config(bg=P["field"], fg=P["text"], selectbackground=P["accent"], selectforeground=P["ink"],
               highlightthickness=1, highlightbackground=P["box"], highlightcolor=P["accent"], relief="flat",
               bd=0, activestyle="none", disabledforeground=P["off"], font=FONT["body"])
@@ -1354,6 +1428,7 @@ def style_listbox(lb):
 
 
 def Scrollbar(master, **kw):
+    """A ttk.Scrollbar in the panel's colours; `orient` is "vertical" (default) or "horizontal"."""
     orient = kw.get("orient", "vertical")
     return ttk.Scrollbar(master, style=f"Brahmin.{'Vertical' if orient == 'vertical' else 'Horizontal'}.TScrollbar",
                          **kw)
@@ -1361,9 +1436,10 @@ def Scrollbar(master, **kw):
 
 # ---------------------------------------------------------------- Dropdown
 class Dropdown(tk.Frame):
-    """A field that opens a list of choices under it (the selected one on the yellow bar)."""
+    """A field that opens a list of choices under it (the selected one on the accent bar)."""
 
     def __init__(self, master, variable, values, command=None, width=22, bg=None):
+        """command(value) runs when a choice is clicked. `width` is in characters."""
         super().__init__(master, bg=P["field"], highlightthickness=1, highlightbackground=P["box"],
                          cursor="hand2")
         self.var, self.values, self._cmd, self._state = variable, list(values), command, "normal"
@@ -1379,10 +1455,12 @@ class Dropdown(tk.Frame):
             w.bind("<Leave>", lambda e: self._edge(False))
 
     def _edge(self, on):
+        """Light the field's outline while the pointer is over it."""
         if self._state != "disabled":
             self.config(highlightbackground=P["accent"] if on else P["box"])
 
     def open(self, _e=None):
+        """Open the list under the field, or close it when it is open."""
         if self._state == "disabled":
             return
         if self._pop is not None and self._pop.winfo_exists():
@@ -1407,7 +1485,8 @@ class Dropdown(tk.Frame):
         pop.geometry(f"{max(self.winfo_width(), pop.winfo_reqwidth())}x{pop.winfo_reqheight()}+{x}+{y}")
         pop.bind("<Escape>", lambda e: self._close())
 
-        def outside(e):   # with the grab, a click anywhere else lands here: close
+        def outside(e):
+            """Close on a click anywhere else: the grab sends those here too."""
             if not (0 <= e.x_root - pop.winfo_rootx() <= pop.winfo_width()
                     and 0 <= e.y_root - pop.winfo_rooty() <= pop.winfo_height()):
                 self._close()
@@ -1420,6 +1499,7 @@ class Dropdown(tk.Frame):
         self._pop = pop
 
     def _close(self):
+        """Close the list, keeping the choice as it is."""
         if self._pop is not None:
             try:
                 self._pop.destroy()
@@ -1428,12 +1508,14 @@ class Dropdown(tk.Frame):
         self._pop = None
 
     def _choose(self, v):
+        """Close the list and take the choice `v`."""
         self._close()
         self.var.set(v)
         if self._cmd:
             self._cmd(v)
 
     def configure(self, cnf=None, **kw):
+        """Handles state itself; everything else goes to the frame."""
         kw = dict(cnf or {}, **kw)
         if "state" in kw:
             self._state = "disabled" if str(kw.pop("state")) == "disabled" else "normal"
@@ -1445,9 +1527,11 @@ class Dropdown(tk.Frame):
         if kw:
             tk.Frame.configure(self, **kw)
 
+    # Tk's other name for it.
     config = configure
 
     def cget(self, key):
+        """"state" as tk gives it; anything else from the frame."""
         return self._state if key == "state" else tk.Frame.cget(self, key)
 
 
@@ -1457,6 +1541,7 @@ class Slider(tk.Canvas):
     Drag, click, mouse wheel or Left / Right change it; command(value) on every change."""
 
     def __init__(self, master, value=0, command=None, colour=None, length=190, bg=None):
+        """`length` is the track's length in pixels; the number takes 40 more."""
         self._bgc = bg or _bg(master)
         super().__init__(master, width=length + 40, height=20, bg=self._bgc, highlightthickness=0, bd=0,
                          cursor="hand2", takefocus=1)
@@ -1471,6 +1556,7 @@ class Slider(tk.Canvas):
         self._draw()
 
     def set(self, v, notify=True):
+        """Move to `v` (clamped to 0-255). notify=False moves it without running the command."""
         v = max(0, min(255, int(v)))
         if v != self.value:
             self.value = v
@@ -1479,6 +1565,7 @@ class Slider(tk.Canvas):
                 self._cmd(v)
 
     def _draw(self):
+        """Redraw track, knob and number."""
         self.delete("all")
         x0, x1, y = 6, self.length - 6, 10
         x = x0 + (x1 - x0) * self.value / 255
@@ -1495,6 +1582,7 @@ class Tooltip:
     """Hover help: a small dark card with an accent edge, after half a second."""
 
     def __init__(self, widget, text, wrap=260):
+        """`wrap` is the card's text width in pixels."""
         self.widget, self.text, self.wrap = widget, text, wrap
         self._id = self._tw = None
         widget.bind("<Enter>", self._schedule, add="+")
@@ -1502,15 +1590,18 @@ class Tooltip:
         widget.bind("<ButtonPress>", self._hide, add="+")
 
     def _schedule(self, _e=None):
+        """The pointer came in: show the card in half a second."""
         self._cancel()
         self._id = self.widget.after(500, self._show)
 
     def _cancel(self):
+        """Forget a card that isn't showing yet."""
         if self._id:
             self.widget.after_cancel(self._id)
             self._id = None
 
     def _show(self):
+        """Show the card just under the widget."""
         x = self.widget.winfo_rootx() + 12
         y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
         tw = tk.Toplevel(self.widget)
@@ -1522,6 +1613,7 @@ class Tooltip:
         self._tw = tw
 
     def _hide(self, _e=None):
+        """The pointer left, or clicked: take the card away."""
         self._cancel()
         if self._tw is not None:
             self._tw.destroy()
@@ -1530,9 +1622,10 @@ class Tooltip:
 
 # ---------------------------------------------------------------- dialogs (the game's message box)
 def ask(parent, title, message, options=("OK",), default=0, cancel=None, tone="info"):
-    """
-    Modal message box in the game's style: title, text, then the choices stacked, the selected one on the yellow
-    bar. Up / Down move, Enter picks, Tab / Esc cancel (returns `cancel`, None if not given).
+    """Modal message box in the game's style: title, text, then the choices stacked, the selected one on the accent bar.
+
+    Up / Down move, Enter picks, Tab / Esc or closing the window cancel. Returns the index of the choice, or `cancel` (None
+    if not given). Blocks, running Tk's event loop, until it is answered. `tone`: "info", "warn" or "error".
     """
     root = parent.winfo_toplevel() if parent is not None else tk._default_root
     win = tk.Toplevel(root)
@@ -1551,11 +1644,13 @@ def ask(parent, title, message, options=("OK",), default=0, cancel=None, tone="i
     rows = []
 
     def paint():
+        """Put the accent bar on the selected choice."""
         for i, r in enumerate(rows):
             sel = i == state["i"]
             r.config(bg=P["accent"] if sel else P["panel"], fg=P["ink"] if sel else P["text"])
 
     def pick(i):
+        """Answer with choice `i` and close."""
         state["result"] = i
         win.destroy()
 
@@ -1571,6 +1666,7 @@ def ask(parent, title, message, options=("OK",), default=0, cancel=None, tone="i
     tk.Label(box, text=hints, font=FONT["tiny"], bg=P["panel"], fg=P["text_dim"]).pack(pady=(14, 0))
 
     def move(d):
+        """Move the selection by `d`, wrapping round."""
         state["i"] = (state["i"] + d) % len(options)
         paint()
 
@@ -1599,16 +1695,20 @@ def ask(parent, title, message, options=("OK",), default=0, cancel=None, tone="i
 
 
 def info(parent, title, message):
+    """Show a message with an OK button and wait for it."""
     ask(parent, title, message, ("OK",), cancel=0)
 
 
 def warn(parent, title, message):
+    """Show a warning with an OK button and wait for it."""
     ask(parent, title, message, ("OK",), cancel=0, tone="warn")
 
 
 def error(parent, title, message):
+    """Show an error (red title and edge) with an OK button and wait for it."""
     ask(parent, title, message, ("OK",), cancel=0, tone="error")
 
 
 def yesno(parent, title, message):
+    """Ask a Yes / No question. Cancelling counts as No."""
     return ask(parent, title, message, ("Yes", "No"), default=0, cancel=1) == 0

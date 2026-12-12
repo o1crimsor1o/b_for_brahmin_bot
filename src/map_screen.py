@@ -1,8 +1,10 @@
-"""
-Reading the map and the screens around joining an event: map icons and whether the map is open, the HUD team
+"""Reading the map and the screens around joining an event: map icons and whether the map is open, the HUD team
 panel's position (masked out of icon searches), the Pay Caps prompt, the event list (rows, bars, picking the best
 joinable one), the "too close to fast travel" guard, dialogs, the workbench menu, Tab) CONTINUE and the S.C.O.R.E.
-readouts on the map. Split out of testmain.py; nothing here keeps bot state.
+readouts on the map.
+
+Split out of testmain.py. The bot's own state is on bot_state.S; what is kept here is short-lived and only about the
+map: the last scan, the team panel's position, the events we are too close to and the booster timer.
 """
 import time
 import threading
@@ -24,12 +26,15 @@ from screen_text import (KNOWN_DIALOGS, _has_word, best_kind, better, is_too_clo
 from friend_rows import HIGHLIGHT_HI, HIGHLIGHT_LO
 
 
+# Map icons of public and mutated events.
 EVENT_ICONS = ["icons/lowresicon.png", "icons/mutieevent.png", "icons/lowresicon1.png"]
 
 
+# The S.C.O.R.E. mark of the map's challenge panel.
 MAP_SCORE_ICON = "icons/scoreicon.png"
 
 
+# The Daily Op icon.
 MAP_OPS_ICONS = ["icons/tester.png", "icons/tester1.png", "icons/tester2.png"]
 
 
@@ -51,12 +56,14 @@ TEAM_PANEL_W, TEAM_PANEL_H = 263, 61                    # one member's panel
 TEAM_LABEL_OFFSET, TEAM_LABEL_SIZE = (58, 2), (31, 12)  # top-left of TEAM inside the panel, and its size
 
 
+# The same for BONUS!.
 TEAM_BONUS_OFFSET, TEAM_BONUS_SIZE = (224, 1), (36, 11)
 
 
 TEAM_PANEL_MEMBER_ROW_H = 39                            # extra height per additional member (measured: 38.5 px)
 
 
+# Members a team can have, the player included.
 TEAM_PANEL_MAX_MEMBERS = 4
 
 
@@ -87,12 +94,14 @@ _scan_cache = {"t": 0.0, "words": None, "panel": None,   # words of the last map
                "result": None}                           # and what scan_map made of those very words
 
 
+# Seconds that scan may be re-used.
 SCAN_CACHE_MAX_AGE = 20
 
 
 RESET_UP_GAP = 0.07            # seconds between the Up presses of the list reset (was 0.15)
 
 
+# Where the team panel was last found (None = not on screen), and when that was looked up.
 _panel_cache = {"t": 0.0, "origin": None}
 
 
@@ -103,6 +112,7 @@ CAMP_SLOTS_ICON = "icons/camp_slots.png"
 CAMP_SLOTS_CONFIDENCE = 0.8   # looser than the 0.9 default, matched in grayscale
 
 
+# The LOADING banner.
 LOADING_ICON = "icons/loading.png"
 
 
@@ -205,6 +215,7 @@ def too_close_visible(words=None):
 
 
 def _same_event(a, b):
+    """True if two event names are the same, allowing for OCR slips."""
     return bool(a and b) and SequenceMatcher(None, norm_text(a), norm_text(b)).ratio() >= 0.85
 
 
@@ -223,6 +234,7 @@ def too_close_blocked(kind=None, name=None):
 
 
 def forget_too_close(reason):
+    """Drop every "too close" event, with the reason for the log."""
     if too_close_events:
         logger.info(f"Forgetting 'too close to fast travel' events ({reason}).")
         too_close_events.clear()
@@ -273,6 +285,7 @@ def find_map_icons(icons, **kw):
 
 
 def map_evidence():
+    """Every kind of map mark on screen: {"score", "ops", "events", "camp"} -> positions. About 8 searches, ~1.5 s."""
     camp = []
     if icon_exists(CAMP_SLOTS_ICON):
         camp = find_map_icons(CAMP_SLOTS_ICON, confidence=CAMP_SLOTS_CONFIDENCE, grayscale=True)
@@ -300,6 +313,7 @@ def map_open_quick():
 
 
 def close_map():
+    """Press M and wait until the map is gone, at most about 2 s."""
     logger.info("Pressing M to close map.")
     clear_scan_cache()
     labelled = camp_label_found()   # was the label on screen? then it is the cheap thing to wait on
@@ -326,6 +340,7 @@ def cached_map_words():
 
 
 def clear_scan_cache():
+    """Forget the last map scan: the map is closing or has changed."""
     _scan_cache["words"] = None
     _scan_cache["panel"] = None
     _scan_cache["result"] = None
@@ -334,6 +349,7 @@ def clear_scan_cache():
 def caps_icons_found():
     """{'yesno','ok','notenough','prompt'} -> bool, by image (cheap: shares one screenshot)."""
     def seen(icon):
+        """True if the icon ships and is on screen."""
         return icon_exists(icon) and bool(find_icon_positions(icon, confidence=CAPS_CONFIDENCE, grayscale=True))
     return {"yesno": seen(PAY_CAPS_YESNO_ICON), "ok": seen(PAY_CAPS_OK_ICON),
             "notenough": seen(NOT_ENOUGH_CAPS_ICON), "prompt": seen(PAY_CAPS_PROMPT_ICON)}
@@ -476,6 +492,7 @@ def pick_from_list(rows):
 
 
 def reset_list_position():
+    """Up x10: the event list's selection goes to its top row."""
     for _ in range(RESET_UP_PRESSES):
         inputs.arrow("up")
         time.sleep(RESET_UP_GAP)
@@ -504,6 +521,7 @@ def party_favor_visible(words):
 SCORE_READ_SECONDS = 60     # the S.C.O.R.E. level (map: "RANK 188/100") is read off an open map at most this often
 
 
+# When the level was last read, and the level.
 _score_read = {"t": 0.0, "rank": None}
 
 
@@ -565,6 +583,7 @@ def analyze_map_async(frame):
     box = {}
 
     def work():
+        """Background thread: the reads, or the exception they raised."""
         try:
             box["daily"] = icons_in_frame(frame, MAP_OPS_ICONS)
             box["words"] = read_words_fast(frame).split()
@@ -576,6 +595,7 @@ def analyze_map_async(frame):
     th.start()
 
     def result():
+        """Wait for the reads: (words, daily). Sets result.panel; raises what the thread raised."""
         th.join()
         if "error" in box:
             raise box["error"]

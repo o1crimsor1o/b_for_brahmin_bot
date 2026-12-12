@@ -100,7 +100,7 @@ have_lib() {                                   # have_lib X11 / Xtst
         || { command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q "lib$1\.so"; }
 }
 
-immutable_os() {
+immutable_os() {                               # SteamOS, Silverblue ...: packages can't be installed normally
     [ -r /etc/os-release ] && . /etc/os-release
     case "${ID:-}${ID_LIKE:-}" in *steamos*|*bazzite*|*silverblue*|*kinoite*|*coreos*) return 0 ;; esac
     command -v rpm-ostree >/dev/null 2>&1 && return 0
@@ -118,6 +118,7 @@ system_install_cmd() {                         # prints the install command for 
     fi
 }
 
+# Everything the system route needs is installed.
 system_ready() { sys_python_ok && have_tesseract && have_lib X11 && have_lib Xtst; }
 
 setup_system() {                               # 0 = system route is ready
@@ -167,7 +168,7 @@ use_conda_tesseract() {                        # only when the private copy is t
     fi
 }
 
-install_packages() {
+install_packages() {                           # requirements-linux.txt into $PY's environment; notes its hash in $MARK
     say "Installing the bot's Python packages (requirements-linux.txt) ..."
     "$PY" -m pip install --disable-pip-version-check -q --upgrade pip >>"$LOG" 2>&1 || true
     "$PY" -m pip install --disable-pip-version-check -q -r "$REQ" >>"$LOG" 2>&1 \
@@ -182,8 +183,8 @@ install_packages() {
     req_hash >"$MARK"
 }
 
-first_run_setup() {
-    step 1/3 "Python, Tk, Tesseract"
+first_run_setup() {                            # Python (system or private), the bot's packages, then a check of both
+    step 1/2 "Python, Tk, Tesseract"
     : >>"$LOG"
     PY=""
     if ! setup_system; then
@@ -191,7 +192,7 @@ first_run_setup() {
         setup_conda
     fi
     use_conda_tesseract
-    step 2/3 "The bot's packages"
+    step 2/2 "The bot's packages"
     install_packages
     use_conda_tesseract
     env_ok || die "The packages installed but Python still can't load them (see $LOG)."
@@ -204,7 +205,7 @@ PYEOF
 }
 
 # ---- Steam launch option ----------------------------------------------------------------------------------------------
-steam_option() {
+steam_option() {                               # offer the Wayland launch option once, then only remind
     local rc
     "$PY" "$HERE/launcher/linux_steam_options.py" check; rc=$?
     case $rc in
@@ -222,7 +223,7 @@ steam_option() {
 }
 
 # ---- app-menu entry -------------------------------------------------------------------------------------------------------
-desktop_entry() {
+desktop_entry() {                              # write the app-menu entry; does nothing when it is already right
     local dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications" f icon
     f="$dir/brahmin.desktop"
     rm -f "$dir/john76.desktop" 2>/dev/null || true          # the entry under the old name

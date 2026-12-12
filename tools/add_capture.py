@@ -12,12 +12,17 @@ import os
 import shutil
 import sys
 
+# The repository, its test frames, and what each frame should read as.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRAMES = os.path.join(ROOT, "tests", "frames")
 EXPECTED = os.path.join(FRAMES, "expected.json")
 
 
 def add(png, name=None, frames=FRAMES):
+    """Copy the capture into `frames` and list its readings in expected.json. Returns (file name, readings).
+
+    Readings that failed ("error: ...") are left out. Exits when the capture is unusable or the name is taken.
+    """
     name = (name or os.path.splitext(os.path.basename(png))[0]).removesuffix(".png") + ".png"
     side = os.path.splitext(png)[0] + ".json"
     with open(side, encoding="utf-8") as f:

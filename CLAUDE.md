@@ -50,13 +50,31 @@ whenever the bot misreads a screen).
 `tests.helpers.TempStateCase` for anything that touches state. Screen reading and input can only be checked against
 the running game, or on a capture in `tests/frames/`.
 
+## Documentation
+
+Everything is documented, and stays that way: a reader should understand any module, class or function from its docs
+alone. In the same edit as the code:
+
+- Every module, class, function and method has a docstring, private, nested and test ones included. The first line is
+  one plain sentence, present tense, third person ("Returns ...", "True when ..."). Add parameters, return value,
+  exceptions, units, side effects and the thread it runs on only where the names don't already say it.
+- Every module or class constant, and every starting value on `S`, has a comment beside or above it (one comment may
+  cover a group).
+- Inline comments say why, never what. No commented-out code, no history ("used to ..."): that is `CHANGELOG.md`'s job.
+- A test's docstring states the behaviour or regression it guards. A `_rule_*` docstring also says why the rule sits
+  where it does in `STEP_RULES`.
+- A change the player can see also updates `CHANGELOG.md`, the Hints text and `docs/guide.md`; a new option in
+  `brahmin.sh` also goes in its header and `docs/b-for-brahmin-bot.1`.
+
 ## Release workflow
 
 Work on `development`; `main` only receives PRs from it. Note every user-visible change under `## Unreleased` at
 the top of `CHANGELOG.md` as you go. Then:
 
 1. `tools/release.py X.Y` on a clean `development`: runs `tools/check.py`, turns `## Unreleased` into
-   `## X.Y - <date>`, bumps `src/version.py` and the `START HERE.txt` title, commits `Release X.Y`.
+   `## X.Y - <date>`, bumps `src/version.py` and the `START HERE.txt` title, commits `Release X.Y`. It doesn't touch
+   the package recipes: add the version to `debian/changelog` and `packaging/rpm/b-for-brahmin-bot.spec` and commit
+   that first (`make deb` / `make rpm` refuse a mismatch).
 2. Push, open the PR `development` → `main`, merge with **Create a merge commit** (squash cuts `main` off from
    `development`'s history and every later back-merge conflicts).
 3. `tools/release.py --tag`: tags `origin/main` as `vX.Y` and pushes the tag. Then `git merge --ff-only origin/main`
@@ -75,7 +93,7 @@ The pre-commit hook runs `tools/check.py`; install it once per clone with `git c
   `*_pane.py` (the Configuration tab is `config_pane.ConfigurationPane`, fed its Tk variables as `ConfigVars`), the
   look in `theme.py`. Palette keys are roles, not colours (`accent`, `text`, `text_dim`, `score`, `band`, ...): use
   `T.P[...]` (or `T.ALARM` for the self-destruct warning), never a hex literal in a pane.
-- **Bot core**: `src/testmain.py` (~4.5k lines) is a loop-driven state machine: each `step()` asks the rules in
+- **Bot core**: `src/testmain.py` (~4.8k lines) is a loop-driven state machine: each `step()` asks the rules in
   `STEP_RULES`, in order, whether they know the screen (map open, loading, in event, workbench, dialogs, caps prompt,
   …); the first that does presses keys, the others return `PASS`. The order is the logic: add a rule where it belongs
   and pin any order it depends on in `tests/test_step_rules.py`. `S.step_rule` is the rule being asked. Everything the bot remembers between

@@ -10,7 +10,8 @@ Priority (lower number wins):
     2 = Mutated event
     3 = Nuke event
     4 = every other public event
-This is the DEFAULT order. The user can reorder the five kinds in the UI's Event Priority pane; the order is
+    5 = Infestation
+This is the DEFAULT order. The user can reorder the six kinds in the UI's Event Priority pane; the order is
 saved to event_priority.json and classify_event / classify_row return the user's rank (lower still wins).
 """
 import json
@@ -116,13 +117,16 @@ KIND_DESCRIPTIONS = {
 DEFAULT_ORDER = [0, 1, 2, 3, 4, 5]   # Infestation starts last: drag it up to prefer it
 PRIORITY_FILE = "event_priority.json"   # in the per-user state folder (paths.state)
 
+# Kinds in the player's order, most wanted first.
 _order = list(DEFAULT_ORDER)
+# Kind -> its place in _order.
 _rank = {}
 _ignored = set()       # kinds the user ticked "Ignore" on: never reported as an event, so the bot never goes for them
 PRIORITY_LABELS = {}   # rank -> label of the kind at that rank (rebuilt in place, so imports stay valid)
 
 
 def _apply_order(order):
+    """Use this order: refills _rank and PRIORITY_LABELS in place."""
     global _order
     _order = list(order)
     _rank.clear()
@@ -132,6 +136,7 @@ def _apply_order(order):
 
 
 def _valid_order(order):
+    """True if `order` names every kind exactly once."""
     try:
         return sorted(int(k) for k in order) == DEFAULT_ORDER and len(order) == len(DEFAULT_ORDER)
     except (TypeError, ValueError):
@@ -139,6 +144,7 @@ def _valid_order(order):
 
 
 def _priority_path(path=None):
+    """The given path, or the one in the state folder."""
     return path or paths.state(PRIORITY_FILE)
 
 
@@ -148,6 +154,7 @@ def get_ignored():
 
 
 def _valid_ignored(kinds):
+    """True if every entry is a known kind."""
     try:
         return all(int(k) in KIND_KEYS for k in kinds)
     except (TypeError, ValueError):
@@ -222,6 +229,7 @@ def load_priority(path=None):
 
 
 def reset_priority(save=True, path=None):
+    """Back to DEFAULT_ORDER with nothing ignored."""
     _ignored.clear()
     return set_order(DEFAULT_ORDER, save=save, path=path)
 
@@ -234,9 +242,11 @@ def _norm(text):
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", text.lower())).strip()
 
 
+# The name other modules use.
 norm_text = _norm
 
 
+# Normalised event names, per kind.
 _HEAD = [_norm(n) for n in HEAD_HUNT] + ["head hunt"]
 _SEASONAL = [_norm(n) for n in SEASONAL_EVENTS]
 _NUKE = [_norm(n) for n in NUKE_EVENTS]
@@ -356,6 +366,7 @@ def classify_event(text):
     return (None, None) if kind is None else (_rank[kind], name)
 
 
+# Words that make a row a Head Hunt even when the rest didn't read, and how alike a name must be to count.
 _ROW_HEAD_TOKENS = ("hunt", "headhunt", "bounty")
 FUZZY_CUTOFF = 0.82
 
@@ -378,6 +389,7 @@ def _fuzzy_score(name, text):
 
 
 def _row_candidates(text):
+    """Every kind one row's text could be, as (kind, matched name): the exact matches, else the OCR-tolerant ones."""
     found = [c for c in _event_candidates(text) if c[0] not in _ignored]
     if found:
         return found

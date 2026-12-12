@@ -14,8 +14,10 @@ import time
 
 import paths
 
+# The bot's log.
 log = logging.getLogger("Fo76Bot")
 
+# This session and its history, in the state folder.
 STATS_FILE = "event_stats.json"
 KINDS = (0, 1, 2, 3, 4, 5)   # event kinds, same ids as event_data.KIND_LABELS
 FIELDS = ("joined", "completed", "failed")
@@ -23,10 +25,12 @@ HISTORY_MAX = 20
 
 
 def stats_path():
+    """Full path of the stats file."""
     return paths.state(STATS_FILE)
 
 
 def _empty():
+    """A session with nothing in it yet."""
     now = time.time()
     return {"started": now, "updated": now, "last": "",
             "kinds": {str(k): {f: 0 for f in FIELDS} for k in KINDS}}
@@ -64,6 +68,7 @@ def _write(data):
 
 
 def _had_activity(data):
+    """True if the session had an event or gained part of a S.C.O.R.E. level."""
     if any(sum(v.get(f, 0) for f in FIELDS) for v in (data.get("kinds") or {}).values()):
         return True
     g = levels_gained(data.get("score"))
@@ -147,7 +152,7 @@ def totals(kinds):
 
 
 def record(kind, what, label="", detail=""):
-    """kind: 0-4. what: 'joined' / 'completed' / 'failed'. Never raises: stats must not stop the bot."""
+    """kind: 0-5 (event_data.KIND_LABELS). what: 'joined' / 'completed' / 'failed'. Never raises: stats must not stop the bot."""
     try:
         if kind not in KINDS or what not in FIELDS:
             return False
@@ -167,7 +172,8 @@ def record(kind, what, label="", detail=""):
 # download) started with no history. Every finished session is now also kept in a per-user folder that every
 # install and version shares:
 #     ~/.local/share/brahmin/sessions_archive.json  (paths.state_dir())
-# and the event_stats.json of other app folders on the PC (John76, B for Brahmin, or B for Brahmin Bot) (any version, any folder name) are read into it.
+# and the event_stats.json of other app folders on the PC (this bot or John76, any version, any folder name) are read
+# into it.
 ARCHIVE_FILE = "sessions_archive.json"
 ARCHIVE_MAX = 500
 SEARCH_VISITS = 6000            # folders looked at, at most, when looking for other installs
@@ -181,9 +187,11 @@ def data_dir():
 
 
 def _archive_path():
+    """Full path of the sessions archive."""
     return os.path.join(data_dir(), ARCHIVE_FILE)
 
 
+# The archive as last read, and the (path, mtime, size) it was read at.
 _archive_cache = {"key": None, "data": None}
 
 
@@ -216,6 +224,7 @@ def load_archive():
 
 
 def _key(sess):
+    """A session's identity: its start time in ms, 0 when it has none."""
     try:
         return int(round(float(sess.get("started") or 0) * 1000))     # ms: the same session in several files
     except (TypeError, ValueError):
@@ -265,17 +274,19 @@ def sessions_in(data):
 
 
 def is_install(folder):
+    """True if the folder is an unpacked copy of this bot or of John76."""
     return os.path.isfile(os.path.join(folder, "src", "ui.py")) and os.path.isfile(
         os.path.join(folder, "src", "testmain.py"))
 
 
 def find_installs(home=None, extra=(), max_visits=SEARCH_VISITS):
-    """Other installs on this PC (John76, B for Brahmin, or B for Brahmin Bot) (any version, any folder name): the usual places, a few levels deep."""
+    """Other installs on this PC (this bot or John76, any version, any folder name): the usual places, a few levels deep."""
     home = home or os.path.expanduser("~")
     starts = [os.path.join(home, p) for p in ("Desktop", "Downloads", "Documents", "Games")] + [home] + list(extra)
     found, seen, visits = [], set(), [0]
 
     def walk(d, depth):
+        """Look in folder `d` and, `depth` levels down, in its sub folders."""
         if visits[0] >= max_visits:
             return
         real = os.path.realpath(d)

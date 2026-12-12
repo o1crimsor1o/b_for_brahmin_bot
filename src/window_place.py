@@ -10,7 +10,7 @@ from settings import load_config, log
 WINDOW_KEY = "window"     # config.json: {"x", "y", "w", "h", "zoomed"} from the last time it was closed / moved
 
 
-FRAME_EXTRA = 40          # the title bar and borders Windows adds round the window's inside size
+FRAME_EXTRA = 40          # the title bar and borders the window manager adds round the window's inside size
 
 
 MIN_WINDOW = (720, 480)   # the window can be dragged this small (the panel scrolls); it opens big enough for every tab
@@ -40,6 +40,7 @@ def _work_area_at(root, x, y):
 
 
 def _primary_work_area(root):
+    """Work area (left, top, right, bottom) of the main screen, or all of it when the desktop doesn't say."""
     try:
         area = tuple(int(v) for v in res_mod._work_area())
         if len(area) == 4 and area[2] > area[0] and area[3] > area[1]:

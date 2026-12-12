@@ -2,9 +2,9 @@
 Reading the Scrap menu off a screenshot of the 1280x800 game window (Bot Resolution).
 
 Everything here takes a frame (numpy RGB array, 800 x 1280) and returns plain values, with no key presses and no
-Windows calls, so it can be tested against saved screenshots (tests/test_scrap_vision.py).
+screenshots of its own, so it can be tested against saved ones (see tests/frames/README.txt).
 
-Geometry, measured from the reference screenshots (tests/screens/):
+Geometry, measured from real screenshots:
   Tab bar        y 86-113. 14 tabs, NEW centred at x 127.5, one tab every 78.75 px. The selected tab is a solid
                  yellow box (~249,225,139) with dark text; Z / C move one tab left / right.
   Item list      x 92-400, rows from y 234, one row every ~28.9 px, 13 rows visible. The selected row is a yellow
@@ -14,7 +14,7 @@ Geometry, measured from the reference screenshots (tests/screens/):
                  "Space) SCRAP  X) INSPECT  Q) SORT (LOCK)  T) SCRAP ALL JUNK  L) UNLOCK  TAB) EXIT ..."
                  L) UNLOCK = the selected item is LOCKED (L) LOCK = it isn't). Q) SORT (...) = the sort order.
   Workbench      "R) SCRAP ITEMS" prompt at y ~430-450, right of centre, outside the menu.
-  Confirm box    "SCRAP THIS ITEM?" (tests/screens/ScrapConfirmPopup.png): a box with a thin gold border
+  Confirm box    "SCRAP THIS ITEM?": a box with a thin gold border
                  (~171,144,69) and a near-black inside (~17,20,20), ~x 403-875, y 240-558 (its height depends on
                  the component list). Title line 8 px below the top border, the ITEM NAME line under it, and
                  "Space) SCRAP  Tab) CANCEL" ~38 px above the bottom border.
@@ -35,6 +35,7 @@ except ImportError:   # lets the module import for geometry-only use
     cv2 = pytesseract = None
 
 # ---------------------------------------------------------------- geometry (1280x800)
+# The tab bar's y and x range, the NEW tab's centre, the px from one tab to the next, and the tabs left to right.
 TAB_BAR_Y = (86, 113)
 TAB_BAR_X = (40, 1238)
 TAB_X0 = 127.5
@@ -46,6 +47,7 @@ TAB_BAR_DARK = 90            # the rest of the tab bar is dark grey (~60,55,45):
 TAB_BAR_DARK_FRAC = 0.6      # ...over at least this share of it, or this isn't the scrap menu's tab bar
 TAB_MIN_W = 50               # px: the selected tab box is ~79 wide (overlaid item text is much narrower)
 
+# The item list's x and y range, its top row's y, the px from one row to the next, and how many rows show.
 LIST_X = (92, 400)
 LIST_Y = (228, 612)
 ROW_TOP0 = 234
@@ -61,6 +63,7 @@ PROMPT_REGION = (560, 395, 600, 60)        # "E) CRAFT  R) SCRAP ITEMS  Space) M
 WEIGHT_REGION = (96, 617, 140, 22)         # list footer "2314/380 [501.8]": [ ] = total weight of this tab
 SCREEN_REGIONS = ((92, 228, 308, 384), (240, 160, 800, 500), HINT_REGION)   # list, middle, hint bar
 
+# RGB range of the selection yellow.
 HIGHLIGHT_LO = np.array([170, 150, 60])
 HIGHLIGHT_HI = np.array([255, 255, 195])
 HIGHLIGHT_MIN_RB = 60        # R - B: the yellow highlight is >= 60, the cream text (~212,211,167) is ~45
@@ -80,6 +83,7 @@ def to_frame(img):
 
 
 def highlight_mask(frame):
+    """The selection yellow: True where a pixel is in range and yellow rather than cream."""
     f = frame.astype(np.int16)
     return (np.all((f >= HIGHLIGHT_LO) & (f <= HIGHLIGHT_HI), axis=2)
             & (f[:, :, 0] - f[:, :, 2] >= HIGHLIGHT_MIN_RB))
@@ -145,6 +149,7 @@ def selected_tab_box(frame):
 
 
 def tab_index_at(x_left, x_right):
+    """Index in TAB_NAMES of the tab whose box spans these x positions."""
     i = int(round(((x_left + x_right) / 2.0 - TAB_X0) / TAB_PITCH))
     return max(0, min(len(TAB_NAMES) - 1, i))
 
@@ -183,6 +188,7 @@ def selected_tab(frame, read_label=True):
 
 
 def title_text(frame):
+    """The list's title ("my weapons")."""
     return ocr(frame, TITLE_REGION, psm=7, scale=3, accept=lambda t: len(t) >= 3)
 
 
@@ -240,6 +246,7 @@ def selected_row_locked(frame, box):
 
 
 def row_index(box):
+    """Index of the visible row a selected_row_box() box sits on, or None without a box."""
     return int(round((box[1] - ROW_TOP0) / ROW_PITCH)) if box else None
 
 
@@ -283,11 +290,13 @@ def list_signature(frame):
 
 
 def list_changed(sig_a, sig_b, threshold=1.5):
+    """True if two list_signature() pictures differ, or can't be compared."""
     if sig_a is None or sig_b is None or sig_a.shape != sig_b.shape:
         return True
     return float(np.abs(sig_a - sig_b).mean()) > threshold
 
 
+# "carried/capacity" in the list footer.
 CARRY_RE = re.compile(r"(\d{1,5}(?:[.,]\d+)?)\s*/\s*(\d{2,5})")
 
 
@@ -322,6 +331,7 @@ def screen_changed(sig_a, sig_b, threshold=3.0):
 
 # ---------------------------------------------------------------- hint bar
 def hint_text(frame):
+    """The hint bar's text, lower case."""
     return ocr(frame, HINT_REGION, psm=7, scale=2, accept=lambda t: sum(w in t for w in MENU_WORDS) >= 3)
 
 
@@ -358,6 +368,7 @@ POPUP_DARK = 45              # the inside of the box is darker than this
 
 
 def _border_mask(frame):
+    """The gold of a message box's border, dim or bright."""
     a = frame.astype(np.int16)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     return (r >= 95) & (g >= 80) & (g <= 215) & (b >= 30) & (b <= 115) & (r - b >= 50)   # the top border can be dim (104,89,44)
@@ -430,5 +441,6 @@ def highlighted_option(frame, box, min_px=40):
 
 
 def workbench_prompt_visible(frame):
+    """True if a workbench's SCRAP ITEMS prompt is on screen."""
     text = ocr(frame, PROMPT_REGION, psm=6, scale=2, accept=lambda t: "scrap" in t)
     return "scrap item" in text or "r) scrap" in text or "r)scrap" in text

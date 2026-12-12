@@ -29,13 +29,19 @@ def resource_path(relative_path):
     return paths.assets(*relative_path.replace("\\", "/").split("/"))
 
 
+# The bot's log, in the state folder.
 LOG_FILENAME = paths.state("fo76bot.log")
 
 
+# The bot process's logger: every bot module logs through it. setup_logger gives it its handlers.
 logger = logging.getLogger('Fo76Bot')
 
 
 def setup_logger():
+    """Give the bot's logger its handlers: fo76bot.log from INFO (4 files of 5 MB at most) and stdout from DEBUG.
+
+    Safe to call again: the old handlers are dropped first.
+    """
     if logger.hasHandlers():
         logger.handlers.clear()
     logger.setLevel(logging.DEBUG)
@@ -60,6 +66,7 @@ def setup_logger():
     logger.info("Fo76Bot logger setup complete.")
 
 
+# Process names of the game and its test / Game Pass builds.
 GAME_PROCS = ["Fallout76.exe", "Project76.exe", "Project76_GamePass.exe"]
 
 
@@ -68,6 +75,7 @@ class _Inputs(InputSimulator):
     LONG_HOLD = 0.6      # a hold this long (the walk's W / D legs) pauses and resumes mid-hold
 
     def press(self, key, time2):
+        """Hold `key` for `time2` seconds. A long hold lets go while paused (F7) and goes on with the rest afterwards."""
         if time2 > self.LONG_HOLD:
             code = self.scan_codes[key.upper()]
             pause_control.hold(lambda: self.press_key(code), lambda: self.release_key(code), time2)
@@ -76,18 +84,22 @@ class _Inputs(InputSimulator):
         invalidate_frame()
 
     def arrow(self, key, hold=0.05):
+        """Tap an arrow key."""
         super().arrow(key, hold)
         invalidate_frame()
 
     def scroll(self, clicks=-1):
+        """Turn the mouse wheel: + is up."""
         super().scroll(clicks)
         invalidate_frame()
 
     def left_click(self, hold=0.06):
+        """Left click where the cursor is."""
         super().left_click(hold)
         invalidate_frame()
 
 
+# The one input sender of the bot process.
 inputs = _Inputs()
 
 
@@ -95,6 +107,7 @@ LOG_ICON_MISSES = False       # True = log every "image not found" (with its bes
 
 
 def fo76running():
+    """True if a game process exists, whether or not it has a window yet."""
     for process in psutil.process_iter(['pid', 'name']):
         try:
             if process.info['name'] in GAME_PROCS:
@@ -105,6 +118,7 @@ def fo76running():
 
 
 def close_exe():
+    """Kill the game and wait until no game process is left. Unsaved progress is the server's: nothing is asked."""
     killed = False
     for proc in psutil.process_iter(['pid', 'name']):
         try:
@@ -123,6 +137,7 @@ def close_exe():
     logger.info("Game process closed.")
 
 
+# Fallout 76 on Steam.
 STEAM_APP_ID = "1151340"
 
 
@@ -142,6 +157,7 @@ def launch_game():
 
 
 def open_exe():
+    """Start the game and bring its window to the front. Takes up to about 2 minutes; False if either never happened."""
     try:
         if not launch_game():
             return False
@@ -166,12 +182,14 @@ def open_exe():
         return False
 
 
+# Window titles that are the game.
 GAME_WINDOW_TITLES = ("Fallout76", "Project76")
 
 
 FOCUS_TRIES = 10                 # tries to bring the game window to the front before the self-destruct warning
 
 
+# Seconds between those tries.
 FOCUS_RETRY_WAIT = 2.0
 
 
@@ -190,6 +208,7 @@ def find_game_window():
 
 
 def game_is_foreground():
+    """True if the game window is the active one and not minimized. False when that can't be read."""
     hwnd = find_game_window()
     try:
         return bool(hwnd) and desktop.active_window() == hwnd and not desktop.is_minimized(hwnd)
@@ -309,13 +328,16 @@ GAME_REGION = (0, 0, 1280, 800)   # the game is forced to 1280x800 at 0,0 by mai
 FRAME_MAX_AGE = 0.35              # seconds a screenshot may be shared between icon searches
 
 
+# The shared screenshot and when it was taken (0 = take a new one).
 _frame = {"t": 0.0, "img": None}
 
 
+# Icon path -> its loaded picture.
 _needles = {}
 
 
 def invalidate_frame():
+    """Make the next grab_frame() take a new screenshot: the screen is about to change."""
     _frame["t"] = 0.0
 
 
@@ -329,6 +351,7 @@ def grab_frame():
 
 
 def _needle(path):
+    """An icon picture, loaded once."""
     img = _needles.get(path)
     if img is None:
         from PIL import Image
@@ -338,6 +361,10 @@ def _needle(path):
 
 
 def find_icon_positions(icon_image, confidence=0.9, grayscale=False):
+    """Centres of every match of an icon on the shared frame, [(x, y)] in game-window pixels.
+
+    `confidence` is the match score needed (0-1). A failed search is logged and counts as "not there".
+    """
     try:
         path = resource_path(icon_image)
         hay = grab_frame()
@@ -355,6 +382,7 @@ def find_icon_positions(icon_image, confidence=0.9, grayscale=False):
 
 
 def find_any(icon_list, **kw):
+    """Matches of every icon in the list together. `kw` goes to find_icon_positions."""
     found = []
     for icon in icon_list:
         found += find_icon_positions(icon, **kw)
@@ -362,9 +390,11 @@ def find_any(icon_list, **kw):
 
 
 def icon_exists(icon):
+    """True if the icon's file ships with this version."""
     return os.path.exists(resource_path(icon))
 
 
+# Ctrl presses before stand_up gives up.
 CROUCH_TRIES = 3
 
 
@@ -422,6 +452,7 @@ def press_chord(*keys, hold=0.1):
 
 
 def stop_bot(message):
+    """Log why, show it on the desktop and end the bot process. Never returns (SystemExit)."""
     logger.error(message)
     try:
         desktop.message_box(message, "B for Brahmin Bot stopped")

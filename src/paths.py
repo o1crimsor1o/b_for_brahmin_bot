@@ -16,9 +16,13 @@ import secrets
 import shutil
 import stat
 
+# The code folder, which also holds every shipped asset. Read-only at runtime.
 SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+# The checkout (or installed app folder) around src/.
 PROJECT_DIR = os.path.dirname(SRC_DIR)
+# Starting data copied into a new state folder by migrate().
 SEED_DIR = os.path.join(SRC_DIR, "data")
+# Empty-ish marker file in the state folder: present once migrate() has run there.
 MIGRATED_MARK = ".migrated"
 
 # (path inside the state folder, where older versions kept it, relative to the app folder)
@@ -36,10 +40,12 @@ LEGACY = [
 
 
 def assets(*parts):
+    """Path of a shipped, read-only file under src/, e.g. assets("icons", "ok.png")."""
     return os.path.join(SRC_DIR, *parts)
 
 
 def _home_override():
+    """The state folder set through the environment, or None. Tests and a second bot install use it."""
     return os.environ.get("BRAHMIN_HOME") or os.environ.get("JOHN76_HOME")      # JOHN76_HOME: the old name
 
 
@@ -63,6 +69,7 @@ def state_dir():
 
 
 def state(*parts):
+    """Path of a file the app writes, inside the state folder. The folder is made; parents inside it are not."""
     return os.path.join(state_dir(), *parts)
 
 
@@ -71,7 +78,13 @@ class UnsafeDirError(OSError):
 
 
 def _private_dir(path):
-    """Make `path` (mode 0700) if it is missing, and make sure it is a real folder that only this user can use."""
+    """Make `path` (mode 0700) if it is missing, and make sure it is a real folder that only this user can use.
+
+    A folder of ours that others could read is tightened to 0700. Returns `path`.
+
+    Raises:
+        UnsafeDirError: it is a symlink or file, or belongs to another user.
+    """
     try:
         os.mkdir(path, 0o700)
     except FileExistsError:
@@ -104,11 +117,15 @@ def runtime_dir():
 
 
 def runtime(*parts):
+    """Path of a hand-over file inside runtime_dir(). Raises UnsafeDirError when that folder isn't private."""
     return os.path.join(runtime_dir(), *parts)
 
 
 def write_private(path, text):
-    """Write a file (mode 0600) atomically: a temp file next to it, then a rename. Never follows a symlink."""
+    """Write a file (mode 0600) atomically: a temp file next to it, then a rename. Never follows a symlink.
+
+    Raises OSError when it can't be written; the temp file is removed and the old file is untouched.
+    """
     tmp = f"{path}.{os.getpid()}.tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
@@ -124,15 +141,16 @@ def write_private(path, text):
 
 
 def read_private(path):
-    """A file's text, refusing to follow a symlink."""
+    """A file's text, refusing to follow a symlink. Raises OSError if it is missing, unreadable or a symlink."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     with os.fdopen(fd, "r", encoding="utf-8") as f:
         return f.read()
 
 
 def write_atomic(path, text):
-    """Write a file atomically (a temp file next to it, then a rename): a reader never sees half of it, and a crash
-    mid-write leaves the old file whole."""
+    """Write a text file atomically (a temp file next to it, then a rename): a reader never sees half of it, and a crash
+    mid-write leaves the old file whole. Raises OSError when it can't be written.
+    """
     write_atomic_bytes(path, text.encode("utf-8"))
 
 

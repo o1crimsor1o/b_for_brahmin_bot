@@ -21,6 +21,7 @@ def better(a, b):
 
 
 def best_kind(kinds):
+    """The kind the Event Priority order puts first. Nones are ignored; None if nothing is left."""
     kinds = [k for k in kinds if k is not None]
     return min(kinds, key=kind_rank) if kinds else None
 
@@ -34,6 +35,7 @@ def is_top_kind(kind):
 MAP_LIST_MARKERS = ("public events", "head hunts", "mutated events", "nuke events", "seasonal events")
 
 
+# "x1 bonus" .. "x4 bonus" in normalised text; l and i are OCR's 1.
 TEAM_BONUS_RE = re.compile(r"\bx ?([1-4li]) ?bonus")
 
 
@@ -48,9 +50,11 @@ SEASONAL_REJOIN_BLOCK = 600     # an event that completed / failed is not joined
 seasonal_done = {}              # seasonal name -> when it completed / failed
 
 
+# The event the bot is in or loading into: its name and kind, how that was found out, and when.
 current_event = {"name": None, "kind": None, "how": None, "t": 0.0}
 
 
+# Prompts on a workbench menu's hint bar.
 WORKBENCH_HINT_WORDS = ("inspect", "extract", "craft", "modify", "repair", "scrap", "lock all", "junk")
 
 
@@ -61,6 +65,7 @@ MAP_ONLY_WORDS = ("respawn", "photomode", "place marker", "zoom", "challenges", 
                   "campslots", "c.a.m.p")
 
 
+# Challenge lines that name scrap: they must not count as a workbench prompt.
 CHALLENGE_SCRAP_RE = re.compile(r"scrap\s+\S*\s*to\s+produce|ultracite\s+scrap")
 
 
@@ -84,6 +89,7 @@ def weapon_wheel_text(words):
 
 
 def challenges_screen_text(words):
+    """True if the words are the full-page Challenges screen's hint bar."""
     return mv.challenges_screen_hint(words)
 
 
@@ -107,6 +113,7 @@ def known_dialog_in_words(words):
 
 
 def is_too_close_text(text):
+    """True for the "You are too close to fast travel" box."""
     n = norm_text(text)
     return "too close" in n or ("close" in n.split() and "fast travel" in n)
 
@@ -227,9 +234,11 @@ def completion_banner(words):
 
 
 def _clean(word):
+    """A word in lower case without the punctuation around it."""
     return word.strip().lower().strip(".:;,!?()[]")
 
 
+# Real words as close to "loading" as its OCR slips are.
 LOADING_LOOKALIKES = {"looking", "lodging", "loving", "locking", "logging", "lowing", "loaded", "loader", "lobbing",
                       "lofting", "lording", "lowering"}
 
@@ -250,6 +259,7 @@ def is_loading(words):
     return "event details" in norm_text(" ".join(words))
 
 
+# First word of each team panel title ("CASUAL TEAM").
 TEAM_TYPE_WORDS = {"hunting", "casual", "building", "event", "exploration", "roleplay", "pvp"}
 
 
@@ -294,6 +304,7 @@ def _is_hunt(tok):
     return len(tok) == 4 and SequenceMatcher(None, tok, "hunt").ratio() >= 0.75
 
 
+# Texts of a world search that leaves the player waiting in between.
 LIMBO_PHRASES = ("world full", "found world")
 
 
@@ -316,10 +327,12 @@ def respawn_signals(words):
 
 
 def is_respawn_state(words):
+    """True if the words are any part of dying or respawning."""
     return any(respawn_signals(words))
 
 
 def is_select_respawn_location(words):
+    """True if the words are the SELECT RESPAWN LOCATION map."""
     return respawn_signals(words)[2]
 
 
@@ -375,6 +388,7 @@ def _has_word(tokens, word, cutoff=0.8):
 
 
 def star_state_label(state):
+    """Where the starred friend is, in words for the log."""
     return {"online": "online in another world", "same_server": "in our server", "visiting": "in a private world",
             None: "offline / not found"}.get(state, str(state))
 

@@ -8,7 +8,9 @@ seconds, so a broken template or a lost X connection shows up in the log without
 import logging
 import time
 
+# Seconds before the same failure may be logged again.
 EVERY = 300.0
+# key -> clock time it was last logged.
 _last = {}
 
 

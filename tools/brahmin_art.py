@@ -17,10 +17,12 @@ import sys
 from PIL import Image, ImageChops, ImageDraw
 
 SS = 4                      # supersampling: draw 4x, then shrink with a good filter for smooth edges
+# One-colour marks: the shape and the see-through background.
 INK, PAPER = (34, 34, 34), (255, 255, 255)
 
 
 def bezier(p0, p1, p2, n=60):
+    """n + 1 points along a quadratic curve from p0 to p2, pulled towards p1."""
     return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
              (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]) for t in (i / n for i in range(n + 1))]
 
@@ -33,12 +35,14 @@ def stroke(d, pts, w0, w1, fill):
 
 
 def rotate(pts, cx, cy, deg):
+    """The points turned `deg` degrees clockwise (on screen) around (cx, cy)."""
     a = math.radians(deg)
     c, s = math.cos(a), math.sin(a)
     return [(cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c) for x, y in pts]
 
 
 def ellipse_pts(cx, cy, rx, ry, n=80):
+    """n points around an ellipse, so it can be rotated and drawn as a polygon."""
     return [(cx + rx * math.cos(2 * math.pi * i / n), cy + ry * math.sin(2 * math.pi * i / n)) for i in range(n)]
 
 
@@ -46,6 +50,7 @@ def head_front(d, cx, cy, s, tilt, fill, hole, inner_side):
     """One brahmin head seen from the front: long face, wide muzzle, horns (the inner one shorter, so the two heads'
     horns never cross), sideways ears, eyes and nostrils cut out."""
     def R(pts):
+        """Points tilted with the head."""
         return rotate(pts, cx, cy, tilt)
     for side in (-1, 1):
         inner = side == inner_side
@@ -69,6 +74,7 @@ def head_front(d, cx, cy, s, tilt, fill, hole, inner_side):
 
 
 def emblem(size=800):
+    """The round badge: two heads seen from the front, white on a dark disc."""
     W = size * SS
     c = W / 2
     im = Image.new("RGB", (W, W), PAPER)
@@ -94,6 +100,7 @@ def emblem(size=800):
 
 
 def logo(w=900, h=374):
+    """The side view silhouette of the two-headed brahmin, facing right."""
     W, H = w * SS, h * SS
     im = Image.new("RGB", (W, H), PAPER)
     d = ImageDraw.Draw(im)
@@ -101,6 +108,7 @@ def logo(w=900, h=374):
     gx, gy = W * 0.40, 50 * u
 
     def body(fill, grow=0.0):
+        """Barrel and shoulders, `grow` pixels larger all round."""
         d.polygon(ellipse_pts(gx, gy, 50 * u + grow, 23 * u + grow), fill=fill)
         d.polygon(ellipse_pts(gx + 30 * u, gy - 8 * u, 24 * u + grow, 19 * u + grow), fill=fill)   # shoulders
     body(INK)
@@ -111,7 +119,9 @@ def logo(w=900, h=374):
     d.polygon(ellipse_pts(gx - 58 * u, gy + 28 * u, 3.8 * u, 6.5 * u), fill=INK)
 
     def head(hx, hy, ang, fill, eye, neck=True):
+        """One head in profile, turned `ang` degrees; neck=False leaves out the neck (for the outline)."""
         def L(x, y):
+            """A point in the head's own coordinates, placed on the picture."""
             return rotate([(hx + x * u, hy + y * u)], hx, hy, ang)[0]
         if neck:   # from the shoulders to the back of the head
             stroke(d, bezier((gx + 40 * u, hy + 10 * u), (hx - 10 * u, hy + 4 * u), L(-6, 0)), 22 * u, 16 * u, fill)
@@ -140,6 +150,7 @@ PINK, PINK_HI, SPOT = (244, 163, 190), (255, 196, 215), (168, 70, 111)
 BERRY, BERRY_DEEP = (91, 30, 60), (51, 16, 31)
 HORN, TEAL, TEAL_DEEP, AMBER = (233, 201, 160), (95, 211, 203), (47, 140, 136), (255, 196, 107)
 CLEAR = (0, 0, 0, 0)
+# Size of every tab picture; the panel fits them into 356 x 300.
 SCENE = (640, 600)          # every tab picture; the panel fits them into 356 x 300
 
 
@@ -174,6 +185,7 @@ def side_brahmin(width, flip=False):
 
 
 def gear(d, cx, cy, r_out, r_in, teeth, fill, hole=None, hole_r=0):
+    """A gear wheel: `teeth` teeth between r_in and r_out, with a `hole` coloured hole when given."""
     pts = []
     for i in range(teeth * 4):
         a = 2 * math.pi * i / (teeth * 4)
@@ -185,6 +197,7 @@ def gear(d, cx, cy, r_out, r_in, teeth, fill, hole=None, hole_r=0):
 
 
 def star(d, cx, cy, r, fill, points=5):
+    """A star with its first point straight up."""
     pts = []
     for i in range(points * 2):
         a = -math.pi / 2 + math.pi * i / points
@@ -194,17 +207,20 @@ def star(d, cx, cy, r, fill, points=5):
 
 
 def shadow(d, cx, y, rx, ry=None):
+    """The flat shadow under a figure."""
     ry = ry or rx * 0.09
     d.ellipse((cx - rx, y - ry, cx + rx, y + ry), fill=BERRY + (255,))
 
 
 def scene():
+    """An empty see-through tab picture at double size: (image, its draw object, width, height)."""
     W, H = SCENE[0] * 2, SCENE[1] * 2
     im = Image.new("RGBA", (W, H), CLEAR)
     return im, ImageDraw.Draw(im), W, H
 
 
 def done(im):
+    """The double-size picture shrunk to SCENE. Premultiplied alpha, so see-through edges don't darken."""
     return im.convert("RGBa").resize(SCENE, Image.LANCZOS).convert("RGBA")
 
 
@@ -275,6 +291,7 @@ def tab_configuration():
 
 
 def write_all(brand):
+    """Draw every picture into the `brand` folder, replacing what is there."""
     emblem().save(os.path.join(brand, "emblem.png"))
     logo().save(os.path.join(brand, "logo.png"))
     for name, draw in (("tab_events", tab_events), ("tab_friends", tab_friends), ("tab_scrap", tab_scrap),

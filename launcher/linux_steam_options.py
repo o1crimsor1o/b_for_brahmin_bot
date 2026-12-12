@@ -23,14 +23,18 @@ import shutil
 import sys
 import time
 
+# Fallout 76 on Steam.
 APP_ID = "1151340"
+# The launch option the bot needs.
 WANT = "PROTON_ENABLE_WAYLAND=0"
+# The option set to 0, and the option with any value, as whole words.
 SET_RE = re.compile(r"(?<![A-Za-z0-9_])PROTON_ENABLE_WAYLAND=0(?![A-Za-z0-9_])")
 ANY_RE = re.compile(r"(?<![A-Za-z0-9_])PROTON_ENABLE_WAYLAND=\S*")
 
 
 # ---------------------------------------------------------------- where Steam keeps the file
 def steam_roots():
+    """Steam's data folders on this PC (native, Flatpak, Snap), each real folder once."""
     home = os.path.expanduser("~")
     xdg = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
     roots = [os.path.join(xdg, "Steam"),
@@ -58,6 +62,7 @@ def config_files():
 
 
 def steam_running():
+    """True if a process named "steam" runs."""
     try:
         for pid in os.listdir("/proc"):
             if pid.isdigit():
@@ -115,6 +120,7 @@ def parse(text):
     pos = 0
 
     def block():
+        """The block that starts at the current token; leaves `pos` after its closing brace."""
         nonlocal pos
         if pos >= len(toks) or toks[pos][0] != "{":
             raise ValueError("expected {")
@@ -153,6 +159,7 @@ def parse(text):
 
 
 def child(blk, name):
+    """The nested block with this name (case ignored), or None."""
     for k, v in blk["items"]:
         if k[1].lower() == name.lower() and isinstance(v, dict):
             return v
@@ -160,6 +167,7 @@ def child(blk, name):
 
 
 def string_item(blk, name):
+    """(key token, value token) of the string with this name (case ignored), or None."""
     for k, v in blk["items"]:
         if k[1].lower() == name.lower() and isinstance(v, tuple):
             return k, v[1]
@@ -203,6 +211,7 @@ def wanted_options(existing):
 
 
 def esc(s):
+    """A string escaped for a VDF value."""
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
@@ -214,6 +223,7 @@ def edited_text(text, new_options):
         raise ValueError("no apps section")
 
     def indent_of(tok):
+        """The whitespace in front of the line a token is on."""
         line_start = text.rfind("\n", 0, tok[2]) + 1
         lead = text[line_start:tok[2]]
         return lead if not lead.strip() else re.match(r"\s*", lead).group(0)
@@ -233,6 +243,7 @@ def edited_text(text, new_options):
 
 # ---------------------------------------------------------------- actions
 def _read(path):
+    """The file's text, with line endings and undecodable bytes kept so it can be written back unchanged."""
     with open(path, encoding="utf-8", errors="surrogateescape", newline="") as f:
         return f.read()
 
@@ -255,11 +266,16 @@ def status():
 
 
 def manual_text(existing=""):
+    """How to set the option in Steam by hand, keeping the options already there."""
     return (f"In Steam: right-click Fallout 76 > Properties > General > Launch Options, and put\n\n"
             f"        {wanted_options(existing)}\n")
 
 
 def apply(assume_yes=False):
+    """Show the change, ask, and write it with a backup. Never writes while Steam runs (it would overwrite the file).
+
+    Returns the exit code: 0 = set, 1 = not changed, 2 = couldn't read or write Steam's file.
+    """
     state, detail, path = status()
     if state == "set":
         print("Fallout 76 already starts with PROTON_ENABLE_WAYLAND=0.")
@@ -310,6 +326,7 @@ def apply(assume_yes=False):
 
 
 def main(argv):
+    """Run the command in argv (check by default) and return the exit code; 64 for an unknown command."""
     cmd = argv[1] if len(argv) > 1 else "check"
     if cmd == "check":
         return {"set": 0, "unset": 1, "unknown": 2}[status()[0]]

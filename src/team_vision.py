@@ -75,6 +75,7 @@ _EDGE_JUNK = ".,;:'\"`~-=!?()[]{}"   # OCR specks at a name's edges ('+' and '_'
 
 
 def _has_name(text):
+    """True if a name line holds a readable name."""
     return bool(name_from_row(text))
 
 
@@ -142,7 +143,7 @@ def read_join_notices(frame):
 # ---------------------------------------------------------------- the social menu's PUBLIC TEAMS page
 # Cards in two columns (CREATE NEW TEAM top-left, then the teams). The card under the mouse is the selected one: a
 # yellow frame round it, and a panel to its LEFT lists the team's members ("580 FriendName ... BOND"), its top
-# level with the card's top. Measured on real 1280x800 screenshots (tests/screens/PublicTeams*.png).
+# level with the card's top. Measured on real 1280x800 screenshots.
 TEAM_CARD_COLS = [(964, 1110), (1114, 1260)]           # frame x range of each column
 TEAM_CARD_ROWS = [(190, 315), (320, 446), (450, 576)]  # frame y range of each visible row
 TEAM_CARD_FRAME_MIN = 0.6                              # fraction of a card's top + bottom edges that must be yellow
@@ -213,6 +214,7 @@ def parse_team_members(text):
 
 
 def team_panel_region(row):
+    """(left, top, width, height) of the members panel when a card in `row` is selected; kept inside the window."""
     y0 = TEAM_CARD_ROWS[row][0]
     return TEAM_PANEL_X[0], y0, TEAM_PANEL_X[1] - TEAM_PANEL_X[0], min(TEAM_PANEL_H, 795 - y0)
 
@@ -243,6 +245,7 @@ INVITE_RE = re.compile(r"([^\s|]{3,})\s+wou[l1]d\s+[l1]ike\s+you\s+to\s+join\s+a
 
 
 def invite_names(text):
+    """Names in "<name> would like you to join a team." lines of an OCR reading."""
     out = []
     for line in str(text).splitlines():
         m = INVITE_RE.search(line)
@@ -292,6 +295,7 @@ def menu_bar_text(frame, region=FRIEND_MENU_REGION):
 
 
 def is_accept_invite(text):
+    """True for the "Accept team invite" choice of a friend's menu."""
     t = str(text).lower()
     return "accept" in t and ("invite" in t or "team" in t)
 
@@ -309,10 +313,15 @@ FRIEND_ROW_HALF = 10
 
 
 def friend_row_ys(rows=FRIEND_ROWS):
+    """Centre y of each visible Friends row, top to bottom."""
     return [int(round(FRIEND_ROW0 + FRIEND_ROW_PITCH * k)) for k in range(rows)]
 
 
 def _row_components(frame, y):
+    """The blobs of text in the row at `y`, left to right, and whether the row is the selected one.
+
+    A blob is (x, y, width, height, area), counted from the crop's top-left.
+    """
     x0, x1 = FRIEND_ROW_X
     g = cv2.cvtColor(np.ascontiguousarray(np.asarray(frame)[y - FRIEND_ROW_HALF:y + FRIEND_ROW_HALF + 1, x0:x1, :3]),
                      cv2.COLOR_RGB2GRAY).astype(np.int16)

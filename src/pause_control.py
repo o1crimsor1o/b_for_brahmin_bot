@@ -20,26 +20,34 @@ import time
 
 import paths
 
+# Used by both the Control Panel and the bot.
 log = logging.getLogger("Fo76Bot")
 
+# The pause flag's name in the private runtime folder. Its existence is the whole message.
 FLAG_FILE = "paused.flag"
 # Settings changed in the Control Panel while paused: written here just before Resume, read by the bot right after.
 SETTINGS_FILE = "resume_settings.json"
+# Functions registered with on_resume, called in this order.
 _resume_hooks = []
+# Seconds between looks at the flag while paused.
 POLL = 0.1
+# Whether the current pause has been logged: several threads can wait on the same one.
 _logged = {"waiting": False}
 
 
 
 def flag_path():
+    """Full path of the pause flag. Raises OSError when the runtime folder can't be made private."""
     return paths.runtime(FLAG_FILE)
 
 
 def settings_path():
+    """Full path of the settings handed over on Resume. Raises OSError like flag_path."""
     return paths.runtime(SETTINGS_FILE)
 
 
 def is_paused():
+    """True while the flag exists (a dangling symlink counts). False when the runtime folder can't be used."""
     try:
         return os.path.lexists(flag_path())
     except OSError:
@@ -62,6 +70,7 @@ def set_paused(paused):
 
 
 def toggle():
+    """Pause when running, resume when paused. Returns the new state."""
     return set_paused(not is_paused())
 
 
@@ -71,7 +80,10 @@ def reset():
 
 
 def wait_if_paused(sleep=None):
-    """Block while paused. True if it had to wait."""
+    """Block while paused. True if it had to wait.
+
+    After the wait it runs the on_resume hooks in the calling thread, so new settings apply before anything is pressed.
+    """
     if not is_paused():
         return False
     if not _logged["waiting"]:
@@ -117,6 +129,7 @@ def on_resume(fn):
 
 
 def run_resume_hooks():
+    """Hand the settings written at Resume to every hook. One that fails is logged and doesn't stop the others."""
     settings = read_settings()
     if not settings:
         return

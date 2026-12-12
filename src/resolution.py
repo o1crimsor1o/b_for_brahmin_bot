@@ -18,13 +18,16 @@ import desktop
 import game_ini
 
 
+# Window size (width, height) every region, OCR box and template in the bot assumes.
 BOT_RESOLUTION = (1280, 800)
 SETTLE_MAX = 3.0            # seconds to wait for the game window to take its new size
 BOT_POSITION = (0, 0)        # where Bot Resolution puts the window
 # Order used by the bot's main(): height, width, loc_x, loc_y, fullscreen, borderless
 BOT_INI_SETTINGS = [800, 1280, 0, 0, 0, 1]
+# The game's window titles: the Steam build, then the Game Pass one.
 GAME_WINDOW_TITLES = ("Fallout76", "Project76")
 
+# Sizes offered in the Player Resolution dropdown when they fit the monitor.
 COMMON_RESOLUTIONS = [
     (1280, 720), (1280, 800), (1366, 768), (1440, 900), (1600, 900), (1680, 1050),
     (1920, 1080), (1920, 1200), (2560, 1080), (2560, 1440), (2560, 1600), (3440, 1440), (3840, 2160),
@@ -33,6 +36,7 @@ COMMON_RESOLUTIONS = [
 
 # ---------------------------------------------------------------- helpers
 def format_res(w, h):
+    """"1280x800" for (1280, 800)."""
     return f"{w}x{h}"
 
 
@@ -83,6 +87,7 @@ def option_for(res):
 
 # ---------------------------------------------------------------- window
 def find_game_window():
+    """The game's window id, or 0. Looks it up afresh every time, unlike desktop.game_window()."""
     try:
         return desktop.find_window(GAME_WINDOW_TITLES)
     except Exception:
@@ -95,6 +100,7 @@ def game_window_rect():
     return desktop.geometry(hwnd) if hwnd else None
 
 
+# Seconds to wait on top of SETTLE_MAX's polling.
 RESIZE_SETTLE = 0.35        # after the move / resize: the game redoes its swap chain and HUD layout
 
 
@@ -129,12 +135,13 @@ def current_mode():
     return "bot" if rect == tuple(BOT_POSITION) + BOT_RESOLUTION else "player"
 
 
+# Shown when the window kept its size.
 _FULLSCREEN_HINT = ("The game didn't resize. It is probably in exclusive full screen: set Display Mode to "
                     "Borderless or Windowed in the game's settings, then try again.")
 
 
 def switch_to_bot():
-    """Returns (ok, message)."""
+    """Make the game window borderless, 1280x800, at the screen's top-left corner. Returns (ok, message for the player)."""
     hwnd = find_game_window()
     if not hwnd:
         return False, "Fallout 76 isn't open."

@@ -32,7 +32,7 @@ import team_vision as tv    # HUD team panel names + "<name> joined the team." n
 import menu_vision as mv    # main menu (which item is highlighted) + play select screen, without the INFO badge
 import emote_wheel as ew    # the emote wheel: which emotes the player owns, and picking one by mouse wheel
 import random
-# The bot works in event KINDS (0 seasonal, 1 Head Hunt, 2 mutated, 3 nuke, 4 other): what an event IS decides list
+# The bot works in event KINDS (0 seasonal, 1 Head Hunt, 2 mutated, 3 nuke, 4 other, 5 infestation): what an event IS decides list
 # positions, the seasonal followthrough and the tier-4 logic. The user's Event Priority order is applied only where
 # two events are compared (better(), best_kind()).
 from event_data import (classify_event_kind as classify_event, classify_row_kind as classify_row, norm_text,
@@ -78,31 +78,30 @@ from bot_state import S          # everything the event bot remembers between st
 # --------------------------------------------------------------------------
 
 
-S.empty_map_scans = 0
-
-
+S.empty_map_scans = 0          # map scans in a row with nothing to join
 S.friends_list_at_top = False   # Right, Left reset already done in the open social menu
 wrong_travel_times = []    # timestamps of caps prompts, to spot a loop
 S.caps_interrupt = False     # press_join_enters stopped early because of a caps prompt
 S.team_check_pending = False     # set by main(): check once, in game, that the player is on a team
 S.step_rule = None               # the STEP_RULES rule step() is in (named in an error report)
 S.map_text_streak = 0            # steps in a row that saw map-list text with no map (see _rule_map_list_text)
-S.team_check_attempts = 0
+S.team_check_attempts = 0        # tries at creating a team
 BOT_DISPLAY = {"iSize H": "800", "iSize W": "1280", "iLocation X": "0", "iLocation Y": "0",
                "bFull Screen": "0", "bBorderless": "1"}   # [Display] in Fallout76Prefs.ini: the 1280x800 borderless game
-TEAM_CHECK_MAX_ATTEMPTS = 3
+TEAM_CHECK_MAX_ATTEMPTS = 3    # Public Teams page not reached this many times -> ignore the team check
 TEAM_CREATE_MAX_FAILURES = 2   # panel still missing after creating the team this many times -> ignore the team check
-S.team_create_failures = 0
+S.team_create_failures = 0        # teams created that then didn't show on the HUD
 S.in_game_confirmed = False      # True once we KNOW we are in the game world (map opened, in an event, loaded after a join)
 UNKNOWN_SCREEN_LOOPS = 3       # consecutive loops where the map will not open before a debug screenshot is saved
 UNKNOWN_SHOT_COOLDOWN = 120    # seconds between debug screenshots
-S.unknown_screen_count = 0
-S.last_unknown_shot = 0.0
+S.unknown_screen_count = 0        # loops in a row on a screen nobody knows
+S.last_unknown_shot = 0.0         # when the last such debug screenshot was saved
 
+# The OK button of a plain popup, and the popup that says you carry too much to fast travel.
 OK_ICON = "icons/ok.png"
 OVERWEIGHT_ICON = "icons/overweight.png"
 ACTIVITY_COOLDOWN = 20   # seconds to leave the event list alone after blocking an Activity
-S.last_activity_block = 0.0
+S.last_activity_block = 0.0       # when block_activity last ran
 
 # Title screen: set after a title screen join starts loading, cleared by the first in-game +Homelander check
 S.title_join_pending = False
@@ -115,14 +114,14 @@ S.last_seasonal_quoted_only = False
 # when no starred friend is online. Everything below still says "+Homelander": it now means "the starred friend(s)".
 # "+Homelander" itself keeps the image checks above; any other name is read from the selected list row by OCR.
 DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False}]
-S.friends_config = [dict(f) for f in DEFAULT_FRIENDS]
+S.friends_config = [dict(f) for f in DEFAULT_FRIENDS]  # the Friends tab's list, as set_friends cleaned it
 S.star_target = None   # starred friend the last state read acted on: {"name", "kind": "image" | "ocr" | "icon", "index"}
 
 # +Homelander is checked when the event map comes up empty this many scans in a row
 EMPTY_SCANS_BEFORE_FRIEND_CHECK = 4
 
 FRIEND_HOP_AFTER_SECONDS = 180      # after the first hop: stay this long with no events before hopping again (0 = hop at every check)
-MAX_FRIEND_DOWN_PRESSES = 40
+MAX_FRIEND_DOWN_PRESSES = 40        # Down at most this often when walking the Friends list to one friend
 
 S.last_friend_check = time.time()  # time of the last +Homelander check (informational)
 
@@ -130,30 +129,30 @@ S.server_since = time.time()                    # when we arrived in the current
 S.last_event_activity = time.time()             # last time we joined, or were inside, an event
 S.homelander_join_pending = False               # we joined +Homelander and still have to confirm it worked
 
-# Event priority: 1 Head Hunt, 2 Mutated, 3 Nuke, 4 Other public event
+# Looking for a better event while in one ("priority" in these names is an event kind, see KIND_LABELS)
 PRIORITY_CHECK_INTERVAL = 60   # seconds between "is something better running?" map checks while in an event
-S.last_priority_check = time.time()
+S.last_priority_check = time.time()  # when the map was last checked for a better event
 S.joined_priority = None         # priority of the event we last joined (HUD text may not show "mutated")
 
 # Fast travel upgrade: Escape out of a fast travel if a better event shows up on screen
 FAST_TRAVEL_CANCEL_COOLDOWN = 60   # never cancel twice within this many seconds (prevents loops)
 FAST_TRAVEL_MAX_WAIT = 120         # ignore "fast travel" text that stays on screen this long
-S.last_fast_travel_cancel = 0.0
-S.fast_travel_since = None
+S.last_fast_travel_cancel = 0.0   # when a fast travel was last cancelled
+S.fast_travel_since = None        # when the fast travel text came up (None = not travelling)
 S.fast_travel_friend_checked = False  # once per fast travel: has +Homelander been checked yet?
 
 # Completed: an event / head hunt just finished -> go find the next one
 COMPLETED_COOLDOWN = 20   # seconds between "completed" reactions (the banner lingers)
-S.last_completed_handled = 0.0
+S.last_completed_handled = 0.0    # when completed_step last handled a banner
 S.events_finished = 0             # completed / failed banners handled (the Scrap Bot's "run one event" waits on it)
 open_map_after_completion = True   # False while the Scrap Bot runs one event: stop at the banner, don't join the next
 EMOTE_WAIT = 2.0         # seconds to let the salute play before looking for the next event
 PARTY_FAVOR_REARM = 20           # seconds the text must be gone before it can trigger another heart (one heart per sighting)
-S.party_favor_last_seen = 0.0
+S.party_favor_last_seen = 0.0     # when the text was last on screen
 # The "Event Completed: Head Hunt" banner is only on screen for a few seconds, so the waits that watch for it must not
-# sleep through it (they used to sleep 10s between screen reads).
+# sleep through it.
 COMPLETION_POLL_SECONDS = 3
-S._last_near_miss_log = 0.0
+S._last_near_miss_log = 0.0       # last log line of log_completion_near_miss
 
 # Team greeting (greet protocol): a greeted friend joins the team -> heart emote, then robot emote.
 # Greeted = everyone in GREET_ALWAYS plus every friend hearted OR starred in the UI's Friends box. A greeted friend who
@@ -162,7 +161,6 @@ S._last_near_miss_log = 0.0
 GREET_ALWAYS = []   # names greeted even when not on the Friends tab (none by default)
 TEAM_GREET_READ_SECONDS = 4     # the HUD team panel is read at most this often (unchanged rows reuse their last read)
 TEAM_GREET_ABSENT_READS = 3     # gone from the panel this many reads in a row = left the team (a rejoin greets again)
-                                # also swallowed a real leave + rejoin within 10 minutes)
 TEAM_GREET_PENDING_MAX = 120    # a greet that could not be played (loading, fast travel) is dropped after this long
 TEAM_MAP_PEEK_SECONDS = 15      # map open and the team panel not seen for this long: close the map to look at it
 TEAM_MAP_PEEK_BACKOFF = 60      # ...but only this often once a few peeks found no panel (labels not matching)
@@ -172,8 +170,8 @@ TEAM_MAP_PEEK_BACKOFF = 60      # ...but only this often once a few peeks found 
 STAR_RECHECK_SECONDS = 90       # team still waiting on him: look at the Friends list again this often
 S.startup_star_pending = False    # set by main(): do the start-up starred friend check once we are in game
 S.star_confirmed = False          # a starred friend was seen in OUR world since the last server change
-S.last_star_check = 0.0
-S._star_wait_logged = 0.0
+S.last_star_check = 0.0           # when the start-up check last looked for the starred friend
+S._star_wait_logged = 0.0         # last "team not created yet" log line
 
 # Respawn
 S.respawn_active = False    # we are mid respawn (so an open social menu belongs to the respawn)
@@ -186,7 +184,7 @@ VENDOR_RESET_MAX = 3          # resets allowed within VENDOR_RESET_WINDOW; more 
 VENDOR_RESET_WINDOW = 120     # seconds
 VENDOR_IGNORE_SECONDS = 300   # how long the symbol is ignored once it will not go away (stops a reset loop / Z toggling)
 vendor_reset_times = []
-S.vendor_ignore_until = 0.0
+S.vendor_ignore_until = 0.0       # the symbol is ignored until this time
 
 # Tier 4 only: normal public events and nothing better for a while -> see where +Homelander is.
 TIER4_ONLY_CHECK_SECONDS = 60   # this long running only tier 4 events triggers the +Homelander check
@@ -197,8 +195,8 @@ S.last_homelander_state = None    # what the last +Homelander check saw: online 
 
 # Head Hunt in progress: finish it before any +Homelander check (the tier-4 check never interrupts one).
 HEAD_HUNT_OPEN_TIMEOUT = 180    # a Head Hunt not seen for this long is treated as over (in case the banner was missed)
-S.head_hunt_open = False
-S.head_hunt_seen_at = 0.0
+S.head_hunt_open = False          # a Head Hunt was seen and hasn't ended
+S.head_hunt_seen_at = 0.0         # when it was last seen
 
 # +Homelander on a PRIVATE server: never chased there. Events run as normal, and every look for him is skipped until
 # PRIVATE_RECHECK_SECONDS after the last one (then the next map opening / loading screen looks again). "(Online)"
@@ -206,9 +204,9 @@ S.head_hunt_seen_at = 0.0
 S.homelander_private = False     # the last read of him said private (note_star_state)
 PRIVATE_RECHECK_SECONDS = 300    # while he is private: look at him again this often
 S.last_private_watch = 0.0       # when he was last looked at while private
-S._in_private_watch = False
-S._private_skip_logged = 0.0
-S.loading_seen = False
+S._in_private_watch = False       # private_homelander_watch is running (it must not start itself)
+S._private_skip_logged = 0.0      # last "not looking for him" log line
+S.loading_seen = False            # the last loop saw a loading screen (see loading_just_cleared)
 
 # Seasonal event followthrough: join it, fast travel to it again every SEASONAL_REPEAT_SECONDS (or as soon as
 # possible after a loading screen), and wait for "<event> completed" or "<event> failed".
@@ -263,6 +261,7 @@ def leave_workbench(kind):
 # --------------------------------------------------------------------------
 # Favorites weapon wheel: opens when Q / a favorite key is held or stuck. Tab closes it.
 # --------------------------------------------------------------------------
+# Tab presses before giving up on the wheel until the next loop.
 WHEEL_EXIT_TRIES = 3
 
 
@@ -313,6 +312,7 @@ def leave_challenges_screen(words=None):
 # --------------------------------------------------------------------------
 # "You are too close to fast travel." [OK]: we are already at that event
 # --------------------------------------------------------------------------
+# The event last joined (or tried), and when.
 last_join_attempt = {"kind": None, "name": None, "t": 0.0}
 S.last_selected_public_name = None          # event name read off the selected list row (selected_public_kind)
 S.last_scan_name = None                     # event name behind scan_map's best priority
@@ -320,6 +320,7 @@ S.too_close_interrupt = False               # press_join_enters hit the message 
 
 
 def note_join_attempt(kind, name=None):
+    """Remember the event the bot is about to join, for the too-close message and for the loading screen that follows."""
     last_join_attempt.update(kind=kind, name=name, t=time.time())
     S.loading_ctx.note_intent(kind, name, "event")
 
@@ -440,6 +441,7 @@ def okcheck():
 
 
 def open_map():
+    """Press M and wait up to 12 s for the map to draw. True once it shows (which also confirms we are in the world)."""
     logger.info("Pressing M to open map.")
     clear_scan_cache()
     inputs.press("m", 0.1)
@@ -640,7 +642,7 @@ def selected_public_kind(pos):
 MAX_LIST_ROWS = 14             # Downs while reading the list (stops earlier at the end of the list)
 LIST_VERIFY_RETRIES = 2        # selected row isn't the intended event: Left, Up x10, read the list again (this often)
 LIST_CONFLICT_LIMIT = 2        # map scan and list disagree this many times in a row -> trust the list
-S.list_conflicts = 0
+S.list_conflicts = 0             # such disagreements in a row so far
 S.last_joined_kind = None        # kind of the row join_event_keyboard actually joined
 
 
@@ -827,17 +829,20 @@ def apply_loading_result(res):
 # Head Hunt in progress
 # --------------------------------------------------------------------------
 def mark_head_hunt():
+    """A Head Hunt was seen or joined just now."""
     S.head_hunt_open = True
     S.head_hunt_seen_at = time.time()
 
 
 def end_head_hunt(why):
+    """The Head Hunt is over. `why` goes in the log."""
     if S.head_hunt_open:
         logger.info(f"Head Hunt over ({why}).")
     S.head_hunt_open = False
 
 
 def head_hunt_in_progress():
+    """True while a Head Hunt was seen within the last HEAD_HUNT_OPEN_TIMEOUT seconds and hasn't ended."""
     return S.head_hunt_open and (time.time() - S.head_hunt_seen_at) < HEAD_HUNT_OPEN_TIMEOUT
 
 
@@ -845,6 +850,7 @@ def head_hunt_in_progress():
 # +Homelander in a private world
 # --------------------------------------------------------------------------
 def private_watch_due():
+    """True when the starred friend, last seen on a private server, may be looked at again and no seasonal event is on."""
     return (S.homelander_private and S.seasonal_active is None and not S._in_private_watch
             and private_recheck_wait() == 0)
 
@@ -910,6 +916,7 @@ def seasonal_start(name):
 
 
 def seasonal_end(reason):
+    """Stop following the seasonal event and don't join it again for SEASONAL_REJOIN_BLOCK seconds."""
     st = S.seasonal_active
     if st:
         seasonal_done[st["name"]] = time.time()
@@ -1108,10 +1115,12 @@ def map_operation(op, events, words):
 
 
 def note_in_game():
+    """We are certainly in the game world."""
     S.in_game_confirmed = True
 
 
 def reset_unknown_screen():
+    """A screen was recognised: the count of unknown ones starts again."""
     S.unknown_screen_count = 0
 
 
@@ -1156,6 +1165,7 @@ def tab_continue_step():
     return title_screen_join()
 
 
+# via_map: the open social menu was opened from the map, so closing it has a map to close too.
 _social = {"via_map": False}
 
 
@@ -1377,6 +1387,7 @@ def main_menu_follow():
     return False
 
 
+# A friend's read state in words, for the log.
 STATE_WORDS = {"same_server": "in a server with no status", "visiting": "in a private world", None: "offline"}
 
 
@@ -1426,6 +1437,7 @@ def mark_star_confirmed(name):
 
 
 def star_recheck_due():
+    """True when the team still waits for the starred friend and it is time to look for them again."""
     return (S.team_check_pending and not S.star_confirmed and not S.homelander_join_pending
             and time.time() - S.last_star_check >= STAR_RECHECK_SECONDS and not private_recheck_wait())
 
@@ -1439,7 +1451,7 @@ def star_recheck_due():
 NO_EVENT_GRACE = 150      # s: after a map with nothing to join, events are not "waiting" for this long
 S.last_no_event = 0.0       # when the map last had nothing to join (0 = not in this world / not since an event)
 S.current_words = []        # the words of the screen being handled (so readiness checks can see the event HUD)
-S._arbiter = None
+S._arbiter = None                 # the operations.Arbiter, made by arbiter()
 
 
 def note_no_event():
@@ -1448,6 +1460,7 @@ def note_no_event():
 
 
 def forget_no_event():
+    """Events count as waiting again (a new world, or the last empty map is out of date)."""
     S.last_no_event = 0.0
 
 
@@ -1484,6 +1497,7 @@ def op_ready(op):
 
 
 def arbiter():
+    """The operations.Arbiter that decides what runs first, made on first use."""
     if S._arbiter is None:
         import operations
         S._arbiter = operations.Arbiter(ready=op_ready, event_waiting=event_waiting, in_event=in_event_now)
@@ -1498,10 +1512,12 @@ def op_may_run(op, words=None):
 
 
 def op_ran(op):
+    """Tell the arbiter this operation just did something."""
     arbiter().ran(op)
 
 
 def op_locked(op):
+    """True when the player locked this operation in on the Operations box."""
     import operations
     return operations.is_locked(op)
 
@@ -1581,6 +1597,7 @@ def startup_step(words, only=None):
         return confirm_homelander_join()          # a join that is already under way: finish it
 
     def mine(op):
+        """May this operation's part of the start-up run now?"""
         return only in (None, op) and op_may_run(op, words)
 
     if S.title_join_pending:   # the title screen join finished loading: we are in the world
@@ -1620,6 +1637,7 @@ POST_JOIN_WAIT = 20  # seconds
 
 
 def read_screen_words():
+    """OCR the whole game window: its words, lower case. Every call also looks for an event completion."""
     invalidate_frame()
     words = read_words_fast().split()
     note_completion_seen(words)   # every read looks for a finished event, whatever the bot is doing at the time
@@ -1634,6 +1652,7 @@ PENDING_COMPLETION_MAX_AGE = 90     # older than this: the moment has passed, dr
 
 
 def note_completion_seen(words):
+    """Keep a completion banner found in these words for the next loop (see S.pending_completion)."""
     if S.pending_completion is not None or time.time() - S.last_completed_handled < COMPLETED_COOLDOWN:
         return
     if completion_banner(words):
@@ -1690,6 +1709,7 @@ def world_ready(action):
     return False
 
 
+# Looks for the loading screen after a join, about a second apart.
 POST_JOIN_DETECT_TRIES = 8
 POST_JOIN_QUIET_NEEDED = 2   # consecutive "normal game view, no loading, no travel" reads = already loaded in (1/4 of the tries)
 
@@ -2002,6 +2022,7 @@ def follow_from_main_menu():
 
 
 def starred_names():
+    """Starred friends as typed in the Control Panel, in list order (= join order)."""
     return [f["name"] for f in S.friends_config if f["star"]]
 
 
@@ -2024,6 +2045,7 @@ def post_rabbit(state=_KEEP, finding=False):
 
 
 def hearted_norms():
+    """Hearted friends' normalised names."""
     return [norm_friend_name(f["name"]) for f in S.friends_config if f["heart"]]
 
 
@@ -2319,8 +2341,8 @@ FRIEND_ICONS_ENABLED = True
 FRIEND_ICON_RECHECK_SECONDS = 1800   # every tracked friend is looked at again this often (dedicated pass)
 FRIEND_ICON_RETRY_SECONDS = 600      # ... or this often while a tracked friend still has no icon (not on the list?)
 FRIEND_ICON_NOTE_GAP = 20            # seconds before the same friend's icon is cut out again by an ordinary list scan
-S.last_friend_icon_pass = 0.0
-S._in_icon_pass = False
+S.last_friend_icon_pass = 0.0     # when friend_icon_pass last ran
+S._in_icon_pass = False           # friend_icon_pass is running: it may cut icons whatever else is due
 S.last_row_box = None                  # (left, top, w, h), screen coordinates, of the selected row bar last read
 S.row_geometry = None                  # (left, w, h) of a list row: for rows that are not selected (no bar to measure)
 
@@ -2337,6 +2359,7 @@ def friend_icon_work_allowed():
 
 
 def friend_icon_pass_due():
+    """True when the Friends list should be opened just to refresh the friends' icons."""
     if not friend_icon_work_allowed() or S._in_icon_pass or not tracked_friends():
         return False
     missing = any(friend_icons.icon_path(n) is None for n, _ in tracked_friends())
@@ -2485,6 +2508,7 @@ def homelander_status():
 
 
 def note_new_server():
+    """We are loading into another world: forget everything that belonged to the last one."""
     S.server_since = time.time()
     forget_no_event()                      # a new world: events first again, whatever the last map said
     S.star_confirmed = not starred_names()   # a new world: the starred friend has to be seen in it again
@@ -2498,6 +2522,7 @@ def note_new_server():
 
 
 def note_event_activity():
+    """We are in, or just joined, an event: the world hop clock starts again."""
     S.last_event_activity = time.time()
     S.in_game_confirmed = True  # inside / joining an event: definitely in the game world
 
@@ -2727,6 +2752,7 @@ def select_and_join_star(private=False):
 
 
 def reset_respawn_state():
+    """The respawn is over."""
     S.respawn_active = False
     S.dying_only_loops = 0
 
@@ -2884,6 +2910,7 @@ set_emote_settings(None)
 
 
 def emote_rule_for(text):
+    """The first emote rule whose "when" words are in this text, or None."""
     t = norm_text(text)
     for rule in S.emote_settings["rules"]:
         if rule.get("emotes") and norm_text(rule["when"]) in t:
@@ -3211,6 +3238,7 @@ def friends_on_our_team():
 
 
 def friend_team_seek_due():
+    """True when it is time to look for a friend's public team again."""
     return bool(team_friend_names()) and time.time() - friend_team["last"] >= FRIEND_TEAM_SEEK_SECONDS
 
 
@@ -3632,6 +3660,7 @@ def auto_scrap_run():
 # S.C.O.R.E. booster
 # --------------------------------------------------------------------------
 def boost_io():
+    """The score_boost.BoostIO that drives the real game: frames, keys and the map."""
     io = score_boost.BoostIO()
     io.frame = lambda: (invalidate_frame(), sv.to_frame(grab_frame()))[1]
     io.press = lambda k: inputs.press(k, 0.1)
@@ -3727,6 +3756,7 @@ def scan_map(words=None, daily=None, panel=None):
 
 
 def cancel_allowed():
+    """True when the last cancelled fast travel is long enough ago to cancel another."""
     return (time.time() - S.last_fast_travel_cancel) >= FAST_TRAVEL_CANCEL_COOLDOWN
 
 
@@ -3782,6 +3812,7 @@ def fast_travel_step(words):
 
 
 def reset_fast_travel_timer():
+    """Not fast travelling: the next travel gets a full wait and its own friend check."""
     S.fast_travel_since = None
     S.fast_travel_friend_checked = False
 
@@ -3899,6 +3930,10 @@ def join_current_selection():
 
 
 def do_join(downs, priority):
+    """Join the event `downs` rows below the top of the map's list, then follow the join through.
+
+    priority is the kind the map scan expected; what was really selected wins (S.last_joined_kind).
+    """
     S.fast_travel_friend_checked = False
 
     if time.time() - S.last_activity_block < ACTIVITY_COOLDOWN:
@@ -3951,6 +3986,9 @@ def note_event_tier(priority):
 
 
 def tier4_check_due():
+    """True when only normal public events have run for TIER4_ONLY_CHECK_SECONDS and the starred friend may be looked
+    for.
+    """
     return (S.tier4_since is not None and not S.tier4_check_suppressed and not head_hunt_in_progress()
             and time.time() - S.tier4_since > TIER4_ONLY_CHECK_SECONDS)
 
@@ -3979,11 +4017,13 @@ def tier4_homelander_check():
 
 
 def clear_joined_priority():
+    """We are in no event."""
     S.joined_priority = None
     current_event.update(name=None, kind=None, how=None)
 
 
 def priority_check_due():
+    """True when it is time to look at the map for a better event. Never while Events is locked in."""
     if op_locked("events"):
         return False          # Events locked in: finish this one, no hopping to a better one
     return (time.time() - S.last_priority_check) >= PRIORITY_CHECK_INTERVAL
@@ -4030,6 +4070,10 @@ def priority_check(current):
 
 
 def map_step(icons=None, words=None):
+    """The map is open: join the best event on it, or use the quiet for a side task. Always True.
+
+    icons: event icons already found on this map; words: its text if already read. Exits the bot when overweight.
+    """
 
     if not joinable_event_on_map(words) and op_may_run("teams", words) and map_team_peek():   # downtime work
         return True
@@ -4096,59 +4140,80 @@ class StepLook:
     and whether it is a loading screen (read late, once)."""
 
     def __init__(self):
+        """Nothing seen yet: state / ev / words are filled by the map and read-the-screen rules."""
         self.state = self.ev = self.words = None
         self.loading = False
 
 
 def _rule_game_window(look):
+    """Bring the game to the front. When it can't be, game_unreachable() decides (False from there: close and restart it)."""
     if not switch_to_application():
         return game_unreachable()     # running: the self-destruct warning first, never an instant kill
     return PASS
 
 
 def _rule_caps_prompt(look):
-    # before okcheck / the map logic: Enter on this prompt would pay Caps
+    """The Pay Caps prompt: answer it without paying.
+
+    Before okcheck / the map logic: Enter on this prompt would pay Caps.
+    """
     return caps_prompt_step() if caps_prompt_visible() else PASS
 
 
 def _rule_ok_popup(look):
+    """A popup with only an OK button: press it."""
     return True if okcheck() else PASS
 
 
 def _rule_tab_continue(look):
-    # "Tab) CONTINUE" -> Tab, then the main menu
+    """The title's "Tab) CONTINUE": Tab, then the main menu."""
     return tab_continue_step() if tab_continue_visible() else PASS
 
 
 def _rule_main_menu_badge(look):
-    # menuicon.png / fo1menuicon.png = the old "V) INFO" badge on the main menu
+    """The main menu, known by its badge picture: join a world.
+
+    menuicon.png / fo1menuicon.png = the old "V) INFO" badge on the main menu.
+    """
     return title_screen_join() if find_any(MENU_ICONS) else PASS
 
 
 def _rule_respawn_friend(look):
-    # mid respawn and the social menu is open: finish picking the friend
+    """Mid respawn with the social menu open: finish picking the friend to spawn at."""
     return respawn_pick_top_friend() if S.respawn_active and find_friend_tab() else PASS
 
 
 def _rule_workbench(look):
-    # sitting in a workbench menu (scrap / craft)? Leave it, then carry on as normal. Pixel check: ~free.
+    """A workbench menu: leave it.
+
+    Scrap or craft. A pixel check, so nearly free.
+    """
     wb = workbench_menu()
     return leave_workbench(wb) if wb else PASS
 
 
 def _rule_dialog(look):
-    # Survival Tent could not be placed -> Stay On This World; Leave your current team? -> Yes
+    """A Yes / No box the bot knows: answer it.
+
+    Survival Tent could not be placed -> Stay On This World; Leave your current team? -> Yes.
+    """
     return True if dialog_step() else PASS
 
 
 def _rule_main_menu(look):
-    # the main menu, found by its yellow highlight bar + the menu column's own text (the INFO badge template above
-    # no longer matches: the game shows "R) INFO" now). The OCR only runs when the bar is there.
+    """The main menu, known by its highlight bar: join a world.
+
+    The bar and the menu column's own text are read (the INFO badge template above no longer matches: the game shows
+    "R) INFO" now). The OCR only runs when the bar is there.
+    """
     return title_screen_join() if main_menu_visible() else PASS
 
 
 def _rule_pending_completion(look):
-    # an event finished while the bot was busy with something else (seen by an earlier screen read): handle it now
+    """An event completion noticed by an earlier screen read: handle it.
+
+    The bot was busy with something else when the banner came up, and it may be gone by now.
+    """
     if S.pending_completion is not None:
         pc = take_pending_completion()
         if pc:
@@ -4158,8 +4223,11 @@ def _rule_pending_completion(look):
 
 
 def _rule_map(look):
-    # Is the map open? Icons inside the team panel are ignored, and a lone icon match needs map text to count.
-    # The text rules below must NOT run when the map is open: the map itself contains event / head hunt text.
+    """The open map: hand it to handle_open_map().
+
+    Icons inside the team panel are ignored, and a lone icon match needs map text to count.
+    The text rules below must NOT run when the map is open: the map itself contains event / head hunt text.
+    """
     look.state, look.ev, look.words = map_state()
     if look.state == "open":
         if look.words is None:
@@ -4169,7 +4237,10 @@ def _rule_map(look):
 
 
 def _rule_read_words(look):
-    # not the map by its icons: read the screen (every rule from here on goes by its words)
+    """Read the screen's words into look.words. Never handles the screen itself.
+
+    Not the map by its icons, so every rule from here on goes by the screen's words.
+    """
     if look.words is None:
         look.words = read_screen_words()
     logger.debug(f"UI words: {look.words}")
@@ -4181,20 +4252,29 @@ def _rule_read_words(look):
 
 
 def _rule_challenges(look):
-    # The Challenges screen: its rows say "Event" / "Mischief Night", which used to read as a running event
-    # ("Already in a Other Public Event, waiting" for ever). Before any event / HUD rule.
+    """The Challenges screen: leave it.
+
+    Its rows say "Event" / "Mischief Night", which used to read as a running event
+    ("Already in a Other Public Event, waiting" for ever). Before any event / HUD rule.
+    """
     return leave_challenges_screen(look.words) if challenges_screen_text(look.words) else PASS
 
 
 def _rule_respawn_map(look):
-    # The respawn map, before any menu guess: its labels ("C) SOCIAL", "1) PHOTOMODE", a "Season" challenge) name
-    # main menu words, and when the main menu guess came first the bot waited for a main menu forever on it.
+    """The Select Respawn Location map: one respawn step.
+
+    Before any menu guess: its labels ("C) SOCIAL", "1) PHOTOMODE", a "Season" challenge) name
+    main menu words, and when the main menu guess came first the bot waited for a main menu forever on it.
+    """
     return respawn_step(look.words) if is_select_respawn_location(look.words) else PASS
 
 
 def _rule_main_menu_words(look):
-    # Main menu with an unusual highlight (bar not read) but its words on screen: never press M on it. Skipped after
-    # MENU_GUESS_MAX guesses in a row that title_screen_join couldn't confirm: then this screen is something else.
+    """The main menu, known only by its words: join a world.
+
+    Main menu with an unusual highlight (bar not read) but its words on screen: never press M on it. Skipped after
+    MENU_GUESS_MAX guesses in a row that title_screen_join couldn't confirm: then this screen is something else.
+    """
     words = look.words
     if (len(mv.main_menu_word_hits(words)) >= mv.MAIN_MENU_MIN_WORDS and main_menu_guess_allowed()
             and main_menu_visible(words)):
@@ -4203,20 +4283,28 @@ def _rule_main_menu_words(look):
 
 
 def _rule_play_select(look):
-    # the play select screen (Adventure / Private Adventure / High Risk / Custom World): never press M on it
+    """The play select screen: pick ADVENTURE.
+
+    The play select screen (Adventure / Private Adventure / High Risk / Custom World): never press M on it.
+    """
     return play_select_join() if mv.play_select_words_hint(look.words) and play_select_visible() else PASS
 
 
 def _rule_caps_prompt_text(look):
+    """The Pay Caps prompt, known by its text when its pictures didn't match."""
     return caps_prompt_step(look.words) if is_caps_prompt_text(look.words) else PASS
 
 
 def _rule_too_close(look):
+    """"You are too close to fast travel": we are already at that event."""
     return handle_too_close("on screen") if is_too_close_text(" ".join(look.words)) else PASS
 
 
 def _rule_workbench_text(look):
-    # a workbench menu without the scrap tab bar (crafting / modify)
+    """A workbench menu known by its text: leave it.
+
+    A workbench menu without the scrap tab bar (crafting / modify)
+    """
     if workbench_text(look.words):
         wb = workbench_menu(look.words)
         if wb:
@@ -4225,13 +4313,19 @@ def _rule_workbench_text(look):
 
 
 def _rule_weapon_wheel(look):
-    # the favorites wheel is stuck open: Tab
+    """The favorites weapon wheel: close it.
+
+    The favorites wheel is stuck open: Tab.
+    """
     return close_weapon_wheel(look.words) if weapon_wheel_text(look.words) else PASS
 
 
 def _rule_camp_slots_text(look):
-    # "C.A.M.P. SLOTS" is on screen: this IS the map, even though none of its icons matched. Without this the bot
-    # would press M below and close the map it is looking at.
+    """The open map, known by its C.A.M.P. SLOTS label.
+
+    "C.A.M.P. SLOTS" is on screen: this IS the map, even though none of its icons matched. Without this the bot
+    would press M below and close the map it is looking at.
+    """
     if camp_slots_text(look.words):
         logger.info("'C.A.M.P. SLOTS' read from the screen text: the map is open.")
         return handle_open_map([], look.words)
@@ -4239,8 +4333,11 @@ def _rule_camp_slots_text(look):
 
 
 def _rule_loading_screen(look):
-    # A loading screen is recognised BEFORE anything reads its text: its tips and the seasonal "EVENT DETAILS"
-    # card contain event words that used to be taken for the map list or the HUD.
+    """A loading screen: note which event it names, and wait.
+
+    A loading screen is recognised BEFORE anything reads its text: its tips and the seasonal "EVENT DETAILS"
+    card contain event words that used to be taken for the map list or the HUD.
+    """
     if loading_now(look.words):
         loading_just_cleared(True)
         forget_too_close("loading screen")
@@ -4256,9 +4353,12 @@ MAP_TEXT_MAX_STEPS = 3   # map-list text with no map: the map still drawing for 
 
 
 def _rule_map_list_text(look):
-    # Map list text on screen means the map is open even if its icons haven't drawn yet: wait for it. Not for ever:
-    # text that stays with no map is the HUD's (the quest tracker: "... lurking near Head Hunts"), and the rules
-    # below (in the end: press M) get their turn.
+    """Text from the map's event list while no map was found: wait for the map to finish drawing.
+
+    Map list text on screen means the map is open even if its icons haven't drawn yet: wait for it. Not for ever:
+    text that stays with no map is the HUD's (the quest tracker: "... lurking near Head Hunts"), and the rules
+    below (in the end: press M) get their turn.
+    """
     words = look.words
     event_text = is_head_hunt(words) or "event" in words or "event:" in words
     if not (event_text and map_list_words(words)):
@@ -4275,11 +4375,15 @@ def _rule_map_list_text(look):
 
 
 def _rule_respawn(look):
-    # respawn beats everything else: Give up / Respawn / Select Respawn Location / Critically Injured
+    """Dead or dying: one respawn step.
+
+    Respawn beats everything else: Give up / Respawn / Select Respawn Location / Critically Injured.
+    """
     return respawn_step(look.words) if is_respawn_state(look.words) else PASS
 
 
 def _rule_limbo(look):
+    """World Full / Found World: sit still until it clears."""
     if in_limbo(look.words):
         wait_in_limbo()
         return True
@@ -4287,19 +4391,28 @@ def _rule_limbo(look):
 
 
 def _rule_team_watch(look):
-    # A greeted friend (hearted / starred in the UI) joined the team: heart, then robot emote. Before fast travel
-    # and every event wait, so a friend is greeted first and the event logic carries on afterwards.
+    """A friend joined the team: greet them.
+
+    A greeted friend (hearted / starred in the UI) joined the team: heart, then robot emote. Before fast travel
+    and every event wait, so a friend is greeted first and the event logic carries on afterwards.
+    """
     return True if team_watch(look.words) else PASS
 
 
 def _rule_friend_invite(look):
-    # a friend invited us to their team: accept (unless friends are on ours already)
+    """A friend's team invite: accept it.
+
+    A friend invited us to their team: accept (unless friends are on ours already)
+    """
     return True if friend_invite_step(look.words) else PASS
 
 
 def _rule_fast_travel(look):
-    # Fast travelling: wait it out, unless a better event shows up on screen. Before the Head Hunt wait, so a Head
-    # Hunt announcement can cancel a worse travel.
+    """Fast travelling: wait, or cancel for something better.
+
+    Fast travelling: wait it out, unless a better event shows up on screen. Before the Head Hunt wait, so a Head
+    Hunt announcement can cancel a worse travel.
+    """
     if is_fast_travelling(look.words):
         handled = fast_travel_step(look.words)
         if handled is not None:
@@ -4310,23 +4423,32 @@ def _rule_fast_travel(look):
 
 
 def _rule_party_favor(look):
-    # "Your Party Favor": heart emote, then straight back to normal operations (before the seasonal
-    # followthrough, which handles the whole loop while a seasonal event is being followed)
+    """"Your Party Favor" on screen: play its emote.
+
+    "Your Party Favor": heart emote, then straight back to normal operations (before the seasonal
+    followthrough, which handles the whole loop while a seasonal event is being followed)
+    """
     return True if party_favor_visible(look.words) and party_favor_step(look.words) else PASS
 
 
 def _rule_auto_scrap_head_hunt(look):
-    # The starred friend was read as private / offline: scrap while he is away (waits for a Head Hunt / seasonal
-    # event to finish first). A Head Hunt on screen right now counts too, even before it was marked. (The scrap run
-    # itself starts from the open map, in handle_open_map, once the event list has been read.)
+    """Note a Head Hunt on screen while a scrap run is waiting. Never handles the screen itself.
+
+    The starred friend was read as private / offline: scrap while he is away (waits for a Head Hunt / seasonal
+    event to finish first). A Head Hunt on screen right now counts too, even before it was marked. (The scrap run
+    itself starts from the open map, in handle_open_map, once the event list has been read.)
+    """
     if auto_scrap["pending"] and is_head_hunt(look.words):
         mark_head_hunt()
     return PASS
 
 
 def _rule_booster(look):
-    # S.C.O.R.E. booster close to running out (or none running): look at the map's timer / use one, then carry on.
-    # A side task: only in downtime (inside an event, or when the map had nothing to join).
+    """The S.C.O.R.E. booster needs a look: open the map for it.
+
+    S.C.O.R.E. booster close to running out (or none running): look at the map's timer / use one, then carry on.
+    A side task: only in downtime (inside an event, or when the map had nothing to join).
+    """
     if boost_attention_due() and op_may_run("housekeeping", look.words):
         op_ran("housekeeping")
         return boost_look()
@@ -4334,15 +4456,21 @@ def _rule_booster(look):
 
 
 def _rule_seasonal(look):
-    # Seasonal event followthrough: seasonal events beat everything, Head Hunts included. While one is being
-    # followed this handles the whole loop (re-travel, completed / failed banner) and the Head Hunt rule never runs.
+    """A seasonal event is being followed: its own step.
+
+    Seasonal event followthrough: seasonal events beat everything, Head Hunts included. While one is being
+    followed this handles the whole loop (re-travel, completed / failed banner) and the Head Hunt rule never runs.
+    """
     handled = seasonal_followthrough_step(look.words)
     return PASS if handled is None else handled
 
 
 def _rule_completed(look):
-    # "Completed": the event / head hunt just finished. Before any event-name rule, because the completion banner
-    # names the event and would look like "still in it". The Head Hunt banner beats "Head Hunt on screen, waiting".
+    """An event completed, or our Head Hunt failed: finish up and look for the next one.
+
+    "Completed": the event / head hunt just finished. Before any event-name rule, because the completion banner
+    names the event and would look like "still in it". The Head Hunt banner beats "Head Hunt on screen, waiting".
+    """
     words = look.words
     banner = is_completed(words) or head_hunt_completed(words)
     if banner or (head_hunt_in_progress() and is_failed(words)):
@@ -4351,13 +4479,19 @@ def _rule_completed(look):
 
 
 def _rule_startup(look):
-    # Bot just started. Order: confirm a +Homelander join that is under way -> check the starred friend (join his
-    # world if he is online elsewhere) -> create the team, ONLY once he is confirmed in our world.
+    """The start-up sequence (startup_step): one step of it.
+
+    Bot just started. Order: confirm a +Homelander join that is under way -> check the starred friend (join his
+    world if he is online elsewhere) -> create the team, ONLY once he is confirmed in our world.
+    """
     return True if startup_step(look.words) else PASS
 
 
 def _rule_head_hunt(look):
-    # a Head Hunt overrides every other event type
+    """A Head Hunt is running: stay in it, with side tasks while waiting.
+
+    A Head Hunt overrides every other event type.
+    """
     words = look.words
     if not is_head_hunt(words):
         return PASS
@@ -4379,13 +4513,19 @@ def _rule_head_hunt(look):
 
 
 def _rule_homelander_join(look):
-    # joined +Homelander and the loading screen cleared: confirm we are really in his server
+    """The starred friend's world has loaded: check they are in it. Also sets look.loading.
+
+    Joined +Homelander and the loading screen cleared: confirm we are really in his server.
+    """
     look.loading = loading_now(look.words)
     return confirm_homelander_join() if S.homelander_join_pending and not look.loading else PASS
 
 
 def _rule_private_watch(look):
-    # loading screen just cleared and +Homelander is in a private world: look for him again
+    """The starred friend was on a private server: look for them again after a load.
+
+    Loading screen just cleared and +Homelander is in a private world: look for him again.
+    """
     if loading_just_cleared(look.loading) and private_watch_due() and op_may_run("rabbit", look.words):
         time.sleep(3)  # let the world settle
         private_homelander_watch("loading finished")
@@ -4394,6 +4534,7 @@ def _rule_private_watch(look):
 
 
 def _rule_in_event(look):
+    """Inside an event (the HUD says so): look for a better one now and then, run side tasks, else wait."""
     words = look.words
     if not ("event" in words or "event:" in words):
         return PASS
@@ -4414,6 +4555,7 @@ def _rule_in_event(look):
 
 
 def _rule_still_loading(look):
+    """A loading screen the earlier loading rule missed: wait."""
     if look.loading:
         logger.info("Loading screen, waiting (read + view check halfway).")
         checked_wait(10, "Loading screen")
@@ -4422,7 +4564,10 @@ def _rule_still_loading(look):
 
 
 def _rule_tab_continue_text(look):
-    # nothing else recognised: before pressing M, is this the Tab) CONTINUE prompt that the icon missed?
+    """"Tab) CONTINUE", known by its text.
+
+    Nothing else recognised: before pressing M, is this the Tab) CONTINUE prompt that the icon missed?
+    """
     if is_tab_continue_text(look.words):
         logger.info("'Tab) CONTINUE' read from the screen text (the icon did not match).")
         return tab_continue_step()
@@ -4430,13 +4575,14 @@ def _rule_tab_continue_text(look):
 
 
 def _rule_idle(look):
-    # not in an event, not loading
+    """Nothing recognised, so not in an event and not respawning: forget both. Never handles the screen itself."""
     clear_joined_priority()
     reset_respawn_state()
     return PASS
 
 
 def _rule_friend_team(look):
+    """No friend on our team for a while: look for a public team with one on it."""
     if not S.team_check_pending and friend_team_seek_due() and op_may_run("teams", look.words):
         op_ran("teams")
         friend_team_seek("no friend on our team")
@@ -4445,11 +4591,15 @@ def _rule_friend_team(look):
 
 
 def _rule_emote_scan(look):
-    # "Scan emote wheel" pressed in the Control Panel: the normal game view is here
+    """The Control Panel asked for an emote wheel scan: do it.
+
+    "Scan emote wheel" pressed in the Control Panel: the normal game view is here.
+    """
     return emote_scan() if emote_scan_requested() else PASS
 
 
 def _rule_open_map(look):
+    """Open the map and go straight on to its logic. PASS when it didn't open."""
     if open_map():
         reset_unknown_screen()
         # straight on to the map logic: skips a whole loop of icon checks + the 0.25 s pause
@@ -4458,6 +4608,7 @@ def _rule_open_map(look):
 
 
 def _rule_unknown(look):
+    """The last rule: a screen nobody knows. Always handles it (note_unknown_screen)."""
     note_unknown_screen(look.words)
     return True
 
@@ -4550,11 +4701,13 @@ class StepFailures:
     failed() is True once there have been STEP_FAILURES_BEFORE_STOP in a row, when retrying won't help."""
 
     def __init__(self, limit=STEP_FAILURES_BEFORE_STOP):
+        """limit = errors in a row before failed() says to stop."""
         self.limit = limit
         self.count = 0
         self.last = None
 
     def failed(self, exc):
+        """Count and log one error. True when there have been too many in a row."""
         self.count += 1
         kind = (type(exc), str(exc))
         where = f"step() ({S.step_rule})" if S.step_rule else "step()"
@@ -4566,6 +4719,7 @@ class StepFailures:
         return self.count >= self.limit
 
     def succeeded(self):
+        """A step went through: the count starts again."""
         self.count = 0
         self.last = None
 

@@ -33,8 +33,10 @@ CACHE_FILE = "do_not_scrap_cache.json"
 CACHE_MAX_AGE = 24 * 3600          # seconds between online refreshes
 FETCH_TIMEOUT = 10                 # seconds per request
 FUZZY_MIN_LEN = 6                  # names this long (letters) may match fuzzily; shorter ones must match exactly
+# How alike the two must be then.
 FUZZY_RATIO = 0.85
 
+# The Fallout Wiki's MediaWiki API.
 FANDOM_API = "https://fallout.fandom.com/api.php"
 # Categories tried on the wiki. Ones that don't exist simply return nothing (logged with their count).
 FANDOM_CATEGORIES = [
@@ -43,6 +45,7 @@ FANDOM_CATEGORIES = [
     "Fallout 76 unique apparel",
     "Fallout 76 unique items",
 ]
+# Says what is asking, and nothing about the player.
 USER_AGENT = "Fo76Bot-ScrapBot/1.0 (personal tool; reads category lists only)"
 
 # Starter list. Unique / named items (quest and event rewards, raid / expedition uniques). Being on this list only
@@ -88,7 +91,9 @@ def variants(name):
 
 # ---------------------------------------------------------------- matching
 class NameMatcher:
+    """Finds a protected name in an OCR reading. `names` is the list it was built from."""
     def __init__(self, names):
+        """Duplicates and empty names are dropped."""
         self.names = sorted({str(n).strip() for n in names if str(n).strip()})
         self._variants = []   # (norm words, original name)
         for name in self.names:
@@ -96,6 +101,7 @@ class NameMatcher:
                 self._variants.append((v.split(), name))
 
     def __len__(self):
+        """Number of names."""
         return len(self.names)
 
     def match(self, reading):
@@ -123,6 +129,7 @@ class NameMatcher:
 
 # ---------------------------------------------------------------- sources
 def _get_json(url, params=None):
+    """GET a URL and parse its JSON. Raises requests' errors, or ValueError when it isn't JSON."""
     import requests
     r = requests.get(url, params=params, timeout=FETCH_TIMEOUT, headers={"User-Agent": USER_AGENT})
     r.raise_for_status()
@@ -158,12 +165,14 @@ def fetch_fandom(log=print):
 
 
 def fetch_url(url):
+    """Names of the hosted list at `url`. Raises like _get_json."""
     data = _get_json(url)
     items = data.get("names", []) if isinstance(data, dict) else data
     return sorted({str(x).strip() for x in items if str(x).strip()})
 
 
 def _path(name):
+    """Full path of a file in the state folder."""
     return paths.state(name)
 
 
@@ -184,6 +193,7 @@ def _read_json(name, default):
 
 
 def _write_json(name, data):
+    """Save a file atomically. A failure is logged; returns whether it worked."""
     try:
         paths.write_atomic(_path(name), json.dumps(data, indent=2))
         return True
@@ -240,6 +250,7 @@ def set_scrap_anyway(names):
 
 
 def user_file_path():
+    """Path of do_not_scrap.json, made first if it isn't there (for the panel's Edit button)."""
     user_edits()   # make sure it exists
     return _path(USER_FILE)
 
@@ -295,6 +306,7 @@ class PrefixMatcher:
     allowed, and long prefixes may match fuzzily, so "hunters" or "hunter s" still match "Hunter's".
     """
     def __init__(self, prefixes):
+        """Duplicates and empty prefixes are dropped; `prefixes` holds (words, the spelling the player typed)."""
         self.prefixes = []
         seen = set()
         for p in prefixes or []:
@@ -304,9 +316,11 @@ class PrefixMatcher:
                 self.prefixes.append((n.split(), str(p).strip()))
 
     def __len__(self):
+        """Number of prefixes."""
         return len(self.prefixes)
 
     def match(self, reading):
+        """The prefix an item's reading starts with, as the player typed it, or None."""
         words = norm(reading).split()
         if not words:
             return None

@@ -1,15 +1,18 @@
-"""
-Friends pane: the names the bot follows.
+"""Friends pane: the names the bot follows.
 
   Star  = join first (the "+Homelander" role). Several can be starred; the higher one in the list wins.
   Heart = when no starred friend is online, join a hearted friend before anyone else.
+  Key   = join them on a private server too (on unless clicked off).
 
     pane = FriendsPane(parent, friends, on_change=save_fn)
     pane.watch(lambda: bot_is_running())   # greys out / locks while this returns True
-    pane.get_friends()                     # [{"name", "star", "heart", "follow"}, ...] for the bot
+    pane.get_friends()                     # [{"name", "star", "heart", "private", "emotes", "follow"}, ...] for the bot
 
   Follow from Main Menu? (a Pip-Boy ON / OFF switch on the top starred friend's row): on the main menu the bot opens
-  the social menu (Ctrl+Tab) and joins that friend if he is online, instead of PLAY / Adventure.
+  the social menu (Ctrl+Tab) and joins that friend if they're online, instead of PLAY / Adventure.
+
+The rows are drawn on one canvas and redrawn whole (_build) after every change. FriendPicturesDialog, at the end, is
+the window for a friend's Friends-list pictures.
 """
 import os
 import re
@@ -23,16 +26,21 @@ import friend_status
 import log_once
 import theme as T
 
+# The list on a first run.
 DEFAULT_FRIENDS = [{"name": "+Homelander", "star": True, "heart": False}]
 MIN_NAME_CHARS = 3   # letters / digits, same rule as the bot
 
+# Symbols drawn on a row; each one is a button.
 STAR, HEART, UP, REMOVE, PICTURE, EMOTE = "\u2605", "\u2665", "\u25b2", "\u2715", "\u25a3", "\u263a"
 PRIVATE = "\u26bf"      # a key: lit = joined on a private server too
+# The live palette. set_palette updates it in place, so this stays current.
 P = T.P
+# This pane's colours by role, filled by _colors.
 COLORS = {}
 
 
 def _colors():   # rebuilt whenever the display colour changes
+    """Fill COLORS from the palette. Runs again whenever the display colour changes."""
     COLORS.update({
         "row": P["field"], "row_hi": P["panel_hi"], "text": P["text"], "sub": P["text_dim"],
         "star_on": P["accent"], "heart_on": P["red"], "icon_off": T.mix(P["panel"], P["text_dim"], 0.35),
@@ -41,9 +49,11 @@ def _colors():   # rebuilt whenever the display colour changes
 
 
 T.on_palette(_colors)
+# Font for the symbols. Tk falls back to whatever installed font has them.
 FONT_ICON = ("Segoe UI Symbol", 11)
 LIST_HEIGHT = 150   # px; more friends than fit scroll
 ICON_SHOWN = 22     # px; a friend's in-game icon (friend_icons/<name>.png, saved by the bot) next to the name
+# Milliseconds between looks for icons the bot saved.
 ICON_WATCH_MS = 2000
 STATUS_ROLE = {"On Team": "green", "In Server": "green", "Online": "score", "Visiting Private": "accent",
                "Offline": "red"}   # same colours as Rabbit Status
@@ -51,11 +61,17 @@ STATUS_REDRAW_S = 30   # the "3m" after a status is redrawn this often
 
 
 def _norm(name):
+    """A name's letters and digits in lower case: how two names are compared."""
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
 class FriendsPane(T.Panel):
+    """The Friends box: an entry to add names, and the list with its buttons. See the module docstring for the API.
+
+    self.friends is the list as shown, top first. Every change goes through _changed, which redraws and saves.
+    """
     def __init__(self, master, friends=None, on_change=None, text="Friends", **kw):
+        """friends=None shows DEFAULT_FRIENDS; an empty list stays empty. on_change(list) runs after every change."""
         super().__init__(master, text=text, padx=10, pady=8)
         self._bg = P["panel"]
         self.on_change = on_change
@@ -99,7 +115,7 @@ class FriendsPane(T.Panel):
         self.scroll.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
         # The rows are DRAWN on this canvas (not ~10 widgets per friend): resizing the window just slides the
-        # right-hand buttons over, instead of Windows moving and repainting dozens of little windows each step.
+        # right-hand buttons over, instead of moving and repainting dozens of little windows each step.
         self._drawn_w = None
         self._toggles = []
         self.canvas.bind("<Configure>", self._on_canvas_resize)
@@ -134,6 +150,7 @@ class FriendsPane(T.Panel):
         return next((i for i, f in enumerate(self.friends) if f["star"]), None)
 
     def set_follow(self, on):
+        """Turn "Follow from Main Menu" on or off, as the switch does."""
         if not self._enabled:
             return
         self.follow = bool(on)
@@ -144,6 +161,7 @@ class FriendsPane(T.Panel):
                          if self.follow else "presses PLAY, Adventure."))
 
     def set_enabled(self, enabled):
+        """Unlock the pane (True), or grey it out and lock it (False)."""
         enabled = bool(enabled)
         if enabled == self._enabled:
             return
@@ -165,10 +183,12 @@ class FriendsPane(T.Panel):
             self._build()
 
     def watch(self, is_running, interval_ms=300):
+        """Lock the pane while is_running() returns True, looking every `interval_ms`."""
         self._watch_fn = is_running
         self._poll()
 
     def add(self):
+        """Add the name typed in the entry, hearted. Says why not when it is too short or already listed."""
         if not self._enabled:
             return
         name = self.name_var.get().strip()
@@ -198,6 +218,7 @@ class FriendsPane(T.Panel):
         self._dialog = FriendPicturesDialog(self, name, [f["name"] for f in self.friends], self._pictures_saved)
 
     def _pictures_saved(self, name):
+        """The pictures window saved: add the friend, hearted, if they weren't on the list, and redraw."""
         if not any(_norm(f["name"]) == _norm(name) for f in self.friends):
             self.friends.append({"name": name, "star": False, "heart": True})
             if self.on_change:
@@ -211,6 +232,7 @@ class FriendsPane(T.Panel):
     SIDE_PAD = 4         # px from the list's edges
 
     def _on_canvas_resize(self, e):
+        """Slide the right-hand buttons with the list's edge; the first event draws the list."""
         if self._drawn_w is None or self._drawn_w == e.width:
             if self._drawn_w is None:
                 self._build()
@@ -220,9 +242,11 @@ class FriendsPane(T.Panel):
         self._set_scrollregion()
 
     def _set_scrollregion(self):
+        """Let the canvas scroll over exactly the rows drawn."""
         self.canvas.configure(scrollregion=(0, 0, max(1, self.canvas.winfo_width()), self._list_h))
 
     def _build(self):
+        """Redraw every row. Put off until the drop while a row is being dragged."""
         import tkinter.font as tkfont
         if self._drag is not None and self._drag.get("live"):
             self._rebuild_later = True            # the icon / status polls must not wipe the list under the pointer
@@ -380,12 +404,14 @@ class FriendsPane(T.Panel):
         f = self.friends[i]
 
         def done(ids):
+            """Save the emotes picked."""
             f["emotes"] = ids
             names = ", ".join(ids) if ids else "the default greeting"
             self._changed(f"{f['name']}: {names} when they join the team.")
         pick_emotes(self, f.get("emotes", []), f"{f['name']} joins the team: which emote?", done)
 
     def _toggle(self, i, key):
+        """Flip one of friend `i`'s switches: "star", "heart" or "private"."""
         self.friends[i][key] = not self.friends[i][key]
         f = self.friends[i]
         what = {"star": "join first", "heart": "join if no starred friend is online",
@@ -393,6 +419,7 @@ class FriendsPane(T.Panel):
         self._changed(f"{f['name']}: {what} {'on' if f[key] else 'off'}.")
 
     # ------------------------------------------------------------------ drag and drop (like the Event Priority list)
+    # Pixels the pointer must move before a press becomes a drag.
     DRAG_START_PX = 5
 
     def _on_button(self, x, y):
@@ -404,6 +431,7 @@ class FriendsPane(T.Panel):
         return False
 
     def _row_at(self, y):
+        """Index of the row at canvas height `y`, or None."""
         for i, top in enumerate(self._row_tops):
             if top <= y < top + self._row_h + 1:
                 return i
@@ -414,6 +442,7 @@ class FriendsPane(T.Panel):
         return sum(1 for top in self._row_tops if top + self._row_h / 2 < y)
 
     def _drag_hover(self, e):
+        """Show the move cursor over the parts of a row that can be dragged."""
         if self._drag is not None or not self._enabled:
             return
         x, y = self.canvas.canvasx(e.x), self.canvas.canvasy(e.y)
@@ -421,6 +450,7 @@ class FriendsPane(T.Panel):
         self.canvas.config(cursor="fleur" if over_row else "")
 
     def _drag_press(self, e):
+        """Remember the row pressed. It only becomes a drag once the pointer moves."""
         if not self._enabled:
             return
         x, y = self.canvas.canvasx(e.x), self.canvas.canvasy(e.y)
@@ -430,6 +460,7 @@ class FriendsPane(T.Panel):
         self._drag = {"i": i, "y0": e.y, "live": False, "to": i}
 
     def _drag_motion(self, e):
+        """Draw the line where the row would land, scrolling when the pointer is near an edge."""
         d = self._drag
         if d is None or not self._enabled:
             return
@@ -454,6 +485,7 @@ class FriendsPane(T.Panel):
             c.yview_scroll(1, "units")
 
     def _drag_release(self, e):
+        """Drop the row, then do the redraw that was put off, if any."""
         d, self._drag = self._drag, None
         if d is None:
             return
@@ -470,14 +502,17 @@ class FriendsPane(T.Panel):
             self._build()
 
     def _move_up(self, i):
+        """Swap friend `i` with the one above."""
         self.friends[i - 1], self.friends[i] = self.friends[i], self.friends[i - 1]
         self._changed(f"Moved {self.friends[i - 1]['name']} up.")
 
     def _remove(self, i):
+        """Take friend `i` off the list. Their saved pictures stay."""
         name = self.friends.pop(i)["name"]
         self._changed(f"Removed {name}.")
 
     def _changed(self, message):
+        """Redraw, show `message` and hand the new list to on_change."""
         self._build()
         self.status.config(text=message)
         if self.on_change:
@@ -487,6 +522,7 @@ class FriendsPane(T.Panel):
         self.canvas.yview_scroll(int(-event.delta / 120), "units")
 
     def _poll(self):
+        """Follow the function given to watch(). One that fails counts as "not running"."""
         if self._watch_fn is None:
             return
         try:
@@ -502,9 +538,11 @@ class PipToggle(tk.Canvas):
     An ON / OFF switch drawn like a Pip-Boy setting: two cells side by side, the chosen one lit as the
     selection bar (dark text on it), the other one dim. Click (or Space / Enter when focused) flips it.
     """
+    # Size in pixels.
     W, H = 74, 20
 
     def __init__(self, master, value, command, enabled=True):
+        """command(value) runs after every flip. It is built afresh with the row, so `enabled` never changes."""
         bg = master.cget("bg")
         super().__init__(master, width=self.W, height=self.H, bg=bg, highlightthickness=0, bd=0,
                          cursor="hand2" if enabled else "arrow", takefocus=enabled)
@@ -517,10 +555,12 @@ class PipToggle(tk.Canvas):
         self.draw()
 
     def _set_hover(self, on):
+        """Brighten the switch under the pointer."""
         self._hover = on
         self.draw()
 
     def flip(self):
+        """Switch over and tell the command."""
         if not self.enabled:
             return
         self.value = not self.value
@@ -529,6 +569,7 @@ class PipToggle(tk.Canvas):
             self.command(self.value)
 
     def draw(self):
+        """Redraw both cells."""
         self.delete("all")
         w, h = self.W, self.H
         half = w // 2
@@ -556,6 +597,7 @@ class FriendPicturesDialog(tk.Toplevel):
     """
 
     def __init__(self, pane, name, names, on_saved):
+        """`name` is the friend to start with, `names` the ones offered, on_saved(name) runs after a Confirm that saved."""
         super().__init__(pane, bg=P["bg"])
         self.title("Friend pictures")
         self.transient(pane.winfo_toplevel())
@@ -658,6 +700,7 @@ class FriendPicturesDialog(tk.Toplevel):
             return None
 
     def _empty(self, box):
+        """Show a box's "Click to choose" text."""
         box.config(image="", text="Click to choose\na picture", compound="center", width=36,
                    height=4, fg=COLORS["sub"])
 
@@ -715,10 +758,14 @@ class FriendPicturesDialog(tk.Toplevel):
             box.config(image="", text=f"{os.path.basename(files[0])}", compound="center", width=36, height=4)
 
     def _say(self, text, error=True):
+        """Show a line under the boxes, in red for an error."""
         self.status.config(text=text, fg=P["red"] if error else COLORS["sub"])
 
     # ---------------------------------------------------------------- adding pictures
     def _add(self, key, paths):
+        """Put picture files in a box, to be saved on Confirm. Ones that aren't usable are left out, with the reason
+        shown.
+        """
         good, problems = [], []
         for path in paths:
             ok, why = friend_images.check_image(path)
@@ -731,12 +778,14 @@ class FriendPicturesDialog(tk.Toplevel):
         self._say(" ".join(problems))
 
     def choose(self, key):
+        """Ask for the box's picture files."""
         paths = filedialog.askopenfilenames(parent=self, title="Choose picture(s)", filetypes=[
             ("Pictures", " ".join("*" + e for e in friend_images.IMAGE_EXTS)), ("All files", "*.*")])
         if paths:
             self._add(key, list(paths))
 
     def clear_slot(self, key):
+        """Empty a box; its saved pictures are deleted on Confirm. A built-in picture can't be cleared."""
         if key in self.built_in:
             self._say("That is +Homelander's built-in picture: click it to add yours.", error=False)
             return
@@ -747,6 +796,7 @@ class FriendPicturesDialog(tk.Toplevel):
 
     # ---------------------------------------------------------------- saving
     def confirm(self):
+        """Save the boxes that changed under the friend's name, then close. Stays open and says why when it can't."""
         name = self.name_var.get().strip()
         self.load_friend(name)   # a name typed but not yet applied
         if not self.dirty:
@@ -766,4 +816,5 @@ class FriendPicturesDialog(tk.Toplevel):
         self.close()
 
     def close(self):
+        """Close without saving."""
         self.destroy()

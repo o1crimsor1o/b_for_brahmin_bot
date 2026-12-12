@@ -105,6 +105,6 @@ UniMap setup checks archive contents and keeps your existing settings. See the [
 
 Your settings, logs and stats live in `~/.local/share/brahmin/`, so the app folder can be replaced or `git pull`ed
 freely. Contributing: run `tools/check.py` before you commit (`git config core.hooksPath tools/hooks` does it for
-you); `CLAUDE.md` has the architecture notes.
+you), document everything you add, and see `CLAUDE.md` for the architecture notes and the documentation rules.
 
 <p align="center"><sub>All artwork is original: the badge, icon and banner come from the B for Brahmin branding repository, the rest is drawn by <code>tools/brahmin_art.py</code>.</sub></p>

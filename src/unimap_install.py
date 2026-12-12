@@ -34,10 +34,14 @@ import zipfile
 
 import game_ini
 
+# Used by both the Control Panel and the doctor.
 log = logging.getLogger("Fo76Bot")
 
+# The mod's files page, opened by the Configuration tab's button.
 NEXUS_URL = "https://www.nexusmods.com/fallout76/mods/1534?tab=files"
+# The mod's number on Nexus: it is in the names of downloaded files.
 MOD_ID = "1534"
+# The file that tells a UniMap download from any other archive.
 MAIN_BA2 = "UniMap.ba2"
 BA2S = ("UniMap.ba2", "UniMapSampleMap4K.ba2")       # in this order in the INI, as the mod's page shows
 CONFIG_XML = "UniMapConfig.xml"
@@ -72,6 +76,7 @@ def custom_ini_path(prefs, exe=None):
 
 # ---------------------------------------------------------------- the INI
 def _split_list(value):
+    """"a, b" -> ["a", "b"]."""
     return [p.strip() for p in value.split(",") if p.strip()]
 
 
@@ -134,25 +139,33 @@ def update_ini(ini, names=BA2S):
 
 # ---------------------------------------------------------------- status
 class Status:
+    """What is installed: `data` and `ini` are the paths found (None if not), `files` / `config` / `listed` whether the .ba2
+    files, the XML and the INI entries are there, `problems` what is missing, in words.
+    """
     def __init__(self, data, ini, files, config, listed, problems):
+        """Built by status()."""
         self.data, self.ini, self.files, self.config, self.listed = data, ini, files, config, listed
         self.problems = problems
 
     @property
     def ok(self):
+        """True if nothing is missing."""
         return self.files and self.config and self.listed
 
     @property
     def text(self):
+        """One line for the Configuration tab."""
         if self.ok:
             return "UniMap is installed."
         return "UniMap: " + "; ".join(self.problems) + "."
 
     def __repr__(self):
+        """Short form for logs and test failures."""
         return f"Status(ok={self.ok}, {self.text!r})"
 
 
 def status(exe, prefs):
+    """Look at the install without changing anything. Returns a Status."""
     data = data_dir(exe)
     ini = custom_ini_path(prefs, exe)
     problems = []
@@ -178,6 +191,7 @@ def status(exe, prefs):
 
 # ---------------------------------------------------------------- the archive
 def downloads_dirs():
+    """Folders the browser may have saved the download in."""
     out = []
     home = os.path.expanduser("~")
     out.append(os.path.join(home, "Downloads"))
@@ -191,6 +205,7 @@ def downloads_dirs():
 
 
 def _looks_like_unimap(name):
+    """True if a file name could be the UniMap download (not only the map books, which are a separate file)."""
     n = name.lower()
     if not n.endswith(ARCHIVE_EXTS):
         return False
@@ -227,6 +242,7 @@ def list_archive(path):
 
 
 def is_unimap_archive(path):
+    """True if the archive has UniMap.ba2 in it."""
     return any(os.path.basename(n.rstrip("/")).lower() == MAIN_BA2.lower() for n in list_archive(path))
 
 
@@ -249,6 +265,10 @@ def find_archive(extra_dirs=()):
 
 
 def _check_extracted_tree(dest):
+    """Raise ValueError if the folder holds anything but real folders and files with a single link.
+
+    A link in a downloaded archive could otherwise make the copy read or write outside these folders.
+    """
     for root, dirs, files in os.walk(dest, followlinks=False):
         for name in dirs:
             if not stat.S_ISDIR(os.lstat(os.path.join(root, name)).st_mode):
@@ -260,6 +280,10 @@ def _check_extracted_tree(dest):
 
 
 def _extract(archive, dest):
+    """Unpack the archive into `dest`.
+
+    Raises ValueError for unsafe paths, links, or an archive bigger than the free space; RuntimeError when no tool can open it.
+    """
     if archive.lower().endswith(".zip") and zipfile.is_zipfile(archive):
         with zipfile.ZipFile(archive) as z:
             available = shutil.disk_usage(dest).free
@@ -296,11 +320,16 @@ def _mod_root(folder):
 
 
 def _real_directory(path):
+    """Raise ValueError if `path` is a link or not a folder."""
     if not stat.S_ISDIR(os.lstat(path).st_mode):
         raise ValueError(f"expected a real folder: {path}")
 
 
 def _copy_file(source, target, replace):
+    """Copy one file into place atomically. True if it was written, False if it was already there and `replace` is off.
+
+    Raises ValueError if the source or what is in the way is a link or a special file.
+    """
     try:
         entry = os.lstat(target)
     except FileNotFoundError:

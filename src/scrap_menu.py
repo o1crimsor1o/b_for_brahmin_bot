@@ -12,6 +12,7 @@ import game
 import scrap_db
 import scrap_vision as sv
 
+# The bot's own log and input sender.
 logger = logging.getLogger("Fo76Bot")
 inputs = game.inputs
 
@@ -23,17 +24,20 @@ LIST_SETTLE_WAIT = 1.6    # after a scrap: wait at most this long for the list t
 
 
 def frame():
+    """A fresh screenshot of the game window."""
     game.invalidate_frame()
     return sv.to_frame(game.grab_frame())
 
 
 def key(name, hold=0.08, wait=0.0):
+    """Tap a key, then wait `wait` seconds."""
     inputs.press(name, hold)
     if wait:
         time.sleep(wait)
 
 
 def hint_now(f=None):
+    """(the hint bar, parsed; the frame it was read from). Takes a new screenshot unless given one."""
     f = frame() if f is None else f
     return sv.parse_hint(sv.hint_text(f)), f
 
@@ -46,6 +50,7 @@ def menu_open(f=None):
     return sv.parse_hint(sv.hint_text(f))["in_menu"]
 
 
+# What OCR makes of the legendary stars after an item's name.
 _STAR_NOISE = {"k", "kk", "kak", "ok", "wk", "ak", "x", "xx", "es", "s"}
 
 
@@ -63,10 +68,12 @@ def display_name(reading):
 
 
 def same_name(a, b):
+    """True if two readings are the same item, allowing for OCR slips."""
     return SequenceMatcher(None, display_name(a), display_name(b)).ratio() >= 0.85
 
 
 def wait_for_menu(timeout=MENU_OPEN_WAIT):
+    """True once the scrap menu is open, False after `timeout` seconds."""
     end = time.time() + timeout
     while time.time() < end:
         time.sleep(0.5)
@@ -151,6 +158,7 @@ def read_popup():
 
 
 def popup_gone(timeout):
+    """True once no box is on screen, False after `timeout` seconds."""
     end = time.time() + timeout
     while time.time() < end:
         time.sleep(POLL)
