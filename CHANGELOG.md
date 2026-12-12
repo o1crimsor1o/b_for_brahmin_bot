@@ -2,6 +2,11 @@
 
 All notable changes to B for Brahmin Bot (formerly John76, Linux fork). Newest first.
 
+## Unreleased
+
+### Changed
+- The Arch recipe clones over HTTPS, so building from GitHub no longer needs an SSH key.
+
 ## 2.7 - 2026-12-12
 
 ### Added
